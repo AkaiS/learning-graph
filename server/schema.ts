@@ -3,6 +3,8 @@ import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 export const nodes = sqliteTable('nodes', {
   id: text('id').primaryKey(),
   term: text('term').notNull(),
+  // The Wikipedia article this node opens by default. Null until linked or looked up.
+  articleTitle: text('article_title'),
   x: real('x').notNull(),
   y: real('y').notNull(),
   createdAt: text('created_at').notNull(),

@@ -23,9 +23,9 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 
 export const api = {
   getGraph: () => request<{ nodes: GraphNode[]; edges: GraphEdge[] }>('/graph'),
-  createNode: (term: string, x: number, y: number) =>
-    request<GraphNode>('/nodes', json('POST', { term, x, y })),
-  updateNode: (id: string, patch: Partial<Pick<GraphNode, 'term' | 'x' | 'y'>>) =>
+  createNode: (term: string, x: number, y: number, articleTitle: string | null = null) =>
+    request<GraphNode>('/nodes', json('POST', { term, x, y, articleTitle })),
+  updateNode: (id: string, patch: Partial<Pick<GraphNode, 'term' | 'articleTitle' | 'x' | 'y'>>) =>
     request<GraphNode>(`/nodes/${id}`, json('PATCH', patch)),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: 'DELETE' }),
   createEdge: (sourceId: string, targetId: string) =>

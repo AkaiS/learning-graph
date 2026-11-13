@@ -42,6 +42,7 @@ function Workspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pendingAnchor, setPendingAnchor] = useState<SourceAnchor | null>(null)
   const [openRequest, setOpenRequest] = useState<{ title: string; nonce: number } | null>(null)
+  const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
@@ -64,16 +65,41 @@ function Workspace() {
   }, [run])
 
   // New nodes go at the free spot closest to the center of the visible graph.
-  function addNode(term: string, select: boolean) {
+  function addNode(term: string, select: boolean, articleTitle: string | null = null) {
     void run(async () => {
       const rect = graphRef.current?.getBoundingClientRect()
       const center = rect
         ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
         : { x: 0, y: 0 }
       const { x, y } = freeSpotNear(center, nodes)
-      const node = await api.createNode(term.trim(), x, y)
+      const node = await api.createNode(term.trim(), x, y, articleTitle)
       setNodes((ns) => [...ns, node])
       if (select) setSelectedId(node.id)
+    })
+  }
+
+  const openArticle = (title: string) => setOpenRequest({ title, nonce: Date.now() })
+
+  function linkArticle(id: string, articleTitle: string | null) {
+    return run(async () => {
+      const updated = await api.updateNode(id, { articleTitle })
+      setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+    })
+  }
+
+  // Open the node's Wikipedia article. A node with no linked article is linked
+  // to the top search result for its name first.
+  function openNodeArticle(id: string) {
+    const node = nodes.find((n) => n.id === id)
+    if (!node) return
+    setSelectedId(id)
+    if (node.articleTitle) return openArticle(node.articleTitle)
+    void run(async () => {
+      const [top] = await api.searchTitles(node.term)
+      if (!top) throw new Error(`No Wikipedia article found for "${node.term}"`)
+      const updated = await api.updateNode(id, { articleTitle: top.title })
+      setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+      openArticle(top.title)
     })
   }
 
@@ -93,6 +119,7 @@ function Workspace() {
             onAddNode={addNode}
             onSelectNode={setSelectedId}
             onAttach={setPendingAnchor}
+            onArticleChange={setReaderTitle}
           />
         </ResizablePanel>
         <ResizableHandle withHandle />
@@ -105,6 +132,7 @@ function Workspace() {
                   edges={edges}
                   selectedId={selectedId}
                   onSelect={setSelectedId}
+                  onOpenNode={openNodeArticle}
                   onAddNode={(term) => addNode(term, true)}
                   onMoveNode={(id, x, y) => {
                     setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, x, y } : n)))
@@ -145,7 +173,10 @@ function Workspace() {
                     setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
                   })
                 }
-                onOpenArticle={(title) => setOpenRequest({ title, nonce: Date.now() })}
+                readerTitle={readerTitle}
+                onOpenArticle={openArticle}
+                onOpenNodeArticle={openNodeArticle}
+                onLinkArticle={(id, title) => void linkArticle(id, title)}
               />
             </ResizablePanel>
           </ResizablePanelGroup>

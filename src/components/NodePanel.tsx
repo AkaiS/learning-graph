@@ -1,4 +1,4 @@
-import { BookOpenIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -26,10 +26,23 @@ interface Props {
   pendingAnchor: SourceAnchor | null
   onClearAnchor: () => void
   onRename: (id: string, term: string) => void
+  // Title of the article open in the reader, if any.
+  readerTitle: string | null
   onOpenArticle: (title: string) => void
+  onOpenNodeArticle: (id: string) => void
+  onLinkArticle: (id: string, title: string) => void
 }
 
-export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpenArticle }: Props) {
+export function NodePanel({
+  node,
+  pendingAnchor,
+  onClearAnchor,
+  onRename,
+  readerTitle,
+  onOpenArticle,
+  onOpenNodeArticle,
+  onLinkArticle,
+}: Props) {
   const [tab, setTab] = useState<EntryKind>('explanations')
   const [entries, setEntries] = useState<Record<EntryKind, NodeEntry[]>>({ explanations: [], questions: [] })
   const [draft, setDraft] = useState('')
@@ -79,6 +92,15 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
   }
 
   const active = TABS.find((t) => t.kind === tab)!
+
+  // Other articles this node's explanations and questions quote from.
+  const cited = [
+    ...new Set(
+      [...entries.explanations, ...entries.questions]
+        .map((x) => x.anchor?.articleTitle)
+        .filter((t): t is string => !!t && t !== node.articleTitle),
+    ),
+  ]
   const items = entries[tab]
 
   function commitName() {
@@ -97,6 +119,35 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           aria-label="Concept name"
         />
+        <div className="flex flex-wrap items-center gap-1 px-1 text-xs text-muted-foreground">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 px-1.5 text-xs"
+            onClick={() => onOpenNodeArticle(node.id)}
+            title={node.articleTitle ? 'Open in the reader' : 'Look up and open the Wikipedia article'}
+          >
+            <BookOpenIcon className="size-3" />
+            {node.articleTitle ?? 'Find Wikipedia article'}
+          </Button>
+          {readerTitle && readerTitle !== node.articleTitle && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-1.5 text-xs"
+              onClick={() => onLinkArticle(node.id, readerTitle)}
+              title={`Make "${readerTitle}" this node's article`}
+            >
+              <LinkIcon className="size-3" /> Use “{readerTitle}”
+            </Button>
+          )}
+          {cited.length > 0 && <span className="ml-1">Also cited:</span>}
+          {cited.map((t) => (
+            <button key={t} className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => onOpenArticle(t)}>
+              {t}
+            </button>
+          ))}
+        </div>
         <div role="tablist" className="mt-1 flex gap-1 px-1">
           {TABS.map((t) => (
             <button

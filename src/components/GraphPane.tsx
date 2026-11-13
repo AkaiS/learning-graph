@@ -22,6 +22,7 @@ interface Props {
   edges: GraphEdge[]
   selectedId: string | null
   onSelect: (id: string | null) => void
+  onOpenNode: (id: string) => void
   onAddNode: (term: string) => void
   onMoveNode: (id: string, x: number, y: number) => void
   onConnect: (sourceId: string, targetId: string) => void
@@ -66,6 +67,8 @@ export function GraphPane(props: Props) {
       onNodesChange={(changes: NodeChange[]) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
       onEdgesChange={(changes: EdgeChange[]) => setRfEdges((es) => applyEdgeChanges(changes, es))}
       onNodeClick={(_, node) => props.onSelect(node.id)}
+      onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
+      zoomOnDoubleClick={false}
       onPaneClick={() => props.onSelect(null)}
       onNodeDragStop={(_, node) => props.onMoveNode(node.id, node.position.x, node.position.y)}
       onConnect={(c: Connection) => props.onConnect(c.source, c.target)}

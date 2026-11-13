@@ -1,0 +1,1 @@
+ALTER TABLE `nodes` ADD `article_title` text;

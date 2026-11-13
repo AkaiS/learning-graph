@@ -18,18 +18,26 @@ app.get('/graph', (c) =>
 )
 
 app.post('/nodes', async (c) => {
-  const body = await c.req.json<{ term?: string; x?: number; y?: number }>()
+  const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
   const term = body.term?.trim()
   if (!term) return c.json({ error: 'term is required' }, 400)
-  const row = { id: randomUUID(), term, x: body.x ?? 0, y: body.y ?? 0, createdAt: now() }
+  const row = {
+    id: randomUUID(),
+    term,
+    articleTitle: body.articleTitle?.trim() || null,
+    x: body.x ?? 0,
+    y: body.y ?? 0,
+    createdAt: now(),
+  }
   db.insert(nodes).values(row).run()
   return c.json(row, 201)
 })
 
 app.patch('/nodes/:id', async (c) => {
-  const body = await c.req.json<{ term?: string; x?: number; y?: number }>()
+  const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
   const set: Partial<typeof nodes.$inferInsert> = {}
   if (body.term?.trim()) set.term = body.term.trim()
+  if (body.articleTitle !== undefined) set.articleTitle = body.articleTitle?.trim() || null
   if (typeof body.x === 'number') set.x = body.x
   if (typeof body.y === 'number') set.y = body.y
   if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)

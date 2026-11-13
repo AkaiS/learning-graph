@@ -3,6 +3,7 @@
 export interface GraphNode {
   id: string
   term: string
+  articleTitle: string | null
   x: number
   y: number
   createdAt: string

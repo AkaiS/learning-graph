@@ -11,9 +11,10 @@ interface Props {
   // Bumped by the parent to load an article (e.g. "open source" on an explanation).
   openRequest: { title: string; nonce: number } | null
   nodes: GraphNode[]
-  onAddNode: (term: string, select: boolean) => void
+  onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
   onSelectNode: (id: string) => void
   onAttach: (anchor: SourceAnchor) => void
+  onArticleChange: (title: string | null) => void
 }
 
 interface HistoryEntry {
@@ -33,7 +34,7 @@ interface SelectionState {
   left: number
 }
 
-export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAttach }: Props) {
+export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAttach, onArticleChange }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [index, setIndex] = useState(-1)
@@ -106,11 +107,14 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest])
 
+  useEffect(() => onArticleChange(article?.title ?? null), [article?.title]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
 
-  // A node whose name matches the open article, if the graph has one.
+  // A node linked to the open article, or named like it, if the graph has one.
   const articleNode = article
-    ? nodes.find((n) => n.term.trim().toLowerCase() === article.title.toLowerCase())
+    ? (nodes.find((n) => n.articleTitle === article.title) ??
+      nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
     : undefined
 
   // Wikipedia links are relative ("./Ohm's_law#History"). Load them in the reader.
@@ -187,7 +191,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
             <Button
               variant="outline"
               size="sm"
-              onClick={() => onAddNode(article.title, true)}
+              onClick={() => onAddNode(article.title, true, article.title)}
               title={`Add "${article.title}" as a node`}
             >
               <PlusIcon /> Node
