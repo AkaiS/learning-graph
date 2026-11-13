@@ -11,9 +11,11 @@ export function normalizeTitle(raw: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-export async function getArticle(rawTitle: string): Promise<Article | null> {
+// Returns the cached copy unless refresh is set, which fetches the current
+// revision from Wikipedia and replaces the cached copy.
+export async function getArticle(rawTitle: string, { refresh = false } = {}): Promise<Article | null> {
   const title = normalizeTitle(rawTitle)
-  const cached = db.select().from(articles).where(eq(articles.title, title)).get()
+  const cached = refresh ? undefined : db.select().from(articles).where(eq(articles.title, title)).get()
   if (cached) return toArticle(cached)
 
   const res = await fetch(
@@ -49,6 +51,7 @@ function toArticle(row: typeof articles.$inferSelect): Article {
     html: row.html,
     canonicalUrl: row.canonicalUrl,
     fetchedAt: row.fetchedAt,
+    revision: row.revision ?? null,
   }
 }
 

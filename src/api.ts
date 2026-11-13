@@ -40,5 +40,6 @@ export const api = {
   deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
     request<TitleSuggestion[]>(`/search?q=${encodeURIComponent(q)}`, { signal }),
-  getArticle: (title: string) => request<Article>(`/articles/${encodeURIComponent(title)}`),
+  getArticle: (title: string, refresh = false) =>
+    request<Article>(`/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
 }

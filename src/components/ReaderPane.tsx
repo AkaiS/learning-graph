@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, CircleDotIcon, ExternalLinkIcon, LinkIcon, PlusIcon } from 'lucide-react'
+import { ArrowLeftIcon, ArrowRightIcon, CircleDotIcon, ExternalLinkIcon, LinkIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Article, type GraphNode, type SourceAnchor } from '@/api'
 import { TitleSearch } from '@/components/TitleSearch'
@@ -41,6 +41,8 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [selection, setSelection] = useState<SelectionState | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshNote, setRefreshNote] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
@@ -85,6 +87,29 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
       setLoading(false)
     }
   }
+
+  // Replace the cached copy with the current revision from Wikipedia, keeping the scroll position.
+  async function refresh() {
+    if (!article) return
+    const before = article.revision
+    setRefreshing(true)
+    setRefreshNote(null)
+    try {
+      const a = await api.getArticle(article.title, true)
+      const top = scrollRef.current?.scrollTop ?? 0
+      setArticle(a)
+      requestAnimationFrame(() => scrollRef.current?.scrollTo(0, top))
+      setRefreshNote(
+        a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
+      )
+    } catch (err) {
+      setRefreshNote(`Refresh failed: ${(err as Error).message}`)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  useEffect(() => setRefreshNote(null), [article?.title])
 
   function go(delta: number) {
     const target = index + delta
@@ -214,7 +239,26 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
         )}
         {article && (
           <article className="reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert">
-            <h1>{article.title}</h1>
+            <h1 className="mb-1">{article.title}</h1>
+            <div className="not-prose mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
+                  article.revision ? `, revision ${article.revision}` : ''
+                }. The reader shows this saved copy until you refresh it.`}
+              >
+                Saved copy · {formatSaved(article.fetchedAt)}
+              </span>
+              <button
+                className="flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
+                onClick={() => void refresh()}
+                disabled={refreshing}
+                title="Fetch the current version from Wikipedia"
+              >
+                <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
+                {refreshing ? 'Refreshing…' : 'Refresh'}
+              </button>
+              {refreshNote && <span>· {refreshNote}</span>}
+            </div>
             <div
               ref={contentRef}
               onClick={handleClick}
@@ -269,4 +313,12 @@ function sectionTitleFor(node: Node): string {
   const section = el?.closest('section')
   const heading = section?.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')
   return heading?.textContent?.trim() || 'Introduction'
+}
+
+// "today 3:36 PM", or "Nov 13, 2026" for older copies.
+function formatSaved(iso: string): string {
+  const d = new Date(iso)
+  return d.toDateString() === new Date().toDateString()
+    ? `today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }

@@ -45,5 +45,7 @@ export interface Article {
   title: string
   html: string
   canonicalUrl: string
+  // When this copy was fetched from Wikipedia, and its revision id.
   fetchedAt: string
+  revision: number | null
 }

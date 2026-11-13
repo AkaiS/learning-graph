@@ -228,7 +228,7 @@ app.get('/search', async (c) => {
 
 app.get('/articles/:title', async (c) => {
   try {
-    const article = await getArticle(c.req.param('title'))
+    const article = await getArticle(c.req.param('title'), { refresh: c.req.query('refresh') === '1' })
     return article ? c.json(article) : c.json({ error: 'No Wikipedia article with that title' }, 404)
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502)
