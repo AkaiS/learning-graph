@@ -22,6 +22,13 @@
       "when": 1794610573964,
       "tag": "0002_node_article",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794610711503,
+      "tag": "0003_edge_definition",
+      "breakpoints": true
     }
   ]
 }

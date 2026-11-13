@@ -3,6 +3,7 @@ import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type GraphEdge, type GraphNode, type SourceAnchor } from '@/api'
 import { GraphPane } from '@/components/GraphPane'
+import { EdgePanel } from '@/components/EdgePanel'
 import { NodePanel } from '@/components/NodePanel'
 import { ReaderPane } from '@/components/ReaderPane'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -21,8 +22,7 @@ const NODE_H = 70
 
 function freeSpotNear(center: { x: number; y: number }, nodes: GraphNode[]) {
   const origin = { x: center.x - 75, y: center.y - 20 }
-  const free = (x: number, y: number) =>
-    nodes.every((n) => Math.abs(n.x - x) >= NODE_W || Math.abs(n.y - y) >= NODE_H)
+  const free = (x: number, y: number) => nodes.every((n) => Math.abs(n.x - x) >= NODE_W || Math.abs(n.y - y) >= NODE_H)
   for (let ring = 0; ring < 20; ring++) {
     for (let dx = -ring; dx <= ring; dx++) {
       for (let dy = -ring; dy <= ring; dy++) {
@@ -40,8 +40,12 @@ function Workspace() {
   const [nodes, setNodes] = useState<GraphNode[]>([])
   const [edges, setEdges] = useState<GraphEdge[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [pendingAnchor, setPendingAnchor] = useState<SourceAnchor | null>(null)
-  const [openRequest, setOpenRequest] = useState<{ title: string; nonce: number } | null>(null)
+  const [openRequest, setOpenRequest] = useState<{
+    title: string
+    nonce: number
+  } | null>(null)
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
@@ -56,25 +60,47 @@ function Workspace() {
     }
   }, [])
 
+  // A node and an edge are never selected at the same time.
+  const selectNode = useCallback((id: string | null) => {
+    setSelectedId(id)
+    setSelectedEdgeId(null)
+  }, [])
+  const selectEdge = useCallback((id: string | null) => {
+    setSelectedEdgeId(id)
+    setSelectedId(null)
+  }, [])
+
+  // Ask the server for edges between nodes whose articles link to each other.
+  const suggestEdges = useCallback(async () => {
+    const result = await api.suggestEdges()
+    setNodes(result.nodes)
+    if (result.edges.length) setEdges((es) => [...es, ...result.edges])
+  }, [])
+
   useEffect(() => {
     void run(async () => {
       const g = await api.getGraph()
       setNodes(g.nodes)
       setEdges(g.edges)
+      await suggestEdges()
     })
-  }, [run])
+  }, [run, suggestEdges])
 
   // New nodes go at the free spot closest to the center of the visible graph.
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
     void run(async () => {
       const rect = graphRef.current?.getBoundingClientRect()
       const center = rect
-        ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+        ? screenToFlowPosition({
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+          })
         : { x: 0, y: 0 }
       const { x, y } = freeSpotNear(center, nodes)
       const node = await api.createNode(term.trim(), x, y, articleTitle)
       setNodes((ns) => [...ns, node])
-      if (select) setSelectedId(node.id)
+      if (select) selectNode(node.id)
+      await suggestEdges()
     })
   }
 
@@ -84,6 +110,7 @@ function Workspace() {
     return run(async () => {
       const updated = await api.updateNode(id, { articleTitle })
       setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+      await suggestEdges()
     })
   }
 
@@ -92,7 +119,7 @@ function Workspace() {
   function openNodeArticle(id: string) {
     const node = nodes.find((n) => n.id === id)
     if (!node) return
-    setSelectedId(id)
+    selectNode(id)
     if (node.articleTitle) return openArticle(node.articleTitle)
     void run(async () => {
       const [top] = await api.searchTitles(node.term)
@@ -100,10 +127,29 @@ function Workspace() {
       const updated = await api.updateNode(id, { articleTitle: top.title })
       setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
       openArticle(top.title)
+      await suggestEdges()
+    })
+  }
+
+  function patchEdge(id: string, patch: { description?: string | null; reverse?: boolean }) {
+    void run(async () => {
+      const updated = await api.updateEdge(id, patch)
+      setEdges((es) => es.map((e) => (e.id === id ? updated : e)))
+    })
+  }
+
+  function deleteEdges(ids: string[]) {
+    void run(async () => {
+      await Promise.all(ids.map((id) => api.deleteEdge(id)))
+      setEdges((es) => es.filter((e) => !ids.includes(e.id)))
+      if (selectedEdgeId && ids.includes(selectedEdgeId)) setSelectedEdgeId(null)
     })
   }
 
   const selected = nodes.find((n) => n.id === selectedId) ?? null
+  const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null
+  const edgeSource = selectedEdge && nodes.find((n) => n.id === selectedEdge.sourceId)
+  const edgeTarget = selectedEdge && nodes.find((n) => n.id === selectedEdge.targetId)
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
@@ -117,7 +163,7 @@ function Workspace() {
             openRequest={openRequest}
             nodes={nodes}
             onAddNode={addNode}
-            onSelectNode={setSelectedId}
+            onSelectNode={selectNode}
             onAttach={setPendingAnchor}
             onArticleChange={setReaderTitle}
           />
@@ -131,7 +177,9 @@ function Workspace() {
                   nodes={nodes}
                   edges={edges}
                   selectedId={selectedId}
-                  onSelect={setSelectedId}
+                  selectedEdgeId={selectedEdgeId}
+                  onSelect={selectNode}
+                  onSelectEdge={selectEdge}
                   onOpenNode={openNodeArticle}
                   onAddNode={(term) => addNode(term, true)}
                   onMoveNode={(id, x, y) => {
@@ -142,6 +190,7 @@ function Workspace() {
                     void run(async () => {
                       const edge = await api.createEdge(sourceId, targetId)
                       setEdges((es) => [...es, edge])
+                      selectEdge(edge.id)
                     })
                   }
                   onDeleteNodes={(ids) =>
@@ -152,32 +201,40 @@ function Workspace() {
                       if (selectedId && ids.includes(selectedId)) setSelectedId(null)
                     })
                   }
-                  onDeleteEdges={(ids) =>
-                    void run(async () => {
-                      await Promise.all(ids.map((id) => api.deleteEdge(id)))
-                      setEdges((es) => es.filter((e) => !ids.includes(e.id)))
-                    })
-                  }
+                  onDeleteEdges={deleteEdges}
                 />
               </div>
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize="45" minSize="20">
-              <NodePanel
-                node={selected}
-                pendingAnchor={pendingAnchor}
-                onClearAnchor={() => setPendingAnchor(null)}
-                onRename={(id, term) =>
-                  void run(async () => {
-                    const updated = await api.updateNode(id, { term })
-                    setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
-                  })
-                }
-                readerTitle={readerTitle}
-                onOpenArticle={openArticle}
-                onOpenNodeArticle={openNodeArticle}
-                onLinkArticle={(id, title) => void linkArticle(id, title)}
-              />
+              {selectedEdge && edgeSource && edgeTarget ? (
+                <EdgePanel
+                  edge={selectedEdge}
+                  source={edgeSource}
+                  target={edgeTarget}
+                  onDefine={(description) => patchEdge(selectedEdge.id, { description })}
+                  onReverse={() => patchEdge(selectedEdge.id, { reverse: true })}
+                  onDelete={() => deleteEdges([selectedEdge.id])}
+                  onOpenArticle={openArticle}
+                  onSelectNode={selectNode}
+                />
+              ) : (
+                <NodePanel
+                  node={selected}
+                  pendingAnchor={pendingAnchor}
+                  onClearAnchor={() => setPendingAnchor(null)}
+                  onRename={(id, term) =>
+                    void run(async () => {
+                      const updated = await api.updateNode(id, { term })
+                      setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+                    })
+                  }
+                  readerTitle={readerTitle}
+                  onOpenArticle={openArticle}
+                  onOpenNodeArticle={openNodeArticle}
+                  onLinkArticle={(id, title) => void linkArticle(id, title)}
+                />
+              )}
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>

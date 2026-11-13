@@ -13,6 +13,10 @@ export interface GraphEdge {
   id: string
   sourceId: string
   targetId: string
+  description: string | null
+  origin: 'user' | 'wikipedia'
+  evidenceArticle: string | null
+  evidenceQuote: string | null
   createdAt: string
 }
 

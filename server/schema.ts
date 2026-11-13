@@ -18,6 +18,15 @@ export const edges = sqliteTable('edges', {
   targetId: text('target_id')
     .notNull()
     .references(() => nodes.id, { onDelete: 'cascade' }),
+  // The user's own statement of how source relates to target. Null = not defined yet.
+  description: text('description'),
+  // 'user' (drawn by hand) or 'wikipedia' (the source node's article links to the target's).
+  origin: text('origin').notNull().default('user'),
+  // For 'wikipedia' edges: the article and the sentence containing the link.
+  evidenceArticle: text('evidence_article'),
+  evidenceQuote: text('evidence_quote'),
+  // Dismissed suggestions stay in the table so they are not suggested again.
+  dismissed: integer('dismissed', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
 })
 

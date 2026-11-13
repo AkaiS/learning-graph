@@ -30,6 +30,9 @@ export const api = {
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: 'DELETE' }),
   createEdge: (sourceId: string, targetId: string) =>
     request<GraphEdge>('/edges', json('POST', { sourceId, targetId })),
+  updateEdge: (id: string, patch: { description?: string | null; reverse?: boolean }) =>
+    request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
+  suggestEdges: () => request<{ edges: GraphEdge[]; nodes: GraphNode[] }>('/edges/suggest', { method: 'POST' }),
   deleteEdge: (id: string) => request<void>(`/edges/${id}`, { method: 'DELETE' }),
   listEntries: (kind: EntryKind, nodeId: string) => request<NodeEntry[]>(`/nodes/${nodeId}/${kind}`),
   createEntry: (kind: EntryKind, nodeId: string, text: string, anchor: SourceAnchor | null) =>

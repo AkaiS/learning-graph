@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, or } from 'drizzle-orm'
 import { Hono } from 'hono'
-import type { EntryKind, NodeEntry, SourceAnchor } from '../shared/types.ts'
+import type { EntryKind, GraphEdge, NodeEntry, SourceAnchor } from '../shared/types.ts'
+import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { edges, explanations, nodes, questions } from './schema.ts'
 import { getArticle, searchTitles } from './wikipedia.ts'
@@ -13,7 +14,7 @@ const now = () => new Date().toISOString()
 app.get('/graph', (c) =>
   c.json({
     nodes: db.select().from(nodes).all(),
-    edges: db.select().from(edges).all(),
+    edges: db.select().from(edges).where(eq(edges.dismissed, false)).all().map(toEdge),
   }),
 )
 
@@ -50,19 +51,116 @@ app.delete('/nodes/:id', (c) => {
   return c.body(null, 204)
 })
 
+function toEdge(row: typeof edges.$inferSelect): GraphEdge {
+  const { dismissed: _dismissed, ...edge } = row
+  return { ...edge, origin: edge.origin === 'wikipedia' ? 'wikipedia' : 'user' }
+}
+
+// Any edge between a and b, in either direction, dismissed or not.
+function edgeBetween(a: string, b: string) {
+  return db
+    .select()
+    .from(edges)
+    .where(
+      or(
+        and(eq(edges.sourceId, a), eq(edges.targetId, b)),
+        and(eq(edges.sourceId, b), eq(edges.targetId, a)),
+      ),
+    )
+    .get()
+}
+
 app.post('/edges', async (c) => {
   const body = await c.req.json<{ sourceId?: string; targetId?: string }>()
   if (!body.sourceId || !body.targetId || body.sourceId === body.targetId) {
     return c.json({ error: 'sourceId and targetId must be two different nodes' }, 400)
   }
-  const row = { id: randomUUID(), sourceId: body.sourceId, targetId: body.targetId, createdAt: now() }
-  db.insert(edges).values(row).run()
-  return c.json(row, 201)
+  const existing = edgeBetween(body.sourceId, body.targetId)
+  if (existing && !existing.dismissed) return c.json({ error: 'These nodes are already connected' }, 409)
+  if (existing) {
+    // Redrawing a dismissed suggestion brings it back in the drawn direction.
+    const row = db
+      .update(edges)
+      .set({ dismissed: false, sourceId: body.sourceId, targetId: body.targetId })
+      .where(eq(edges.id, existing.id))
+      .returning()
+      .get()
+    return c.json(toEdge(row), 201)
+  }
+  const row = db
+    .insert(edges)
+    .values({ id: randomUUID(), sourceId: body.sourceId, targetId: body.targetId, origin: 'user', createdAt: now() })
+    .returning()
+    .get()
+  return c.json(toEdge(row), 201)
 })
 
+app.patch('/edges/:id', async (c) => {
+  const body = await c.req.json<{ description?: string | null; reverse?: boolean }>()
+  const current = db.select().from(edges).where(eq(edges.id, c.req.param('id'))).get()
+  if (!current) return c.json({ error: 'not found' }, 404)
+  const set: Partial<typeof edges.$inferInsert> = {}
+  if (body.description !== undefined) set.description = body.description?.trim() || null
+  if (body.reverse) Object.assign(set, { sourceId: current.targetId, targetId: current.sourceId })
+  if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)
+  const row = db.update(edges).set(set).where(eq(edges.id, current.id)).returning().get()
+  return c.json(toEdge(row))
+})
+
+// Deleting a suggested edge dismisses it, so the next suggestion pass skips it.
 app.delete('/edges/:id', (c) => {
-  db.delete(edges).where(eq(edges.id, c.req.param('id'))).run()
+  const id = c.req.param('id')
+  const row = db.select().from(edges).where(eq(edges.id, id)).get()
+  if (row?.origin === 'wikipedia') db.update(edges).set({ dismissed: true }).where(eq(edges.id, id)).run()
+  else db.delete(edges).where(eq(edges.id, id)).run()
   return c.body(null, 204)
+})
+
+// Suggest an undefined edge A -> B wherever A's article links to B's article
+// from a body paragraph. Nodes with no article are linked to the top search
+// result for their name first. Returns the edges it created.
+app.post('/edges/suggest', async (c) => {
+  const all = db.select().from(nodes).all()
+  for (const n of all.filter((n) => !n.articleTitle)) {
+    try {
+      const [top] = await searchTitles(n.term)
+      if (!top) continue
+      n.articleTitle = top.title
+      db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, n.id)).run()
+    } catch {
+      /* search unavailable; try again on the next pass */
+    }
+  }
+  const byTitle = new Map(all.filter((n) => n.articleTitle).map((n) => [displayTitle(n.articleTitle!), n]))
+  const created: GraphEdge[] = []
+  for (const source of byTitle.values()) {
+    let article
+    try {
+      article = await getArticle(source.articleTitle!)
+    } catch {
+      continue
+    }
+    if (!article) continue
+    for (const link of articleLinks(article.html)) {
+      const target = byTitle.get(link.target)
+      if (!target || target.id === source.id || edgeBetween(source.id, target.id)) continue
+      const row = db
+        .insert(edges)
+        .values({
+          id: randomUUID(),
+          sourceId: source.id,
+          targetId: target.id,
+          origin: 'wikipedia',
+          evidenceArticle: article.title,
+          evidenceQuote: link.quote,
+          createdAt: now(),
+        })
+        .returning()
+        .get()
+      created.push(toEdge(row))
+    }
+  }
+  return c.json({ edges: created, nodes: db.select().from(nodes).all() })
 })
 
 const entryTables = { explanations, questions } as const

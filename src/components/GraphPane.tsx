@@ -21,7 +21,9 @@ interface Props {
   nodes: GraphNode[]
   edges: GraphEdge[]
   selectedId: string | null
+  selectedEdgeId: string | null
   onSelect: (id: string | null) => void
+  onSelectEdge: (id: string) => void
   onOpenNode: (id: string) => void
   onAddNode: (term: string) => void
   onMoveNode: (id: string, x: number, y: number) => void
@@ -31,7 +33,7 @@ interface Props {
 }
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, selectedId } = props
+  const { nodes, edges, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
@@ -47,18 +49,31 @@ export function GraphPane(props: Props) {
     )
   }, [nodes, selectedId])
 
+  // Undefined edges are dashed and grey; defined edges are solid and show the user's description.
   useEffect(() => {
-    setRfEdges((prev) => {
-      const selected = new Set(prev.filter((e) => e.selected).map((e) => e.id))
-      return edges.map((e) => ({
-        id: e.id,
-        source: e.sourceId,
-        target: e.targetId,
-        markerEnd: { type: MarkerType.ArrowClosed },
-        selected: selected.has(e.id),
-      }))
-    })
-  }, [edges])
+    setRfEdges(
+      edges.map((e) => {
+        const defined = !!e.description
+        const color = defined ? 'var(--foreground)' : 'var(--muted-foreground)'
+        return {
+          id: e.id,
+          source: e.sourceId,
+          target: e.targetId,
+          selected: e.id === selectedEdgeId,
+          label: defined ? truncate(e.description!, 40) : undefined,
+          labelStyle: { fontSize: 11 },
+          labelBgPadding: [4, 2] as [number, number],
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+          style: {
+            stroke: color,
+            strokeWidth: e.id === selectedEdgeId ? 2.5 : defined ? 1.5 : 1.25,
+            strokeDasharray: defined ? undefined : '6 4',
+          },
+          interactionWidth: 16,
+        }
+      }),
+    )
+  }, [edges, selectedEdgeId])
 
   return (
     <ReactFlow
@@ -67,6 +82,7 @@ export function GraphPane(props: Props) {
       onNodesChange={(changes: NodeChange[]) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
       onEdgesChange={(changes: EdgeChange[]) => setRfEdges((es) => applyEdgeChanges(changes, es))}
       onNodeClick={(_, node) => props.onSelect(node.id)}
+      onEdgeClick={(_, edge) => props.onSelectEdge(edge.id)}
       onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
       zoomOnDoubleClick={false}
       onPaneClick={() => props.onSelect(null)}
@@ -108,4 +124,8 @@ export function GraphPane(props: Props) {
       </Panel>
     </ReactFlow>
   )
+}
+
+function truncate(s: string, n: number) {
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }

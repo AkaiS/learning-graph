@@ -1,0 +1,106 @@
+import { ArrowLeftRightIcon, BookOpenIcon, Trash2Icon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import type { GraphEdge, GraphNode } from '@/api'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+
+interface Props {
+  edge: GraphEdge
+  source: GraphNode
+  target: GraphNode
+  onDefine: (description: string | null) => void
+  onReverse: () => void
+  onDelete: () => void
+  onOpenArticle: (title: string) => void
+  onSelectNode: (id: string) => void
+}
+
+export function EdgePanel({ edge, source, target, onDefine, onReverse, onDelete, onOpenArticle, onSelectNode }: Props) {
+  const [draft, setDraft] = useState(edge.description ?? '')
+  useEffect(() => setDraft(edge.description ?? ''), [edge.id, edge.description])
+
+  const dirty = draft.trim() !== (edge.description ?? '')
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-1 border-b p-2 text-base font-semibold">
+        <button className="hover:underline" onClick={() => onSelectNode(source.id)}>
+          {source.term}
+        </button>
+        <span className="text-muted-foreground">→</span>
+        <button className="hover:underline" onClick={() => onSelectNode(target.id)}>
+          {target.term}
+        </button>
+        <span
+          className={
+            edge.description
+              ? 'ml-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal'
+              : 'ml-2 rounded border border-dashed px-1.5 py-0.5 text-xs font-normal text-muted-foreground'
+          }
+        >
+          {edge.description ? 'Defined' : 'Not defined yet'}
+        </span>
+        <div className="ml-auto flex gap-1">
+          <Button size="icon" variant="ghost" className="size-7" onClick={onReverse} title="Reverse direction">
+            <ArrowLeftRightIcon />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-7"
+            title={edge.origin === 'wikipedia' ? 'Dismiss this suggestion' : 'Delete edge'}
+            onClick={() => {
+              const what = edge.origin === 'wikipedia' ? 'Dismiss this suggested edge? It will not be suggested again.' : 'Delete this edge?'
+              if (window.confirm(what)) onDelete()
+            }}
+          >
+            <Trash2Icon />
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">
+        {edge.origin === 'wikipedia' && edge.evidenceArticle ? (
+          <div>
+            <p className="text-xs text-muted-foreground">
+              Suggested because the {edge.evidenceArticle} article links to {target.term}:
+            </p>
+            <blockquote className="mt-1 border-l-2 pl-2 text-xs text-muted-foreground">
+              “{edge.evidenceQuote}”
+              <button
+                className="mt-1 flex items-center gap-1 hover:text-foreground"
+                onClick={() => onOpenArticle(edge.evidenceArticle!)}
+              >
+                <BookOpenIcon className="size-3" />
+                {edge.evidenceArticle}
+              </button>
+            </blockquote>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">You drew this edge.</p>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t p-2">
+        <Textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (dirty) onDefine(draft.trim() || null)
+            }
+          }}
+          placeholder={`How does ${source.term} relate to ${target.term}?`}
+          className="max-h-60 min-h-20"
+        />
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-muted-foreground">Enter to save · Shift+Enter for a new line</span>
+          <Button size="sm" onClick={() => onDefine(draft.trim() || null)} disabled={!dirty}>
+            Save
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
