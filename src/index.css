@@ -123,13 +123,34 @@
     @apply bg-background text-foreground;
     }
 }
-/* Wikipedia (Parsoid) HTML in the reader pane */
-.reader-article table { display: block; overflow-x: auto; font-size: 0.75rem; }
-.reader-article .navbox,
-.reader-article .metadata,
-.reader-article .ambox,
-.reader-article .mw-empty-elt,
-.reader-article .noprint { display: none; }
-.reader-article .infobox { float: right; margin: 0 0 1rem 1rem; max-width: 40%; }
-.reader-article sup.mw-ref { font-size: 0.65em; }
+/* Wikipedia (Parsoid) HTML in the reader pane. Cleanup happens in src/lib/cleanArticle.ts. */
+.reader-article { line-height: 1.65; }
+.reader-article a { color: oklch(48.8% 0.243 264.376); text-decoration: none; }
+.reader-article a:hover { text-decoration: underline; }
+.dark .reader-article a { color: oklch(70.7% 0.165 254.624); }
+.reader-article h2 { margin-top: 2em; padding-bottom: 0.25em; border-bottom: 1px solid var(--border); }
+.reader-article h3 { margin-top: 1.5em; }
+.reader-article sup.mw-ref, .reader-article sup.reference { font-size: 0.7em; line-height: 0; }
+.reader-article sup.mw-ref a { color: var(--muted-foreground); }
+
+.reader-article figure,
+.reader-article .thumb { margin: 1.25em auto; max-width: 100%; text-align: center; float: none; }
+.reader-article figure img { display: block; margin: 0 auto; max-width: 100%; max-height: 320px; width: auto; height: auto; }
+.reader-article figcaption { font-size: 0.8em; color: var(--muted-foreground); margin-top: 0.4em; text-align: left; }
 .reader-article img { display: inline; margin: 0; }
+
+.reader-article math { font-size: 1.1em; }
+.reader-article math[display="block"] { overflow-x: auto; margin: 0.75em 0; font-size: 1.25em; }
+.reader-article dl { margin: 0.5em 0 0.5em 1.5em; }
+.reader-article dd { margin-left: 1.5em; }
+
+.reader-article table { display: block; max-width: 100%; overflow-x: auto; font-size: 0.8em; border-collapse: collapse; }
+.reader-article table.wikitable th,
+.reader-article table.wikitable td { border: 1px solid var(--border); padding: 0.3em 0.5em; }
+
+.reader-article details.lg-infobox,
+.reader-article details.lg-folded { margin: 1em 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.4em 0.75em; }
+.reader-article details > summary { cursor: pointer; font-size: 0.85em; font-weight: 600; color: var(--muted-foreground); }
+.reader-article details.lg-folded { font-size: 0.85em; }
+.reader-article .lg-infobox table { margin: 0.5em 0 0; }
+.reader-article .hatnote { font-size: 0.85em; font-style: italic; color: var(--muted-foreground); }

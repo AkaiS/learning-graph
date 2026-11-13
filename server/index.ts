@@ -5,7 +5,7 @@ import { Hono } from 'hono'
 import type { Explanation, SourceAnchor } from '../shared/types.ts'
 import { db } from './db.ts'
 import { edges, explanations, nodes } from './schema.ts'
-import { getArticle } from './wikipedia.ts'
+import { getArticle, searchTitles } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
 const now = () => new Date().toISOString()
@@ -102,6 +102,16 @@ app.post('/nodes/:id/explanations', async (c) => {
 app.delete('/explanations/:id', (c) => {
   db.delete(explanations).where(eq(explanations.id, c.req.param('id'))).run()
   return c.body(null, 204)
+})
+
+app.get('/search', async (c) => {
+  const q = c.req.query('q')?.trim()
+  if (!q) return c.json([])
+  try {
+    return c.json(await searchTitles(q))
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502)
+  }
 })
 
 app.get('/articles/:title', async (c) => {

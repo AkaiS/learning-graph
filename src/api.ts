@@ -2,6 +2,11 @@ import type { Article, Explanation, GraphEdge, GraphNode, SourceAnchor } from '.
 
 export type { Article, Explanation, GraphEdge, GraphNode, SourceAnchor }
 
+export interface TitleSuggestion {
+  title: string
+  description: string | null
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
@@ -30,5 +35,7 @@ export const api = {
   createExplanation: (nodeId: string, text: string, anchor: SourceAnchor | null) =>
     request<Explanation>(`/nodes/${nodeId}/explanations`, json('POST', { text, anchor })),
   deleteExplanation: (id: string) => request<void>(`/explanations/${id}`, { method: 'DELETE' }),
+  searchTitles: (q: string, signal?: AbortSignal) =>
+    request<TitleSuggestion[]>(`/search?q=${encodeURIComponent(q)}`, { signal }),
   getArticle: (title: string) => request<Article>(`/articles/${encodeURIComponent(title)}`),
 }

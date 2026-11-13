@@ -48,3 +48,36 @@ function toArticle(row: typeof articles.$inferSelect): Article {
     fetchedAt: row.fetchedAt,
   }
 }
+
+export interface TitleSuggestion {
+  title: string
+  description: string | null
+}
+
+// Title search for the reader's search box. The "fuzzy" profile tolerates
+// typos and missing punctuation ("ohms la" finds "Ohm's law").
+export async function searchTitles(q: string): Promise<TitleSuggestion[]> {
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    generator: 'prefixsearch',
+    gpssearch: q,
+    gpslimit: '8',
+    gpsprofile: 'fuzzy',
+    prop: 'description',
+    redirects: '1',
+  })
+  const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, {
+    headers: { 'User-Agent': USER_AGENT },
+  })
+  if (!res.ok) throw new Error(`Wikipedia search returned ${res.status}`)
+  const body = (await res.json()) as {
+    query?: { pages: Array<{ title: string; index: number; description?: string }> }
+  }
+  const pages = (body.query?.pages ?? []).sort((a, b) => a.index - b.index)
+  const seen = new Set<string>()
+  return pages
+    .filter((p) => !seen.has(p.title) && seen.add(p.title))
+    .map((p) => ({ title: p.title, description: p.description ?? null }))
+}

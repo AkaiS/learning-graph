@@ -89,7 +89,9 @@ function Workspace() {
         <ResizablePanel defaultSize="55" minSize="25">
           <ReaderPane
             openRequest={openRequest}
-            onAddNode={(term) => addNode(term, false)}
+            nodes={nodes}
+            onAddNode={addNode}
+            onSelectNode={setSelectedId}
             onAttach={setPendingAnchor}
           />
         </ResizablePanel>

@@ -1,18 +1,30 @@
-import DOMPurify from 'dompurify'
-import { ExternalLinkIcon, LinkIcon, PlusIcon } from 'lucide-react'
+import { ArrowLeftIcon, ArrowRightIcon, CircleDotIcon, ExternalLinkIcon, LinkIcon, PlusIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type Article, type SourceAnchor } from '@/api'
+import { api, type Article, type GraphNode, type SourceAnchor } from '@/api'
+import { TitleSearch } from '@/components/TitleSearch'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { cleanArticle } from '@/lib/cleanArticle'
 
 const LAST_ARTICLE_KEY = 'lg:lastArticle'
 
 interface Props {
   // Bumped by the parent to load an article (e.g. "open source" on an explanation).
   openRequest: { title: string; nonce: number } | null
-  onAddNode: (term: string) => void
+  nodes: GraphNode[]
+  onAddNode: (term: string, select: boolean) => void
+  onSelectNode: (id: string) => void
   onAttach: (anchor: SourceAnchor) => void
 }
+
+interface HistoryEntry {
+  title: string
+  scrollTop: number
+}
+
+type Navigation =
+  | { kind: 'push'; fragment?: string }
+  | { kind: 'replace' }
+  | { kind: 'jump'; index: number }
 
 interface SelectionState {
   text: string
@@ -21,39 +33,61 @@ interface SelectionState {
   left: number
 }
 
-export function ReaderPane({ openRequest, onAddNode, onAttach }: Props) {
-  const [query, setQuery] = useState('')
+export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAttach }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
+  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [index, setIndex] = useState(-1)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [selection, setSelection] = useState<SelectionState | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  async function load(title: string, fragment?: string) {
+  async function load(title: string, nav: Navigation) {
     if (!title.trim()) return
+    // Remember where we were in the current article before leaving it.
+    const scrollTop = scrollRef.current?.scrollTop ?? 0
     setLoading(true)
     setError(null)
     setSelection(null)
     try {
       const a = await api.getArticle(title)
       setArticle(a)
-      setQuery(a.title)
+      const entries = history.map((h, i) => (i === index ? { ...h, scrollTop } : h))
+      let restoreTop = 0
+      if (nav.kind === 'push') {
+        const next = [...entries.slice(0, index + 1), { title: a.title, scrollTop: 0 }]
+        setHistory(next)
+        setIndex(next.length - 1)
+      } else if (nav.kind === 'replace') {
+        setHistory([{ title: a.title, scrollTop: 0 }])
+        setIndex(0)
+      } else {
+        restoreTop = entries[nav.index]?.scrollTop ?? 0
+        setHistory(entries)
+        setIndex(nav.index)
+      }
       try {
         localStorage.setItem(LAST_ARTICLE_KEY, a.title)
       } catch {
         /* storage unavailable */
       }
+      const fragment = nav.kind === 'push' ? nav.fragment : undefined
       requestAnimationFrame(() => {
         const target = fragment ? document.getElementById(fragment) : null
         if (target) target.scrollIntoView()
-        else scrollRef.current?.scrollTo(0, 0)
+        else scrollRef.current?.scrollTo(0, restoreTop)
       })
     } catch (err) {
       setError((err as Error).message)
     } finally {
       setLoading(false)
     }
+  }
+
+  function go(delta: number) {
+    const target = index + delta
+    if (history[target]) void load(history[target].title, { kind: 'jump', index: target })
   }
 
   useEffect(() => {
@@ -63,22 +97,21 @@ export function ReaderPane({ openRequest, onAddNode, onAttach }: Props) {
     } catch {
       /* storage unavailable */
     }
-    if (last) void load(last)
+    if (last) void load(last, { kind: 'replace' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    if (openRequest) void load(openRequest.title)
+    if (openRequest) void load(openRequest.title, { kind: 'push' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest])
 
-  const html = useMemo(
-    () =>
-      article
-        ? DOMPurify.sanitize(article.html, { FORBID_TAGS: ['style', 'link', 'meta', 'script'] })
-        : '',
-    [article],
-  )
+  const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
+
+  // A node whose name matches the open article, if the graph has one.
+  const articleNode = article
+    ? nodes.find((n) => n.term.trim().toLowerCase() === article.title.toLowerCase())
+    : undefined
 
   // Wikipedia links are relative ("./Ohm's_law#History"). Load them in the reader.
   function handleClick(e: React.MouseEvent) {
@@ -92,7 +125,7 @@ export function ReaderPane({ openRequest, onAddNode, onAttach }: Props) {
       if (article && title === article.title) {
         if (fragment) document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth' })
       } else {
-        void load(title, fragment)
+        void load(title, { kind: 'push', fragment })
       }
     } else if (href.startsWith('#')) {
       document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth' })
@@ -131,21 +164,35 @@ export function ReaderPane({ openRequest, onAddNode, onAttach }: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      <form
-        className="flex items-center gap-2 border-b p-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void load(query)
-        }}
-      >
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Wikipedia article title, e.g. Voltage"
-        />
-        <Button type="submit" disabled={loading}>
-          {loading ? 'Loading…' : 'Open'}
+      <div className="flex items-center gap-1 border-b p-2">
+        <Button variant="ghost" size="icon" disabled={index <= 0 || loading} onClick={() => go(-1)} title="Back">
+          <ArrowLeftIcon />
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          disabled={index >= history.length - 1 || loading}
+          onClick={() => go(1)}
+          title="Forward"
+        >
+          <ArrowRightIcon />
+        </Button>
+        <TitleSearch currentTitle={article?.title ?? ''} onOpen={(t) => void load(t, { kind: 'push' })} />
+        {article &&
+          (articleNode ? (
+            <Button variant="outline" size="sm" onClick={() => onSelectNode(articleNode.id)} title="Select this node">
+              <CircleDotIcon /> In graph
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onAddNode(article.title, true)}
+              title={`Add "${article.title}" as a node`}
+            >
+              <PlusIcon /> Node
+            </Button>
+          ))}
         {article && (
           <Button variant="ghost" size="icon" asChild title="Open on Wikipedia">
             <a href={article.canonicalUrl} target="_blank" rel="noopener">
@@ -153,15 +200,16 @@ export function ReaderPane({ openRequest, onAddNode, onAttach }: Props) {
             </a>
           </Button>
         )}
-      </form>
+      </div>
+      {loading && <div className="h-0.5 animate-pulse bg-primary/40" />}
 
       <div ref={scrollRef} className="relative flex-1 overflow-y-auto" onMouseDown={() => setSelection(null)}>
         {error && <p className="p-4 text-sm text-destructive">{error}</p>}
         {!article && !error && (
-          <p className="p-4 text-sm text-muted-foreground">Open a Wikipedia article to start reading.</p>
+          <p className="p-4 text-sm text-muted-foreground">Search for a Wikipedia article to start reading.</p>
         )}
         {article && (
-          <article className="reader-article prose prose-sm max-w-none p-4 dark:prose-invert">
+          <article className="reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert">
             <h1>{article.title}</h1>
             <div
               ref={contentRef}
@@ -184,7 +232,7 @@ export function ReaderPane({ openRequest, onAddNode, onAttach }: Props) {
               disabled={selection.text.length > 80}
               title={selection.text.length > 80 ? 'Select a shorter phrase to add it as a node' : undefined}
               onClick={() => {
-                onAddNode(selection.text)
+                onAddNode(selection.text, false)
                 clearSelection()
               }}
             >
