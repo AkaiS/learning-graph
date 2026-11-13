@@ -186,6 +186,11 @@ function Workspace() {
                     setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, x, y } : n)))
                     void run(() => api.updateNode(id, { x, y }))
                   }}
+                  onMoveNodes={(positions) => {
+                    const byId = new Map(positions.map((p) => [p.id, p]))
+                    setNodes((ns) => ns.map((n) => (byId.has(n.id) ? { ...n, ...byId.get(n.id)!, id: n.id } : n)))
+                    void run(() => Promise.all(positions.map((p) => api.updateNode(p.id, { x: p.x, y: p.y }))))
+                  }}
                   onConnect={(sourceId, targetId) =>
                     void run(async () => {
                       const edge = await api.createEdge(sourceId, targetId)

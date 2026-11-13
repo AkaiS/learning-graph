@@ -6,14 +6,18 @@ import {
   ReactFlow,
   applyEdgeChanges,
   applyNodeChanges,
+  useReactFlow,
   type Connection,
   type Edge,
   type EdgeChange,
   type Node,
   type NodeChange,
 } from '@xyflow/react'
+import { SparklesIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { GraphEdge, GraphNode } from '@/api'
+import { FloatingEdge } from '@/components/FloatingEdge'
+import { forceLayout } from '@/lib/forceLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -27,16 +31,35 @@ interface Props {
   onOpenNode: (id: string) => void
   onAddNode: (term: string) => void
   onMoveNode: (id: string, x: number, y: number) => void
+  onMoveNodes: (positions: Array<{ id: string; x: number; y: number }>) => void
   onConnect: (sourceId: string, targetId: string) => void
   onDeleteNodes: (ids: string[]) => void
   onDeleteEdges: (ids: string[]) => void
 }
+
+const edgeTypes = { floating: FloatingEdge }
 
 export function GraphPane(props: Props) {
   const { nodes, edges, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
+  const { getNodes, fitView } = useReactFlow()
+
+  function tidy() {
+    const laid = forceLayout(
+      getNodes().map((n) => ({
+        id: n.id,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.measured?.width ?? 150,
+        height: n.measured?.height ?? 40,
+      })),
+      edges.map((e) => ({ source: e.sourceId, target: e.targetId })),
+    )
+    props.onMoveNodes([...laid].map(([id, p]) => ({ id, ...p })))
+    requestAnimationFrame(() => void fitView({ duration: 400, padding: 0.2 }))
+  }
 
   useEffect(() => {
     setRfNodes(
@@ -57,6 +80,7 @@ export function GraphPane(props: Props) {
         const color = defined ? 'var(--foreground)' : 'var(--muted-foreground)'
         return {
           id: e.id,
+          type: 'floating',
           source: e.sourceId,
           target: e.targetId,
           selected: e.id === selectedEdgeId,
@@ -96,6 +120,7 @@ export function GraphPane(props: Props) {
       }}
       onNodesDelete={(ns) => props.onDeleteNodes(ns.map((n) => n.id))}
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
+      edgeTypes={edgeTypes}
       fitView
       proOptions={{ hideAttribution: true }}
     >
@@ -119,6 +144,16 @@ export function GraphPane(props: Props) {
           />
           <Button size="sm" type="submit">
             Add
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            onClick={tidy}
+            disabled={nodes.length < 2}
+            title="Spread nodes out: connected nodes pull together, the rest push apart"
+          >
+            <SparklesIcon /> Tidy
           </Button>
         </form>
       </Panel>
