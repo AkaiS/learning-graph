@@ -22,13 +22,19 @@ export interface SourceAnchor {
   quote: string
 }
 
-export interface Explanation {
+// Something the user wrote on a node: an explanation or a question.
+export type EntryKind = 'explanations' | 'questions'
+
+export interface NodeEntry {
   id: string
   nodeId: string
   text: string
   anchor: SourceAnchor | null
   createdAt: string
 }
+
+export type Explanation = NodeEntry
+export type Question = NodeEntry
 
 export interface Article {
   title: string

@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import type { Explanation, SourceAnchor } from '../shared/types.ts'
+import type { EntryKind, NodeEntry, SourceAnchor } from '../shared/types.ts'
 import { db } from './db.ts'
-import { edges, explanations, nodes } from './schema.ts'
+import { edges, explanations, nodes, questions } from './schema.ts'
 import { getArticle, searchTitles } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
@@ -57,7 +57,9 @@ app.delete('/edges/:id', (c) => {
   return c.body(null, 204)
 })
 
-function toExplanation(row: typeof explanations.$inferSelect): Explanation {
+const entryTables = { explanations, questions } as const
+
+function toEntry(row: typeof explanations.$inferSelect): NodeEntry {
   const anchor: SourceAnchor | null =
     row.anchorQuote && row.anchorArticleTitle
       ? {
@@ -69,40 +71,44 @@ function toExplanation(row: typeof explanations.$inferSelect): Explanation {
   return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, createdAt: row.createdAt }
 }
 
-app.get('/nodes/:id/explanations', (c) => {
-  const rows = db
-    .select()
-    .from(explanations)
-    .where(eq(explanations.nodeId, c.req.param('id')))
-    .orderBy(asc(explanations.createdAt))
-    .all()
-  return c.json(rows.map(toExplanation))
-})
+// Explanations and questions share the same routes:
+//   GET/POST /nodes/:id/explanations, DELETE /explanations/:id (and the same for questions)
+for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typeof explanations]>) {
+  app.get(`/nodes/:id/${kind}`, (c) => {
+    const rows = db
+      .select()
+      .from(table)
+      .where(eq(table.nodeId, c.req.param('id')))
+      .orderBy(asc(table.createdAt))
+      .all()
+    return c.json(rows.map(toEntry))
+  })
 
-app.post('/nodes/:id/explanations', async (c) => {
-  const body = await c.req.json<{ text?: string; anchor?: SourceAnchor | null }>()
-  const text = body.text?.trim()
-  if (!text) return c.json({ error: 'text is required' }, 400)
-  const row = db
-    .insert(explanations)
-    .values({
-      id: randomUUID(),
-      nodeId: c.req.param('id'),
-      text,
-      anchorArticleTitle: body.anchor?.articleTitle ?? null,
-      anchorSectionTitle: body.anchor?.sectionTitle ?? null,
-      anchorQuote: body.anchor?.quote ?? null,
-      createdAt: now(),
-    })
-    .returning()
-    .get()
-  return c.json(toExplanation(row), 201)
-})
+  app.post(`/nodes/:id/${kind}`, async (c) => {
+    const body = await c.req.json<{ text?: string; anchor?: SourceAnchor | null }>()
+    const text = body.text?.trim()
+    if (!text) return c.json({ error: 'text is required' }, 400)
+    const row = db
+      .insert(table)
+      .values({
+        id: randomUUID(),
+        nodeId: c.req.param('id'),
+        text,
+        anchorArticleTitle: body.anchor?.articleTitle ?? null,
+        anchorSectionTitle: body.anchor?.sectionTitle ?? null,
+        anchorQuote: body.anchor?.quote ?? null,
+        createdAt: now(),
+      })
+      .returning()
+      .get()
+    return c.json(toEntry(row), 201)
+  })
 
-app.delete('/explanations/:id', (c) => {
-  db.delete(explanations).where(eq(explanations.id, c.req.param('id'))).run()
-  return c.body(null, 204)
-})
+  app.delete(`/${kind}/:id`, (c) => {
+    db.delete(table).where(eq(table.id, c.req.param('id'))).run()
+    return c.body(null, 204)
+  })
+}
 
 app.get('/search', async (c) => {
   const q = c.req.query('q')?.trim()

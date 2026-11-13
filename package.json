@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "dev:api": "tsx watch server/index.ts",
+    "dev:api": "tsx watch --include 'server/migrations/**' server/index.ts",
     "dev:web": "vite",
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc -b"

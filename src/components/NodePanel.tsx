@@ -1,9 +1,25 @@
 import { BookOpenIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api, type Explanation, type GraphNode, type SourceAnchor } from '@/api'
+import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+
+const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
+  {
+    kind: 'explanations',
+    label: 'Explanations',
+    empty: 'No explanations yet. Write what you understand below.',
+    placeholder: (term) => `Explain ${term} in your own words…`,
+  },
+  {
+    kind: 'questions',
+    label: 'Questions',
+    empty: 'No questions yet. Write down what you don’t understand yet.',
+    placeholder: (term) => `Ask a question about ${term}…`,
+  },
+]
 
 interface Props {
   node: GraphNode | null
@@ -14,7 +30,8 @@ interface Props {
 }
 
 export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpenArticle }: Props) {
-  const [items, setItems] = useState<Explanation[]>([])
+  const [tab, setTab] = useState<EntryKind>('explanations')
+  const [entries, setEntries] = useState<Record<EntryKind, NodeEntry[]>>({ explanations: [], questions: [] })
   const [draft, setDraft] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -22,14 +39,11 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
   useEffect(() => {
     setName(node?.term ?? '')
     setError(null)
-    if (!node) {
-      setItems([])
-      return
-    }
+    setEntries({ explanations: [], questions: [] })
+    if (!node) return
     let cancelled = false
-    api
-      .listExplanations(node.id)
-      .then((rows) => !cancelled && setItems(rows))
+    Promise.all([api.listEntries('explanations', node.id), api.listEntries('questions', node.id)])
+      .then(([explanations, questions]) => !cancelled && setEntries({ explanations, questions }))
       .catch((err: Error) => !cancelled && setError(err.message))
     return () => {
       cancelled = true
@@ -39,7 +53,7 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
   if (!node) {
     return (
       <div className="flex h-full flex-col p-4 text-sm text-muted-foreground">
-        <p>Select a node in the graph, or add one, to write explanations for it.</p>
+        <p>Select a node in the graph, or add one, to write explanations and questions for it.</p>
         {pendingAnchor && <AnchorChip anchor={pendingAnchor} onClear={onClearAnchor} />}
       </div>
     )
@@ -48,8 +62,8 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
   async function save() {
     if (!node || !draft.trim()) return
     try {
-      const created = await api.createExplanation(node.id, draft, pendingAnchor)
-      setItems((xs) => [...xs, created])
+      const created = await api.createEntry(tab, node.id, draft, pendingAnchor)
+      setEntries((e) => ({ ...e, [tab]: [...e[tab], created] }))
       setDraft('')
       onClearAnchor()
       setError(null)
@@ -59,10 +73,13 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
   }
 
   async function remove(id: string) {
-    if (!window.confirm('Delete this explanation?')) return
-    await api.deleteExplanation(id)
-    setItems((xs) => xs.filter((x) => x.id !== id))
+    if (!window.confirm(`Delete this ${tab === 'questions' ? 'question' : 'explanation'}?`)) return
+    await api.deleteEntry(tab, id)
+    setEntries((e) => ({ ...e, [tab]: e[tab].filter((x) => x.id !== id) }))
   }
+
+  const active = TABS.find((t) => t.kind === tab)!
+  const items = entries[tab]
 
   function commitName() {
     if (node && name.trim() && name.trim() !== node.term) onRename(node.id, name.trim())
@@ -80,11 +97,27 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           aria-label="Concept name"
         />
+        <div role="tablist" className="mt-1 flex gap-1 px-1">
+          {TABS.map((t) => (
+            <button
+              key={t.kind}
+              role="tab"
+              aria-selected={tab === t.kind}
+              onClick={() => setTab(t.kind)}
+              className={cn(
+                'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground',
+                tab === t.kind && 'bg-muted font-medium text-foreground',
+              )}
+            >
+              {t.label} <span className="text-xs opacity-60">{entries[t.kind].length}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {items.length === 0 && (
-          <p className="text-sm text-muted-foreground">No explanations yet. Write what you understand below.</p>
+          <p className="text-sm text-muted-foreground">{active.empty}</p>
         )}
         {items.map((x) => (
           <div key={x.id} className="group rounded-md border p-3 text-sm">
@@ -108,7 +141,7 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
                 variant="ghost"
                 className="size-6 opacity-0 group-hover:opacity-100"
                 onClick={() => void remove(x.id)}
-                aria-label="Delete explanation"
+                aria-label="Delete"
               >
                 <Trash2Icon className="size-3" />
               </Button>
@@ -124,17 +157,19 @@ export function NodePanel({ node, pendingAnchor, onClearAnchor, onRename, onOpen
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            // Enter saves; Shift+Enter adds a line break. Skip while an IME is composing.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               void save()
             }
           }}
-          placeholder={`Explain ${node.term} in your own words…`}
+          placeholder={active.placeholder(node.term)}
           className="max-h-60 min-h-20"
         />
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-muted-foreground">Enter to save · Shift+Enter for a new line</span>
           <Button size="sm" onClick={() => void save()} disabled={!draft.trim()}>
-            Save <kbd className="ml-1 text-xs opacity-60">⌘↵</kbd>
+            Save
           </Button>
         </div>
       </div>

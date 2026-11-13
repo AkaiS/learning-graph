@@ -1,6 +1,6 @@
-import type { Article, Explanation, GraphEdge, GraphNode, SourceAnchor } from '../shared/types'
+import type { Article, EntryKind, GraphEdge, GraphNode, NodeEntry, SourceAnchor } from '../shared/types'
 
-export type { Article, Explanation, GraphEdge, GraphNode, SourceAnchor }
+export type { Article, EntryKind, GraphEdge, GraphNode, NodeEntry, SourceAnchor }
 
 export interface TitleSuggestion {
   title: string
@@ -31,10 +31,10 @@ export const api = {
   createEdge: (sourceId: string, targetId: string) =>
     request<GraphEdge>('/edges', json('POST', { sourceId, targetId })),
   deleteEdge: (id: string) => request<void>(`/edges/${id}`, { method: 'DELETE' }),
-  listExplanations: (nodeId: string) => request<Explanation[]>(`/nodes/${nodeId}/explanations`),
-  createExplanation: (nodeId: string, text: string, anchor: SourceAnchor | null) =>
-    request<Explanation>(`/nodes/${nodeId}/explanations`, json('POST', { text, anchor })),
-  deleteExplanation: (id: string) => request<void>(`/explanations/${id}`, { method: 'DELETE' }),
+  listEntries: (kind: EntryKind, nodeId: string) => request<NodeEntry[]>(`/nodes/${nodeId}/${kind}`),
+  createEntry: (kind: EntryKind, nodeId: string, text: string, anchor: SourceAnchor | null) =>
+    request<NodeEntry>(`/nodes/${nodeId}/${kind}`, json('POST', { text, anchor })),
+  deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
     request<TitleSuggestion[]>(`/search?q=${encodeURIComponent(q)}`, { signal }),
   getArticle: (title: string) => request<Article>(`/articles/${encodeURIComponent(title)}`),

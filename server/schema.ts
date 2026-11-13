@@ -31,6 +31,20 @@ export const explanations = sqliteTable('explanations', {
   createdAt: text('created_at').notNull(),
 })
 
+// Same shape as explanations. Kept as its own table because questions will
+// gain their own fields (e.g. whether and how they were resolved).
+export const questions = sqliteTable('questions', {
+  id: text('id').primaryKey(),
+  nodeId: text('node_id')
+    .notNull()
+    .references(() => nodes.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  anchorArticleTitle: text('anchor_article_title'),
+  anchorSectionTitle: text('anchor_section_title'),
+  anchorQuote: text('anchor_quote'),
+  createdAt: text('created_at').notNull(),
+})
+
 // Cached Wikipedia HTML. A later grounded judge will check quotes against this text.
 export const articles = sqliteTable('articles', {
   title: text('title').primaryKey(),
