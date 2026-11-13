@@ -23,9 +23,12 @@ export async function getArticle(rawTitle: string): Promise<Article | null> {
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status} for ${title}`)
 
-  // After a redirect, res.url names the target article.
-  const resolved = decodeURIComponent(new URL(res.url).pathname.split('/').pop() ?? title)
   const doc = await res.text()
+  // After a redirect the response is for the target article. Its title is in
+  // <link rel="dc:isVersionOf" href="//en.wikipedia.org/wiki/Title">. res.url is
+  // no help: redirects land on /w/rest.php/v1/page/{Title}/html.
+  const canonical = /<link rel="dc:isVersionOf" href="[^"]*\/wiki\/([^"#?]+)"/.exec(doc)?.[1]
+  const resolved = canonical ? decodeURIComponent(canonical) : title
   const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(doc)?.[1] ?? doc
   const revision = Number(/"(\d+)\//.exec(res.headers.get('etag') ?? '')?.[1]) || null
 
