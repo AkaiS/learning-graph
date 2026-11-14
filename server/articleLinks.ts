@@ -10,26 +10,27 @@ export interface ArticleLink {
   target: string
   // The sentence the first link to this target appears in.
   quote: string
+  // The link points at a redirect page. Resolve target with resolveRedirects (wikipedia.ts).
+  redirect: boolean
 }
 
 const PARAGRAPH = /<p\b[^>]*>([\s\S]*?)<\/p>/g
 const WIKILINK = /<a\b([^>]*\brel="mw:WikiLink"[^>]*)>([\s\S]*?)<\/a>/g
 
 export function articleLinks(html: string): ArticleLink[] {
-  const found = new Map<string, string>()
+  const found = new Map<string, ArticleLink>()
   for (const [, inner] of html.matchAll(PARAGRAPH)) {
     const text = plainText(inner)
     for (const [, attrs, label] of inner.matchAll(WIKILINK)) {
-      // Redirect links ("Electrical charge") would need a lookup to resolve. Skipped for now.
-      if (/\bmw-redirect\b/.test(attrs)) continue
       const href = /\bhref="\.\/([^"#?]+)/.exec(attrs)?.[1]
       if (!href) continue
       const target = displayTitle(decodeEntities(decodeURIComponent(href)))
       if (target.includes(':') || found.has(target)) continue // Help:, File:, Category: ...
-      found.set(target, sentenceContaining(text, plainText(label)))
+      const redirect = /\bmw-redirect\b/.test(attrs)
+      found.set(target, { target, quote: sentenceContaining(text, plainText(label)), redirect })
     }
   }
-  return [...found].map(([target, quote]) => ({ target, quote }))
+  return [...found.values()]
 }
 
 // "electric_charge" -> "Electric charge"

@@ -7,7 +7,7 @@ import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { judge } from './judge.ts'
 import { edges, explanations, judgments, nodes, questions } from './schema.ts'
-import { getArticle, searchTitles } from './wikipedia.ts'
+import { getArticle, resolveRedirects, searchTitles } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
 const now = () => new Date().toISOString()
@@ -228,8 +228,16 @@ app.post('/edges/suggest', async (c) => {
       continue
     }
     if (!article) continue
-    for (const link of articleLinks(article.html)) {
-      const target = byTitle.get(link.target)
+    const links = articleLinks(article.html)
+    // Body links often go through redirects ("Displacement (vector)" for "Displacement (geometry)").
+    let resolved = new Map<string, string>()
+    try {
+      resolved = await resolveRedirects(links.filter((l) => l.redirect).map((l) => l.target))
+    } catch {
+      /* lookup unavailable; redirect links are matched on the next pass */
+    }
+    for (const link of links) {
+      const target = byTitle.get(link.redirect ? (resolved.get(link.target) ?? link.target) : link.target)
       if (!target || target.id === source.id || edgeBetween(source.id, target.id)) continue
       const row = db
         .insert(edges)

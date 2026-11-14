@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type { Article } from '../shared/types.ts'
 import { db } from './db.ts'
-import { articles } from './schema.ts'
+import { articles, redirects } from './schema.ts'
 
 const USER_AGENT = 'LearningGraph/0.1 (personal local study tool)'
 
@@ -86,4 +86,47 @@ export async function searchTitles(q: string): Promise<TitleSuggestion[]> {
   return pages
     .filter((p) => !seen.has(p.title) && seen.add(p.title))
     .map((p) => ({ title: p.title, description: p.description ?? null }))
+}
+
+// Where each title leads after following Wikipedia redirects. Titles in and out
+// use spaces ("Displacement (vector)" -> "Displacement (geometry)"). Answers are
+// stored in the redirects table, so each title is asked about once. Wikipedia's
+// action API takes up to 50 titles per request.
+export async function resolveRedirects(titles: string[]): Promise<Map<string, string>> {
+  const wanted = [...new Set(titles)]
+  const out = new Map<string, string>()
+  for (let i = 0; i < wanted.length; i += 500) {
+    const rows = db.select().from(redirects).where(inArray(redirects.fromTitle, wanted.slice(i, i + 500))).all()
+    for (const r of rows) out.set(r.fromTitle, r.toTitle)
+  }
+  const missing = wanted.filter((t) => !out.has(t))
+  for (let i = 0; i < missing.length; i += 50) {
+    const batch = missing.slice(i, i + 50)
+    const params = new URLSearchParams({
+      action: 'query',
+      format: 'json',
+      formatversion: '2',
+      redirects: '1',
+      titles: batch.join('|'),
+    })
+    const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, { headers: { 'User-Agent': USER_AGENT } })
+    if (!res.ok) throw new Error(`Wikipedia redirect lookup returned ${res.status}`)
+    const body = (await res.json()) as {
+      query?: { normalized?: Array<{ from: string; to: string }>; redirects?: Array<{ from: string; to: string }> }
+    }
+    const step = new Map<string, string>()
+    for (const n of body.query?.normalized ?? []) step.set(n.from, n.to)
+    for (const r of body.query?.redirects ?? []) step.set(r.from, r.to)
+    const resolvedAt = new Date().toISOString()
+    for (const from of batch) {
+      let to = from
+      for (let hops = 0; hops < 5 && step.has(to); hops++) to = step.get(to)!
+      out.set(from, to)
+      db.insert(redirects)
+        .values({ fromTitle: from, toTitle: to, resolvedAt })
+        .onConflictDoUpdate({ target: redirects.fromTitle, set: { toTitle: to, resolvedAt } })
+        .run()
+    }
+  }
+  return out
 }

@@ -77,3 +77,12 @@ export const judgments = sqliteTable('judgments', {
   model: text('model').notNull(),
   createdAt: text('created_at').notNull(),
 })
+
+// Where Wikipedia redirect titles lead, so edge suggestion can match a link to
+// "Displacement (vector)" with the node for "Displacement (geometry)". Titles use
+// spaces, as Wikipedia displays them. A title that is not a redirect maps to itself.
+export const redirects = sqliteTable('redirects', {
+  fromTitle: text('from_title').primaryKey(),
+  toTitle: text('to_title').notNull(),
+  resolvedAt: text('resolved_at').notNull(),
+})
