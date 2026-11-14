@@ -1,6 +1,6 @@
-import type { Article, EntryKind, GraphEdge, GraphNode, NodeEntry, SourceAnchor } from '../shared/types'
+import type { Article, EntryKind, GraphEdge, GraphNode, JudgedPassage, Judgment, NodeEntry, SourceAnchor, Verdict } from '../shared/types'
 
-export type { Article, EntryKind, GraphEdge, GraphNode, NodeEntry, SourceAnchor }
+export type { Article, EntryKind, GraphEdge, GraphNode, JudgedPassage, Judgment, NodeEntry, SourceAnchor, Verdict }
 
 export interface TitleSuggestion {
   title: string
@@ -38,6 +38,8 @@ export const api = {
   createEntry: (kind: EntryKind, nodeId: string, text: string, anchor: SourceAnchor | null) =>
     request<NodeEntry>(`/nodes/${nodeId}/${kind}`, json('POST', { text, anchor })),
   deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
+  judgeExplanation: (id: string) => request<Judgment>(`/explanations/${id}/judge`, { method: 'POST' }),
+  judgeEdge: (id: string) => request<Judgment>(`/edges/${id}/judge`, { method: 'POST' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
     request<TitleSuggestion[]>(`/search?q=${encodeURIComponent(q)}`, { signal }),
   getArticle: (title: string, refresh = false) =>

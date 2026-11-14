@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type GraphEdge, type GraphNode, type SourceAnchor } from '@/api'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
+import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { ReaderPane } from '@/components/ReaderPane'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -45,6 +46,7 @@ function Workspace() {
   const [openRequest, setOpenRequest] = useState<{
     title: string
     nonce: number
+    highlight?: PassageTarget
   } | null>(null)
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -105,6 +107,8 @@ function Workspace() {
   }
 
   const openArticle = (title: string) => setOpenRequest({ title, nonce: Date.now() })
+  const openPassage = (target: PassageTarget) =>
+    setOpenRequest({ title: target.articleTitle, nonce: Date.now(), highlight: target })
 
   function linkArticle(id: string, articleTitle: string | null) {
     return run(async () => {
@@ -220,7 +224,10 @@ function Workspace() {
                   onDefine={(description) => patchEdge(selectedEdge.id, { description })}
                   onReverse={() => patchEdge(selectedEdge.id, { reverse: true })}
                   onDelete={() => deleteEdges([selectedEdge.id])}
-                  onOpenArticle={openArticle}
+                  onOpenPassage={openPassage}
+                  onJudged={(judgment) =>
+                    setEdges((es) => es.map((e) => (e.id === selectedEdge.id ? { ...e, judgment } : e)))
+                  }
                   onSelectNode={selectNode}
                 />
               ) : (
@@ -236,6 +243,7 @@ function Workspace() {
                   }
                   readerTitle={readerTitle}
                   onOpenArticle={openArticle}
+                  onOpenPassage={openPassage}
                   onOpenNodeArticle={openNodeArticle}
                   onLinkArticle={(id, title) => void linkArticle(id, title)}
                 />

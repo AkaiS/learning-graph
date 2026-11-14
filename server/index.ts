@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
-import { and, asc, eq, or } from 'drizzle-orm'
+import { and, asc, desc, eq, or } from 'drizzle-orm'
 import { Hono } from 'hono'
-import type { EntryKind, GraphEdge, NodeEntry, SourceAnchor } from '../shared/types.ts'
+import type { EntryKind, GraphEdge, JudgedPassage, Judgment, NodeEntry, SourceAnchor, Verdict } from '../shared/types.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
-import { edges, explanations, nodes, questions } from './schema.ts'
+import { judge } from './judge.ts'
+import { edges, explanations, judgments, nodes, questions } from './schema.ts'
 import { getArticle, searchTitles } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
@@ -51,9 +52,66 @@ app.delete('/nodes/:id', (c) => {
   return c.body(null, 204)
 })
 
+type TargetKind = 'explanation' | 'edge'
+
+function latestJudgment(kind: TargetKind, targetId: string): Judgment | null {
+  const row = db
+    .select()
+    .from(judgments)
+    .where(and(eq(judgments.targetKind, kind), eq(judgments.targetId, targetId)))
+    .orderBy(desc(judgments.createdAt))
+    .get()
+  return row
+    ? {
+        id: row.id,
+        verdict: row.verdict as Verdict,
+        passages: row.passages as JudgedPassage[],
+        claim: row.claim,
+        createdAt: row.createdAt,
+      }
+    : null
+}
+
+function deleteJudgments(kind: TargetKind, targetId: string) {
+  db.delete(judgments)
+    .where(and(eq(judgments.targetKind, kind), eq(judgments.targetId, targetId)))
+    .run()
+}
+
+// The node's article, looking it up by name (and saving the link) if it has none.
+async function nodeArticle(node: typeof nodes.$inferSelect): Promise<string | null> {
+  if (node.articleTitle) return node.articleTitle
+  const [top] = await searchTitles(node.term)
+  if (!top) return null
+  db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, node.id)).run()
+  return top.title
+}
+
+async function runJudge(kind: TargetKind, targetId: string, claim: string, context: string, titles: string[]) {
+  const result = await judge(claim, context, titles)
+  db.insert(judgments)
+    .values({
+      id: randomUUID(),
+      targetKind: kind,
+      targetId,
+      claim,
+      verdict: result.verdict,
+      passages: result.passages,
+      sources: result.sources,
+      model: result.model,
+      createdAt: now(),
+    })
+    .run()
+  return latestJudgment(kind, targetId)
+}
+
 function toEdge(row: typeof edges.$inferSelect): GraphEdge {
   const { dismissed: _dismissed, ...edge } = row
-  return { ...edge, origin: edge.origin === 'wikipedia' ? 'wikipedia' : 'user' }
+  return {
+    ...edge,
+    origin: edge.origin === 'wikipedia' ? 'wikipedia' : 'user',
+    judgment: latestJudgment('edge', edge.id),
+  }
 }
 
 // Any edge between a and b, in either direction, dismissed or not.
@@ -113,7 +171,36 @@ app.delete('/edges/:id', (c) => {
   const row = db.select().from(edges).where(eq(edges.id, id)).get()
   if (row?.origin === 'wikipedia') db.update(edges).set({ dismissed: true }).where(eq(edges.id, id)).run()
   else db.delete(edges).where(eq(edges.id, id)).run()
+  deleteJudgments('edge', id)
   return c.body(null, 204)
+})
+
+app.post('/edges/:id/judge', async (c) => {
+  const edge = db.select().from(edges).where(eq(edges.id, c.req.param('id'))).get()
+  if (!edge) return c.json({ error: 'not found' }, 404)
+  if (!edge.description) return c.json({ error: 'Define the edge before checking it' }, 400)
+  const source = db.select().from(nodes).where(eq(nodes.id, edge.sourceId)).get()!
+  const target = db.select().from(nodes).where(eq(nodes.id, edge.targetId)).get()!
+  try {
+    const titles = [await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]
+    const context = `The statement describes how "${source.term}" relates to "${target.term}" (an arrow from ${source.term} to ${target.term}).`
+    return c.json(await runJudge('edge', edge.id, edge.description, context, titles.filter((t): t is string => !!t)))
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502)
+  }
+})
+
+app.post('/explanations/:id/judge', async (c) => {
+  const entry = db.select().from(explanations).where(eq(explanations.id, c.req.param('id'))).get()
+  if (!entry) return c.json({ error: 'not found' }, 404)
+  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()!
+  try {
+    const titles = [await nodeArticle(node), entry.anchorArticleTitle]
+    const context = `The statement is the learner's explanation of the concept "${node.term}".`
+    return c.json(await runJudge('explanation', entry.id, entry.text, context, titles.filter((t): t is string => !!t)))
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502)
+  }
 })
 
 // Suggest an undefined edge A -> B wherever A's article links to B's article
@@ -165,7 +252,7 @@ app.post('/edges/suggest', async (c) => {
 
 const entryTables = { explanations, questions } as const
 
-function toEntry(row: typeof explanations.$inferSelect): NodeEntry {
+function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect): NodeEntry {
   const anchor: SourceAnchor | null =
     row.anchorQuote && row.anchorArticleTitle
       ? {
@@ -174,7 +261,8 @@ function toEntry(row: typeof explanations.$inferSelect): NodeEntry {
           quote: row.anchorQuote,
         }
       : null
-  return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, createdAt: row.createdAt }
+  const judgment = kind === 'explanations' ? latestJudgment('explanation', row.id) : null
+  return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, judgment, createdAt: row.createdAt }
 }
 
 // Explanations and questions share the same routes:
@@ -187,7 +275,7 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
       .where(eq(table.nodeId, c.req.param('id')))
       .orderBy(asc(table.createdAt))
       .all()
-    return c.json(rows.map(toEntry))
+    return c.json(rows.map((r) => toEntry(kind, r)))
   })
 
   app.post(`/nodes/:id/${kind}`, async (c) => {
@@ -207,11 +295,12 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
       })
       .returning()
       .get()
-    return c.json(toEntry(row), 201)
+    return c.json(toEntry(kind, row), 201)
   })
 
   app.delete(`/${kind}/:id`, (c) => {
     db.delete(table).where(eq(table.id, c.req.param('id'))).run()
+    if (kind === 'explanations') deleteJudgments('explanation', c.req.param('id'))
     return c.body(null, 204)
   })
 }

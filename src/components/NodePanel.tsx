@@ -1,6 +1,7 @@
 import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
+import { CheckButton, JudgmentView, type PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -29,6 +30,7 @@ interface Props {
   // Title of the article open in the reader, if any.
   readerTitle: string | null
   onOpenArticle: (title: string) => void
+  onOpenPassage: (target: PassageTarget) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
 }
@@ -40,6 +42,7 @@ export function NodePanel({
   onRename,
   readerTitle,
   onOpenArticle,
+  onOpenPassage,
   onOpenNodeArticle,
   onLinkArticle,
 }: Props) {
@@ -178,15 +181,29 @@ export function NodePanel({
                 “{x.anchor.quote}”
                 <button
                   className="mt-1 flex items-center gap-1 hover:text-foreground"
-                  onClick={() => onOpenArticle(x.anchor!.articleTitle)}
+                  onClick={() => onOpenPassage({ articleTitle: x.anchor!.articleTitle, quote: x.anchor!.quote })}
                 >
                   <BookOpenIcon className="size-3" />
                   {x.anchor.articleTitle} › {x.anchor.sectionTitle}
                 </button>
               </blockquote>
             )}
+            {x.judgment && <JudgmentView judgment={x.judgment} currentClaim={x.text} onOpenPassage={onOpenPassage} />}
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span>{new Date(x.createdAt).toLocaleString()}</span>
+              <span className="flex items-center gap-2">
+                {new Date(x.createdAt).toLocaleString()}
+                {tab === 'explanations' && (
+                  <CheckButton
+                    run={() => api.judgeExplanation(x.id)}
+                    onJudged={(judgment) =>
+                      setEntries((e) => ({
+                        ...e,
+                        explanations: e.explanations.map((y) => (y.id === x.id ? { ...y, judgment } : y)),
+                      }))
+                    }
+                  />
+                )}
+              </span>
               <Button
                 size="icon"
                 variant="ghost"

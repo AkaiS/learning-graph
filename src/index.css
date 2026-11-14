@@ -154,3 +154,12 @@
 .reader-article details.lg-folded { font-size: 0.85em; }
 .reader-article .lg-infobox table { margin: 0.5em 0 0; }
 .reader-article .hatnote { font-size: 0.85em; font-style: italic; color: var(--muted-foreground); }
+
+/* A judged passage or attached quote shown in the reader. */
+::highlight(lg-passage) {
+  background-color: oklch(0.92 0.12 95);
+  color: inherit;
+}
+.dark ::highlight(lg-passage) {
+  background-color: oklch(0.45 0.1 95);
+}

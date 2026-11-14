@@ -64,3 +64,16 @@ export const articles = sqliteTable('articles', {
   fetchedAt: text('fetched_at').notNull(),
   revision: integer('revision'),
 })
+
+// Judge verdicts. target_id is an explanation id or an edge id, depending on target_kind.
+export const judgments = sqliteTable('judgments', {
+  id: text('id').primaryKey(),
+  targetKind: text('target_kind').notNull(), // 'explanation' | 'edge'
+  targetId: text('target_id').notNull(),
+  claim: text('claim').notNull(),
+  verdict: text('verdict').notNull(),
+  passages: text('passages', { mode: 'json' }).notNull(), // JudgedPassage[]
+  sources: text('sources', { mode: 'json' }).notNull(), // [{ title, revision }]
+  model: text('model').notNull(),
+  createdAt: text('created_at').notNull(),
+})

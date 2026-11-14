@@ -8,8 +8,9 @@ import { cleanArticle } from '@/lib/cleanArticle'
 const LAST_ARTICLE_KEY = 'lg:lastArticle'
 
 interface Props {
-  // Bumped by the parent to load an article (e.g. "open source" on an explanation).
-  openRequest: { title: string; nonce: number } | null
+  // Bumped by the parent to load an article (e.g. "open source" on an explanation),
+  // optionally scrolling to and highlighting a quoted passage in it.
+  openRequest: { title: string; nonce: number; highlight?: { quote: string; paragraphId?: string } } | null
   nodes: GraphNode[]
   onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
   onSelectNode: (id: string) => void
@@ -23,7 +24,7 @@ interface HistoryEntry {
 }
 
 type Navigation =
-  | { kind: 'push'; fragment?: string }
+  | { kind: 'push'; fragment?: string; highlight?: { quote: string; paragraphId?: string } }
   | { kind: 'replace' }
   | { kind: 'jump'; index: number }
 
@@ -53,6 +54,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
     setLoading(true)
     setError(null)
     setSelection(null)
+    clearPassageHighlight()
     try {
       const a = await api.getArticle(title)
       setArticle(a)
@@ -76,8 +78,10 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
         /* storage unavailable */
       }
       const fragment = nav.kind === 'push' ? nav.fragment : undefined
+      const highlight = nav.kind === 'push' ? nav.highlight : undefined
       requestAnimationFrame(() => {
         const target = fragment ? document.getElementById(fragment) : null
+        if (highlight && contentRef.current && showPassage(contentRef.current, highlight)) return
         if (target) target.scrollIntoView()
         else scrollRef.current?.scrollTo(0, restoreTop)
       })
@@ -128,7 +132,14 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
   }, [])
 
   useEffect(() => {
-    if (openRequest) void load(openRequest.title, { kind: 'push' })
+    if (!openRequest) return
+    const { title, highlight } = openRequest
+    // Already showing this article: just move to the passage.
+    if (highlight && article && article.title.toLowerCase() === title.toLowerCase() && contentRef.current) {
+      clearPassageHighlight()
+      if (showPassage(contentRef.current, highlight)) return
+    }
+    void load(title, { kind: 'push', highlight })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest])
 
@@ -321,4 +332,59 @@ function formatSaved(iso: string): string {
   return d.toDateString() === new Date().toDateString()
     ? `today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
     : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+// Scroll to a quoted passage and highlight it with the CSS Custom Highlight API.
+// Searches the given paragraph first, then the whole article. Citation markers
+// ("[1]") are skipped and whitespace is collapsed on both sides, matching how
+// the server extracted the quote. Returns false when the quote is not found.
+function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string; paragraphId?: string }): boolean {
+  const scopes: HTMLElement[] = []
+  const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
+  if (para) scopes.push(para)
+  scopes.push(root)
+  const wanted = quote.replace(/\s+/g, ' ').trim()
+  for (const scope of scopes) {
+    const range = findText(scope, wanted)
+    if (!range) continue
+    if ('highlights' in CSS) CSS.highlights.set('lg-passage', new Highlight(range))
+    const el = range.startContainer.parentElement
+    el?.scrollIntoView({ block: 'center' })
+    return true
+  }
+  // Quote not found (e.g. the article changed after a refresh). Still show the paragraph.
+  para?.scrollIntoView({ block: 'center' })
+  return !!para
+}
+
+function clearPassageHighlight() {
+  if ('highlights' in CSS) CSS.highlights.delete('lg-passage')
+}
+
+function findText(scope: HTMLElement, wanted: string): Range | null {
+  if (!wanted) return null
+  // Collapsed text of the scope, with a map from each character back to its text node.
+  let text = ''
+  const map: Array<{ node: Text; offset: number }> = []
+  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) =>
+      n.parentElement?.closest('sup.reference, .mw-ref') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  })
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    const data = node.data
+    for (let i = 0; i < data.length; i++) {
+      const space = /\s/.test(data[i])
+      if (space && (text.length === 0 || text.endsWith(' '))) continue
+      text += space ? ' ' : data[i]
+      map.push({ node, offset: i })
+    }
+  }
+  const start = text.indexOf(wanted)
+  if (start < 0) return null
+  const first = map[start]
+  const last = map[start + wanted.length - 1]
+  const range = document.createRange()
+  range.setStart(first.node, first.offset)
+  range.setEnd(last.node, last.offset + 1)
+  return range
 }

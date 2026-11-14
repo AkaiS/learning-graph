@@ -1,6 +1,7 @@
 import { ArrowLeftRightIcon, BookOpenIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { GraphEdge, GraphNode } from '@/api'
+import { api, type GraphEdge, type GraphNode, type Judgment } from '@/api'
+import { CheckButton, JudgmentView, type PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -11,11 +12,22 @@ interface Props {
   onDefine: (description: string | null) => void
   onReverse: () => void
   onDelete: () => void
-  onOpenArticle: (title: string) => void
+  onOpenPassage: (target: PassageTarget) => void
+  onJudged: (judgment: Judgment) => void
   onSelectNode: (id: string) => void
 }
 
-export function EdgePanel({ edge, source, target, onDefine, onReverse, onDelete, onOpenArticle, onSelectNode }: Props) {
+export function EdgePanel({
+  edge,
+  source,
+  target,
+  onDefine,
+  onReverse,
+  onDelete,
+  onOpenPassage,
+  onJudged,
+  onSelectNode,
+}: Props) {
   const [draft, setDraft] = useState(edge.description ?? '')
   useEffect(() => setDraft(edge.description ?? ''), [edge.id, edge.description])
 
@@ -69,7 +81,7 @@ export function EdgePanel({ edge, source, target, onDefine, onReverse, onDelete,
               “{edge.evidenceQuote}”
               <button
                 className="mt-1 flex items-center gap-1 hover:text-foreground"
-                onClick={() => onOpenArticle(edge.evidenceArticle!)}
+                onClick={() => onOpenPassage({ articleTitle: edge.evidenceArticle!, quote: edge.evidenceQuote ?? '' })}
               >
                 <BookOpenIcon className="size-3" />
                 {edge.evidenceArticle}
@@ -78,6 +90,17 @@ export function EdgePanel({ edge, source, target, onDefine, onReverse, onDelete,
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">You drew this edge.</p>
+        )}
+        {edge.description && (
+          <div className="rounded-md border p-3">
+            <p className="whitespace-pre-wrap">{edge.description}</p>
+            {edge.judgment && (
+              <JudgmentView judgment={edge.judgment} currentClaim={edge.description} onOpenPassage={onOpenPassage} />
+            )}
+            <div className="mt-2">
+              <CheckButton run={() => api.judgeEdge(edge.id)} onJudged={onJudged} />
+            </div>
+          </div>
         )}
       </div>
 
