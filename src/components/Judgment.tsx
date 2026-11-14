@@ -1,5 +1,5 @@
 import { BookOpenIcon, LoaderIcon, ScaleIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { JudgedPassage, Judgment, Verdict } from '@/api'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -62,18 +62,41 @@ function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOpen: (t:
   )
 }
 
-// Runs the judge and reports the new judgment. Takes ~5–15 seconds.
+// Tracks which items have a judge call running, so a check started by saving
+// and one started from the Check button show the same state.
+export function useChecks() {
+  const [busy, setBusy] = useState<Set<string>>(new Set())
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const check = useCallback(async (id: string, run: () => Promise<Judgment>, onJudged: (j: Judgment) => void) => {
+    setBusy((b) => new Set(b).add(id))
+    setErrors(({ [id]: _old, ...rest }) => rest)
+    try {
+      onJudged(await run())
+    } catch (err) {
+      setErrors((e) => ({ ...e, [id]: (err as Error).message }))
+    } finally {
+      setBusy((b) => {
+        const next = new Set(b)
+        next.delete(id)
+        return next
+      })
+    }
+  }, [])
+  return { busy, errors, check }
+}
+
+// Runs the judge. Takes ~5–15 seconds.
 export function CheckButton({
-  run,
-  onJudged,
+  busy,
+  error,
+  onClick,
   disabled,
 }: {
-  run: () => Promise<Judgment>
-  onJudged: (j: Judgment) => void
+  busy: boolean
+  error?: string
+  onClick: () => void
   disabled?: boolean
 }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   return (
     <span className="inline-flex items-center gap-2">
       <Button
@@ -82,17 +105,7 @@ export function CheckButton({
         className="h-6 px-1.5 text-xs"
         disabled={busy || disabled}
         title="Check against the source articles"
-        onClick={async () => {
-          setBusy(true)
-          setError(null)
-          try {
-            onJudged(await run())
-          } catch (err) {
-            setError((err as Error).message)
-          } finally {
-            setBusy(false)
-          }
-        }}
+        onClick={onClick}
       >
         {busy ? <LoaderIcon className="size-3 animate-spin" /> : <ScaleIcon className="size-3" />}
         {busy ? 'Checking…' : 'Check'}

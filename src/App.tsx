@@ -135,11 +135,16 @@ function Workspace() {
     })
   }
 
-  function patchEdge(id: string, patch: { description?: string | null; reverse?: boolean }) {
-    void run(async () => {
+  async function patchEdge(id: string, patch: { description?: string | null; reverse?: boolean }) {
+    try {
       const updated = await api.updateEdge(id, patch)
       setEdges((es) => es.map((e) => (e.id === id ? updated : e)))
-    })
+      setError(null)
+      return updated
+    } catch (err) {
+      setError((err as Error).message)
+      return null
+    }
   }
 
   function deleteEdges(ids: string[]) {
@@ -222,7 +227,7 @@ function Workspace() {
                   source={edgeSource}
                   target={edgeTarget}
                   onDefine={(description) => patchEdge(selectedEdge.id, { description })}
-                  onReverse={() => patchEdge(selectedEdge.id, { reverse: true })}
+                  onReverse={() => void patchEdge(selectedEdge.id, { reverse: true })}
                   onDelete={() => deleteEdges([selectedEdge.id])}
                   onOpenPassage={openPassage}
                   onJudged={(judgment) =>

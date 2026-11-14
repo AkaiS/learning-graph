@@ -1,7 +1,7 @@
 import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
-import { CheckButton, JudgmentView, type PassageTarget } from '@/components/Judgment'
+import { CheckButton, JudgmentView, useChecks, type PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -51,6 +51,8 @@ export function NodePanel({
   const [draft, setDraft] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Declared before the early return below: hooks must run on every render.
+  const checks = useChecks()
 
   useEffect(() => {
     setName(node?.term ?? '')
@@ -75,11 +77,24 @@ export function NodePanel({
     )
   }
 
+  function checkExplanation(id: string) {
+    void checks.check(
+      id,
+      () => api.judgeExplanation(id),
+      (judgment) =>
+        setEntries((e) => ({
+          ...e,
+          explanations: e.explanations.map((y) => (y.id === id ? { ...y, judgment } : y)),
+        })),
+    )
+  }
+
   async function save() {
     if (!node || !draft.trim()) return
     try {
       const created = await api.createEntry(tab, node.id, draft, pendingAnchor)
       setEntries((e) => ({ ...e, [tab]: [...e[tab], created] }))
+      if (tab === 'explanations') checkExplanation(created.id)
       setDraft('')
       onClearAnchor()
       setError(null)
@@ -194,13 +209,9 @@ export function NodePanel({
                 {new Date(x.createdAt).toLocaleString()}
                 {tab === 'explanations' && (
                   <CheckButton
-                    run={() => api.judgeExplanation(x.id)}
-                    onJudged={(judgment) =>
-                      setEntries((e) => ({
-                        ...e,
-                        explanations: e.explanations.map((y) => (y.id === x.id ? { ...y, judgment } : y)),
-                      }))
-                    }
+                    busy={checks.busy.has(x.id)}
+                    error={checks.errors[x.id]}
+                    onClick={() => checkExplanation(x.id)}
                   />
                 )}
               </span>

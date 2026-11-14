@@ -1,7 +1,7 @@
 import { ArrowLeftRightIcon, BookOpenIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type GraphEdge, type GraphNode, type Judgment } from '@/api'
-import { CheckButton, JudgmentView, type PassageTarget } from '@/components/Judgment'
+import { CheckButton, JudgmentView, useChecks, type PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -9,7 +9,8 @@ interface Props {
   edge: GraphEdge
   source: GraphNode
   target: GraphNode
-  onDefine: (description: string | null) => void
+  // Resolves to the saved edge, or null if saving failed.
+  onDefine: (description: string | null) => Promise<GraphEdge | null>
   onReverse: () => void
   onDelete: () => void
   onOpenPassage: (target: PassageTarget) => void
@@ -32,6 +33,14 @@ export function EdgePanel({
   useEffect(() => setDraft(edge.description ?? ''), [edge.id, edge.description])
 
   const dirty = draft.trim() !== (edge.description ?? '')
+  const checks = useChecks()
+  const checkEdge = () => void checks.check(edge.id, () => api.judgeEdge(edge.id), onJudged)
+
+  // Saving a description checks it against the sources right away.
+  async function save() {
+    const saved = await onDefine(draft.trim() || null)
+    if (saved?.description) void checks.check(saved.id, () => api.judgeEdge(saved.id), onJudged)
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -98,7 +107,7 @@ export function EdgePanel({
               <JudgmentView judgment={edge.judgment} currentClaim={edge.description} onOpenPassage={onOpenPassage} />
             )}
             <div className="mt-2">
-              <CheckButton run={() => api.judgeEdge(edge.id)} onJudged={onJudged} />
+              <CheckButton busy={checks.busy.has(edge.id)} error={checks.errors[edge.id]} onClick={checkEdge} />
             </div>
           </div>
         )}
@@ -111,7 +120,7 @@ export function EdgePanel({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (dirty) onDefine(draft.trim() || null)
+              if (dirty) void save()
             }
           }}
           placeholder={`How does ${source.term} relate to ${target.term}?`}
@@ -119,7 +128,7 @@ export function EdgePanel({
         />
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted-foreground">Enter to save · Shift+Enter for a new line</span>
-          <Button size="sm" onClick={() => onDefine(draft.trim() || null)} disabled={!dirty}>
+          <Button size="sm" onClick={() => void save()} disabled={!dirty}>
             Save
           </Button>
         </div>
