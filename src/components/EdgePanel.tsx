@@ -2,6 +2,7 @@ import { ArrowLeftRightIcon, BookOpenIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type GraphEdge, type GraphNode, type Judgment } from '@/api'
 import { CheckButton, JudgmentView, useChecks, type PassageTarget } from '@/components/Judgment'
+import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -87,7 +88,7 @@ export function EdgePanel({
               Suggested because the {edge.evidenceArticle} article links to {target.term}:
             </p>
             <blockquote className="mt-1 border-l-2 pl-2 text-xs text-muted-foreground">
-              “{edge.evidenceQuote}”
+              “<MathText text={edge.evidenceQuote ?? ''} />”
               <button
                 className="mt-1 flex items-center gap-1 hover:text-foreground"
                 onClick={() => onOpenPassage({ articleTitle: edge.evidenceArticle!, quote: edge.evidenceQuote ?? '' })}
@@ -102,7 +103,7 @@ export function EdgePanel({
         )}
         {edge.description && (
           <div className="rounded-md border p-3">
-            <p className="whitespace-pre-wrap">{edge.description}</p>
+            <p className="whitespace-pre-wrap"><MathText text={edge.description} /></p>
             {edge.judgment && (
               <JudgmentView judgment={edge.judgment} currentClaim={edge.description} onOpenPassage={onOpenPassage} />
             )}

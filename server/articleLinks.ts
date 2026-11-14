@@ -2,6 +2,9 @@
 // with the sentence that contains each link. Links outside <p> (infoboxes,
 // navboxes, "see also" lists) are skipped: they rarely state a relationship.
 
+import { parse } from 'node-html-parser'
+import { elementText } from './articleText.ts'
+
 export interface ArticleLink {
   // Target title with spaces, as Wikipedia displays it ("Electric charge").
   target: string
@@ -35,9 +38,9 @@ export function displayTitle(raw: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
+// Same text the judge reads (articleText.ts): no citation markers, math as LaTeX.
 function plainText(html: string): string {
-  const noRefs = html.replace(/<sup\b[^>]*class="[^"]*\breference\b[^"]*"[^>]*>[\s\S]*?<\/sup>/g, '')
-  return decodeEntities(noRefs.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
+  return elementText(parse(html))
 }
 
 function sentenceContaining(text: string, label: string): string {

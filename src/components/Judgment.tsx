@@ -2,6 +2,7 @@ import { BookOpenIcon, LoaderIcon, ScaleIcon } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import type { JudgedPassage, Judgment, Verdict } from '@/api'
 import { Button } from '@/components/ui/button'
+import { MathText } from '@/components/MathText'
 import { cn } from '@/lib/utils'
 
 // A passage to show in the reader: open its article, scroll to it, highlight the quote.
@@ -49,7 +50,7 @@ export function JudgmentView({
 function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOpen: (t: PassageTarget) => void }) {
   return (
     <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground">
-      “{passage.quote}”
+      “<MathText text={passage.quote} />”
       <button
         className="mt-1 flex items-center gap-1 hover:text-foreground"
         onClick={() => onOpen(passage)}

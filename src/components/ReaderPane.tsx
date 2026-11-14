@@ -348,7 +348,7 @@ function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string;
     const range = findText(scope, wanted)
     if (!range) continue
     if ('highlights' in CSS) CSS.highlights.set('lg-passage', new Highlight(range))
-    const el = range.startContainer.parentElement
+    const el = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
     el?.scrollIntoView({ block: 'center' })
     return true
   }
@@ -361,30 +361,45 @@ function clearPassageHighlight() {
   if ('highlights' in CSS) CSS.highlights.delete('lg-passage')
 }
 
+// Finds a quote in the rendered article. The text is built the way the server
+// builds paragraph text (server/articleText.ts, elementText): citation markers
+// dropped, whitespace collapsed, and each KaTeX formula read as its LaTeX in
+// \( ... \) or \[ ... \], so judge quotes that include math still match.
 function findText(scope: HTMLElement, wanted: string): Range | null {
   if (!wanted) return null
-  // Collapsed text of the scope, with a map from each character back to its text node.
+  // Each character maps back to a text node offset, or to a whole formula element.
   let text = ''
-  const map: Array<{ node: Text; offset: number }> = []
-  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) =>
-      n.parentElement?.closest('sup.reference, .mw-ref') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-  })
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    const data = node.data
-    for (let i = 0; i < data.length; i++) {
-      const space = /\s/.test(data[i])
-      if (space && (text.length === 0 || text.endsWith(' '))) continue
-      text += space ? ' ' : data[i]
-      map.push({ node, offset: i })
-    }
+  const map: Array<{ node: Text; offset: number } | { element: Element }> = []
+  const push = (ch: string, at: (typeof map)[number]) => {
+    const space = /\s/.test(ch)
+    if (space && (text.length === 0 || text.endsWith(' '))) return
+    text += space ? ' ' : ch
+    map.push(at)
   }
+  const visit = (node: Node) => {
+    if (node instanceof Text) {
+      for (let i = 0; i < node.data.length; i++) push(node.data[i], { node, offset: i })
+      return
+    }
+    if (!(node instanceof Element) || node.matches('sup.reference, .mw-ref')) return
+    if (node.matches('.lg-math')) {
+      const latex = (node as HTMLElement).dataset.latex ?? ''
+      const token = (node as HTMLElement).dataset.display ? ` \\[${latex}\\] ` : `\\(${latex}\\)`
+      for (const ch of token) push(ch, { element: node })
+      return
+    }
+    node.childNodes.forEach(visit)
+  }
+  visit(scope)
+
   const start = text.indexOf(wanted)
   if (start < 0) return null
   const first = map[start]
   const last = map[start + wanted.length - 1]
   const range = document.createRange()
-  range.setStart(first.node, first.offset)
-  range.setEnd(last.node, last.offset + 1)
+  if ('element' in first) range.setStartBefore(first.element)
+  else range.setStart(first.node, first.offset)
+  if ('element' in last) range.setEndAfter(last.element)
+  else range.setEnd(last.node, last.offset + 1)
   return range
 }

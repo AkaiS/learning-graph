@@ -163,3 +163,11 @@
 .dark ::highlight(lg-passage) {
   background-color: oklch(0.45 0.1 95);
 }
+
+/* KaTeX output in the reader. Display formulas scroll instead of widening the pane. */
+.lg-math-display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 0.5em 0;
+}

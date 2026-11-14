@@ -24,6 +24,7 @@
     "dompurify": "^3.4.17",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
+    "katex": "^0.19.1",
     "lucide-react": "^1.72.0",
     "node-html-parser": "^7.1.0",
     "radix-ui": "^1.8.1",

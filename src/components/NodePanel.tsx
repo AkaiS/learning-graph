@@ -2,6 +2,7 @@ import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { CheckButton, JudgmentView, useChecks, type PassageTarget } from '@/components/Judgment'
+import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -190,10 +191,10 @@ export function NodePanel({
         )}
         {items.map((x) => (
           <div key={x.id} className="group rounded-md border p-3 text-sm">
-            <p className="whitespace-pre-wrap">{x.text}</p>
+            <p className="whitespace-pre-wrap"><MathText text={x.text} /></p>
             {x.anchor && (
               <blockquote className="mt-2 border-l-2 pl-2 text-xs text-muted-foreground">
-                “{x.anchor.quote}”
+                “<MathText text={x.anchor.quote} />”
                 <button
                   className="mt-1 flex items-center gap-1 hover:text-foreground"
                   onClick={() => onOpenPassage({ articleTitle: x.anchor!.articleTitle, quote: x.anchor!.quote })}
@@ -263,7 +264,7 @@ function AnchorChip({ anchor, onClear }: { anchor: SourceAnchor; onClear: () => 
         <div className="font-medium">
           Attached: {anchor.articleTitle} › {anchor.sectionTitle}
         </div>
-        <div className="line-clamp-2 text-muted-foreground">“{anchor.quote}”</div>
+        <div className="line-clamp-2 text-muted-foreground">“<MathText text={anchor.quote} />”</div>
       </div>
       <button onClick={onClear} aria-label="Remove attached passage">
         <XIcon className="size-3" />
