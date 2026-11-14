@@ -12,7 +12,7 @@ export interface PassageTarget {
   paragraphId?: string
 }
 
-const VERDICTS: Record<Verdict, { label: string; className: string }> = {
+export const VERDICTS: Record<Verdict, { label: string; className: string }> = {
   correct: { label: 'Correct', className: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200' },
   partially_correct: {
     label: 'Partially correct',
@@ -47,7 +47,7 @@ export function JudgmentView({
   )
 }
 
-function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOpen: (t: PassageTarget) => void }) {
+export function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOpen: (t: PassageTarget) => void }) {
   return (
     <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground">
       “<MathText text={passage.quote} />”

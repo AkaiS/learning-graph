@@ -73,3 +73,69 @@ export interface Judgment {
   claim: string
   createdAt: string
 }
+
+// Practice (PRD 3.2 and 3.7). A node with explanations or a defined edge has a
+// MasteryStage, which rises only when the user passes a challenge.
+export type MasteryStage = 'untested' | 'recalled' | 'articulated' | 'applied'
+
+// recall: say what you know, notes hidden. articulate: explain without the
+// banned words. apply: answer a what-if scenario written from an article passage.
+// Passing each mode reaches the stage of the same position in MasteryStage.
+export type ChallengeMode = 'recall' | 'articulate' | 'apply'
+
+export type PracticeTargetKind = 'node' | 'edge'
+
+export interface Mastery {
+  stage: MasteryStage
+  // Passed on two different days. A held stage unlocks the next challenge mode.
+  held: boolean
+  dueAt: string | null
+}
+
+export interface Challenge {
+  id: string
+  targetKind: PracticeTargetKind
+  targetId: string
+  mode: ChallengeMode
+  prompt: string
+  bannedWords: string[]
+  result: ChallengeResult | null
+  createdAt: string
+}
+
+export interface ChallengeResult {
+  answer: string
+  verdict: Verdict
+  passages: JudgedPassage[]
+  // Banned words found in the answer. Any banned word fails the challenge.
+  usedBannedWords: string[]
+  passed: boolean
+  // For apply challenges: the passage the scenario was written from.
+  sourcePassage: JudgedPassage | null
+  stageBefore: MasteryStage
+  stageAfter: MasteryStage
+  dueAt: string | null
+}
+
+// One entry in the Practice queue, in the order the server sorts them.
+//   due: a review is due. ready: a challenge is available now.
+//   define_edge: a dashed edge between two nodes the user has written explanations for.
+//   deepen_node: a node read about but with 0–1 explanations, or explanations not marked Correct.
+//   revise_edge: a defined edge whose definition is not marked Correct.
+export type PracticeKind = 'due' | 'define_edge' | 'deepen_node' | 'revise_edge' | 'ready'
+
+export interface PracticeItem {
+  kind: PracticeKind
+  targetKind: PracticeTargetKind
+  targetId: string
+  title: string
+  detail: string
+  // For due and ready: the challenge mode that starting the item will use.
+  mode: ChallengeMode | null
+}
+
+export interface Practice {
+  items: PracticeItem[]
+  // MasteryStage of every node and edge that has one, by node or edge id.
+  mastery: Record<string, Mastery>
+}

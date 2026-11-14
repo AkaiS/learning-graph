@@ -15,8 +15,9 @@ import {
 } from '@xyflow/react'
 import { SparklesIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { GraphEdge, GraphNode } from '@/api'
+import type { GraphEdge, GraphNode, Mastery } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
+import { StageBadge } from '@/components/Practice'
 import { forceLayout } from '@/lib/forceLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,6 +25,8 @@ import { Input } from '@/components/ui/input'
 interface Props {
   nodes: GraphNode[]
   edges: GraphEdge[]
+  // MasteryStage by node or edge id. Nodes show it as a badge under the name.
+  mastery: Record<string, Mastery>
   selectedId: string | null
   selectedEdgeId: string | null
   onSelect: (id: string | null) => void
@@ -40,7 +43,7 @@ interface Props {
 const edgeTypes = { floating: FloatingEdge }
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, selectedId, selectedEdgeId } = props
+  const { nodes, edges, mastery, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
@@ -66,11 +69,21 @@ export function GraphPane(props: Props) {
       nodes.map((n) => ({
         id: n.id,
         position: { x: n.x, y: n.y },
-        data: { label: n.term },
+        data: {
+          term: n.term,
+          label: mastery[n.id] ? (
+            <div className="flex flex-col items-center gap-0.5">
+              <span>{n.term}</span>
+              <StageBadge mastery={mastery[n.id]} />
+            </div>
+          ) : (
+            n.term
+          ),
+        },
         selected: n.id === selectedId,
       })),
     )
-  }, [nodes, selectedId])
+  }, [nodes, mastery, selectedId])
 
   // Undefined edges are dashed and grey; defined edges are solid and show the user's description.
   useEffect(() => {
@@ -115,7 +128,7 @@ export function GraphPane(props: Props) {
       deleteKeyCode={['Backspace', 'Delete']}
       onBeforeDelete={async ({ nodes: doomed }) => {
         if (doomed.length === 0) return true
-        const names = doomed.map((n) => `"${String(n.data.label)}"`).join(', ')
+        const names = doomed.map((n) => `"${String(n.data.term)}"`).join(', ')
         return window.confirm(`Delete ${names}? Its explanations and edges are deleted too.`)
       }}
       onNodesDelete={(ns) => props.onDeleteNodes(ns.map((n) => n.id))}

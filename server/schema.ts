@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const nodes = sqliteTable('nodes', {
   id: text('id').primaryKey(),
@@ -85,4 +85,50 @@ export const redirects = sqliteTable('redirects', {
   fromTitle: text('from_title').primaryKey(),
   toTitle: text('to_title').notNull(),
   resolvedAt: text('resolved_at').notNull(),
+})
+
+// Articles the user opened in the reader, by title with spaces. Practice uses it
+// to tell which nodes the user has read about.
+export const articleOpens = sqliteTable('article_opens', {
+  title: text('title').primaryKey(),
+  firstOpenedAt: text('first_opened_at').notNull(),
+  lastOpenedAt: text('last_opened_at').notNull(),
+})
+
+// MasteryStage of a node or a defined edge (PRD 3.2). It rises only when a
+// challenge passes. No row means untested.
+export const mastery = sqliteTable(
+  'mastery',
+  {
+    targetKind: text('target_kind').notNull(), // 'node' | 'edge'
+    targetId: text('target_id').notNull(),
+    stage: text('stage').notNull(), // MasteryStage
+    // Passes of the current stage on different days. 2 or more means the stage is held.
+    streak: integer('streak').notNull(),
+    intervalDays: integer('interval_days').notNull(),
+    lastPassedAt: text('last_passed_at'),
+    dueAt: text('due_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.targetKind, t.targetId] })],
+)
+
+// One challenge put to the user, and how they did.
+export const challenges = sqliteTable('challenges', {
+  id: text('id').primaryKey(),
+  targetKind: text('target_kind').notNull(), // 'node' | 'edge'
+  targetId: text('target_id').notNull(),
+  mode: text('mode').notNull(), // ChallengeMode
+  prompt: text('prompt').notNull(),
+  bannedWords: text('banned_words', { mode: 'json' }).notNull(), // string[]
+  // For 'apply': the article passage the scenario was written from. Shown after answering.
+  sourcePassage: text('source_passage', { mode: 'json' }), // JudgedPassage | null
+  answer: text('answer'),
+  verdict: text('verdict'),
+  passages: text('passages', { mode: 'json' }), // JudgedPassage[]
+  usedBannedWords: text('used_banned_words', { mode: 'json' }), // string[]
+  passed: integer('passed', { mode: 'boolean' }),
+  stageBefore: text('stage_before'),
+  stageAfter: text('stage_after'),
+  createdAt: text('created_at').notNull(),
+  answeredAt: text('answered_at'),
 })

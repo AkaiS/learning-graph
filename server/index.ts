@@ -6,7 +6,9 @@ import type { EntryKind, GraphEdge, JudgedPassage, Judgment, NodeEntry, SourceAn
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { judge } from './judge.ts'
-import { edges, explanations, judgments, nodes, questions } from './schema.ts'
+import { practiceRoutes } from './practice.ts'
+import { articleOpens, edges, explanations, judgments, nodes, questions } from './schema.ts'
+import { nodeArticle } from './sources.ts'
 import { getArticle, resolveRedirects, searchTitles } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
@@ -76,15 +78,6 @@ function deleteJudgments(kind: TargetKind, targetId: string) {
   db.delete(judgments)
     .where(and(eq(judgments.targetKind, kind), eq(judgments.targetId, targetId)))
     .run()
-}
-
-// The node's article, looking it up by name (and saving the link) if it has none.
-async function nodeArticle(node: typeof nodes.$inferSelect): Promise<string | null> {
-  if (node.articleTitle) return node.articleTitle
-  const [top] = await searchTitles(node.term)
-  if (!top) return null
-  db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, node.id)).run()
-  return top.title
 }
 
 async function runJudge(kind: TargetKind, targetId: string, claim: string, context: string, titles: string[]) {
@@ -326,11 +319,20 @@ app.get('/search', async (c) => {
 app.get('/articles/:title', async (c) => {
   try {
     const article = await getArticle(c.req.param('title'), { refresh: c.req.query('refresh') === '1' })
-    return article ? c.json(article) : c.json({ error: 'No Wikipedia article with that title' }, 404)
+    if (!article) return c.json({ error: 'No Wikipedia article with that title' }, 404)
+    // Only the reader calls this route, so it records which articles the user has opened.
+    const at = now()
+    db.insert(articleOpens)
+      .values({ title: article.title, firstOpenedAt: at, lastOpenedAt: at })
+      .onConflictDoUpdate({ target: articleOpens.title, set: { lastOpenedAt: at } })
+      .run()
+    return c.json(article)
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502)
   }
 })
+
+app.route('/', practiceRoutes)
 
 const port = Number(process.env.API_PORT ?? 3001)
 serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}`))

@@ -1,0 +1,351 @@
+import { ArrowLeftIcon, ChevronRightIcon, LoaderIcon, TargetIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  api,
+  type Challenge,
+  type ChallengeMode,
+  type Mastery,
+  type MasteryStage,
+  type Practice,
+  type PracticeItem,
+  type PracticeKind,
+  type PracticeTargetKind,
+} from '@/api'
+import { PassageQuote, VERDICTS, type PassageTarget } from '@/components/Judgment'
+import { MathText } from '@/components/MathText'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+
+export const STAGE_LABEL: Record<MasteryStage, string> = {
+  untested: 'Untested',
+  recalled: 'Recalled',
+  articulated: 'Articulated',
+  applied: 'Applied',
+}
+
+const MODE_LABEL: Record<ChallengeMode, string> = {
+  recall: 'Recall',
+  articulate: 'Explain without key words',
+  apply: 'What-if',
+}
+
+const SECTIONS: Array<{ kind: PracticeKind; title: string }> = [
+  { kind: 'due', title: 'Due for review' },
+  { kind: 'define_edge', title: 'Define these connections' },
+  { kind: 'deepen_node', title: 'Write more about these' },
+  { kind: 'revise_edge', title: 'Revise these definitions' },
+  { kind: 'ready', title: 'Ready for a challenge' },
+]
+
+const SECTION_LIMIT = 5
+
+// The stage a node or edge has reached. Dashed until it is held (passed on two days).
+export function StageBadge({ mastery, className }: { mastery?: Mastery; className?: string }) {
+  if (!mastery || mastery.stage === 'untested') return null
+  return (
+    <span
+      className={cn(
+        'rounded px-1 text-[10px] leading-4 font-medium',
+        mastery.held ? 'bg-primary text-primary-foreground' : 'border border-dashed border-primary/60',
+        className,
+      )}
+      title={
+        mastery.held
+          ? `${STAGE_LABEL[mastery.stage]}: passed on two different days`
+          : `${STAGE_LABEL[mastery.stage]}: pass it again on a later day to hold it`
+      }
+    >
+      {STAGE_LABEL[mastery.stage]}
+    </span>
+  )
+}
+
+interface Target {
+  targetKind: PracticeTargetKind
+  targetId: string
+  title: string
+}
+
+interface Props {
+  practice: Practice | null
+  onRefresh: () => void
+  onSelectNode: (id: string) => void
+  onSelectEdge: (id: string) => void
+  onOpenPassage: (target: PassageTarget) => void
+  // True while a challenge is waiting for an answer, so the app can hide the reader.
+  onChallengeOpen: (open: boolean) => void
+}
+
+export function PracticePanel({ practice, onRefresh, onSelectNode, onSelectEdge, onOpenPassage, onChallengeOpen }: Props) {
+  const [active, setActive] = useState<Target | null>(null)
+  const [expanded, setExpanded] = useState<Set<PracticeKind>>(new Set())
+
+  if (active) {
+    return (
+      <ChallengeView
+        key={`${active.targetKind}:${active.targetId}`}
+        target={active}
+        onBack={() => {
+          setActive(null)
+          onChallengeOpen(false)
+          onRefresh()
+        }}
+        onOpenPassage={onOpenPassage}
+        onChallengeOpen={onChallengeOpen}
+      />
+    )
+  }
+
+  if (!practice) return <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+  if (practice.items.length === 0) {
+    return (
+      <p className="p-3 text-sm text-muted-foreground">
+        Nothing to practice yet. Write explanations on nodes and define edges, and they’ll show up here.
+      </p>
+    )
+  }
+
+  function open(item: PracticeItem) {
+    if (item.kind === 'due' || item.kind === 'ready') setActive(item)
+    else if (item.targetKind === 'edge') onSelectEdge(item.targetId)
+    else onSelectNode(item.targetId)
+  }
+
+  return (
+    <div className="h-full space-y-4 overflow-y-auto p-3 text-sm">
+      {SECTIONS.map(({ kind, title }) => {
+        const items = practice.items.filter((i) => i.kind === kind)
+        if (items.length === 0) return null
+        const shown = expanded.has(kind) ? items : items.slice(0, SECTION_LIMIT)
+        const challenge = kind === 'due' || kind === 'ready'
+        return (
+          <section key={kind}>
+            <h3 className="mb-1 text-xs font-semibold text-muted-foreground">
+              {title} <span className="font-normal">({items.length})</span>
+            </h3>
+            <ul className="divide-y rounded-md border">
+              {shown.map((item) => (
+                <li key={`${item.targetKind}:${item.targetId}`}>
+                  <button
+                    className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-muted"
+                    onClick={() => open(item)}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{item.title}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{item.detail}</span>
+                    </span>
+                    {challenge ? (
+                      <TargetIcon className="size-4 shrink-0 text-muted-foreground" />
+                    ) : (
+                      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {items.length > SECTION_LIMIT && (
+              <button
+                className="mt-1 text-xs text-muted-foreground hover:text-foreground"
+                onClick={() =>
+                  setExpanded((s) => {
+                    const next = new Set(s)
+                    if (next.has(kind)) next.delete(kind)
+                    else next.add(kind)
+                    return next
+                  })
+                }
+              >
+                {expanded.has(kind) ? 'Show fewer' : `Show all ${items.length}`}
+              </button>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+function ChallengeView({
+  target,
+  onBack,
+  onOpenPassage,
+  onChallengeOpen,
+}: {
+  target: Target
+  onBack: () => void
+  onOpenPassage: (t: PassageTarget) => void
+  onChallengeOpen: (open: boolean) => void
+}) {
+  const [challenge, setChallenge] = useState<Challenge | null>(null)
+  const [answer, setAnswer] = useState('')
+  const [grading, setGrading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    onChallengeOpen(true)
+    api
+      .startChallenge(target.targetKind, target.targetId)
+      .then((c) => {
+        if (cancelled) return
+        setChallenge(c)
+        if (c.result) onChallengeOpen(false)
+      })
+      .catch((err) => !cancelled && setError((err as Error).message))
+    return () => {
+      cancelled = true
+      onChallengeOpen(false)
+    }
+  }, [target.targetKind, target.targetId, onChallengeOpen])
+
+  async function submit() {
+    if (!challenge || !answer.trim() || grading) return
+    setGrading(true)
+    setError(null)
+    try {
+      const graded = await api.answerChallenge(challenge.id, answer.trim())
+      setChallenge(graded)
+      onChallengeOpen(false)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setGrading(false)
+    }
+  }
+
+  const result = challenge?.result ?? null
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 border-b p-2">
+        <Button size="icon" variant="ghost" className="size-7" onClick={onBack} title="Back to Practice">
+          <ArrowLeftIcon />
+        </Button>
+        <span className="truncate text-base font-semibold">{target.title}</span>
+        {challenge && (
+          <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs">{MODE_LABEL[challenge.mode]}</span>
+        )}
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">
+        {!challenge && !error && (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <LoaderIcon className="size-4 animate-spin" /> Writing a challenge…
+          </p>
+        )}
+        {challenge && (
+          <div className="rounded-md border p-3">
+            <p>
+              <MathText text={challenge.prompt} />
+            </p>
+            {challenge.bannedWords.length > 0 && (
+              <p className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                Don’t use:
+                {challenge.bannedWords.map((w) => (
+                  <span
+                    key={w}
+                    className={cn(
+                      'rounded border px-1',
+                      result?.usedBannedWords.includes(w) && 'border-destructive text-destructive',
+                    )}
+                  >
+                    {w}
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
+        )}
+        {challenge && !result && (
+          <p className="text-xs text-muted-foreground">
+            The reader is hidden until you answer. Answer from memory; the check uses the source articles.
+          </p>
+        )}
+        {result && (
+          <div className="space-y-2">
+            <div className="rounded-md border p-3">
+              <p className="text-xs text-muted-foreground">Your answer</p>
+              <p className="whitespace-pre-wrap">
+                <MathText text={result.answer} />
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span
+                className={cn(
+                  'rounded px-1.5 py-0.5 font-medium',
+                  result.passed
+                    ? 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200'
+                    : 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
+                )}
+              >
+                {result.passed ? 'Passed' : 'Not yet'}
+              </span>
+              <span className={cn('rounded px-1.5 py-0.5', VERDICTS[result.verdict].className)}>
+                {VERDICTS[result.verdict].label}
+              </span>
+              {result.usedBannedWords.length > 0 && (
+                <span className="text-destructive">Used: {result.usedBannedWords.join(', ')}</span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">{stageLine(result.stageBefore, result.stageAfter, result.passed, result.dueAt)}</p>
+            {result.sourcePassage && (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">The scenario was written from:</p>
+                <PassageQuote passage={result.sourcePassage} onOpen={onOpenPassage} />
+              </div>
+            )}
+            {result.passages.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Passages behind the verdict:</p>
+                {result.passages.map((p, i) => (
+                  <PassageQuote key={i} passage={p} onOpen={onOpenPassage} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {error && <p className="text-xs text-destructive">{error}</p>}
+      </div>
+
+      <div className="space-y-2 border-t p-2">
+        {result ? (
+          <Button size="sm" onClick={onBack}>
+            Back to Practice
+          </Button>
+        ) : (
+          <>
+            <Textarea
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              disabled={!challenge || grading}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void submit()
+                }
+              }}
+              placeholder="Your answer, from memory"
+              className="max-h-60 min-h-20"
+            />
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Enter to submit · Shift+Enter for a new line</span>
+              <Button size="sm" onClick={() => void submit()} disabled={!challenge || !answer.trim() || grading}>
+                {grading && <LoaderIcon className="size-3 animate-spin" />}
+                {grading ? 'Checking…' : 'Submit'}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function stageLine(before: MasteryStage, after: MasteryStage, passed: boolean, dueAt: string | null): string {
+  const change = before === after ? `Stage: ${STAGE_LABEL[after]}` : `Stage: ${STAGE_LABEL[before]} → ${STAGE_LABEL[after]}`
+  if (!passed) return `${change}. You can try again now.`
+  if (!dueAt) return `${change}.`
+  const days = Math.max(1, Math.round((new Date(dueAt).getTime() - Date.now()) / 86_400_000))
+  return `${change}. Next review in ${days} day${days === 1 ? '' : 's'}.`
+}

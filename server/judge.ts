@@ -48,7 +48,7 @@ const SCHEMA = {
   additionalProperties: false,
 }
 
-interface Source {
+export interface Source {
   title: string
   revision: number | null
   paragraphs: Paragraph[]
@@ -78,7 +78,7 @@ ${sources.map(renderSource).join('\n\n')}`
   // One retry, telling the model which quotes did not match.
   let feedback = ''
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await ask(prompt + feedback)
+    const raw = await askAgent<RawJudgment>(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
     const { valid, invalid } = checkPassages(raw.passages, sources)
     if (valid.length > 0 || raw.verdict === 'not_addressed') {
       return {
@@ -95,7 +95,7 @@ ${sources.map(renderSource).join('\n\n')}`
   throw new Error('The judge did not return a passage that matches the article text')
 }
 
-async function loadSources(titles: string[]): Promise<Source[]> {
+export async function loadSources(titles: string[]): Promise<Source[]> {
   const out: Source[] = []
   const seen = new Set<string>()
   for (const t of titles) {
@@ -109,7 +109,7 @@ async function loadSources(titles: string[]): Promise<Source[]> {
   return out
 }
 
-function renderSource(s: Source): string {
+export function renderSource(s: Source): string {
   let section = ''
   const lines: string[] = []
   for (const p of s.paragraphs) {
@@ -127,7 +127,8 @@ interface RawJudgment {
   passages: Array<{ paragraphId: string; quote: string }>
 }
 
-async function ask(prompt: string): Promise<RawJudgment> {
+// One structured-output call through the Agent SDK, with no tools.
+export async function askAgent<T>(systemPrompt: string, schema: object, prompt: string): Promise<T> {
   // env replaces the subprocess environment. Dropping ANTHROPIC_API_KEY keeps the
   // call on the Claude Code subscription login instead of API-key billing.
   const { ANTHROPIC_API_KEY: _key, ...env } = process.env
@@ -135,51 +136,54 @@ async function ask(prompt: string): Promise<RawJudgment> {
     prompt,
     options: {
       model: JUDGE_MODEL,
-      systemPrompt: SYSTEM_PROMPT,
+      systemPrompt,
       tools: [],
       settingSources: [],
       persistSession: false,
       maxTurns: 3,
-      outputFormat: { type: 'json_schema', schema: SCHEMA },
+      outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },
       env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
     },
   })
   for await (const message of run) {
     if (message.type !== 'result') continue
-    if (message.subtype !== 'success') throw new Error(`Judge failed: ${message.subtype}`)
-    const out = message.structured_output as RawJudgment | undefined
-    if (!out) throw new Error('Judge returned no structured output')
+    if (message.subtype !== 'success') throw new Error(`Agent call failed: ${message.subtype}`)
+    const out = message.structured_output as T | undefined
+    if (!out) throw new Error('Agent returned no structured output')
     return out
   }
-  throw new Error('Judge ended without a result')
+  throw new Error('Agent call ended without a result')
 }
 
-// Keep passages whose quote appears in the named paragraph, or failing that in
-// any paragraph of the sources. Quotes are matched with whitespace collapsed.
+// Where a quote appears: in the named paragraph, or failing that in any paragraph
+// of the sources. Matched with whitespace collapsed.
+export function locatePassage(paragraphId: string, rawQuote: string, sources: Source[]): JudgedPassage | null {
+  const quote = normalize(rawQuote)
+  if (!quote) return null
+  let hit: { source: Source; paragraph: Paragraph } | undefined
+  for (const source of sources) {
+    const named = source.paragraphs.find((x) => x.id === paragraphId)
+    if (named?.text.includes(quote)) hit = { source, paragraph: named }
+  }
+  if (!hit) {
+    for (const source of sources) {
+      const any = source.paragraphs.find((x) => x.text.includes(quote))
+      if (any) hit = { source, paragraph: any }
+    }
+  }
+  return hit
+    ? { articleTitle: hit.source.title, sectionTitle: hit.paragraph.section, paragraphId: hit.paragraph.id, quote }
+    : null
+}
+
+// Keep passages that locatePassage finds in the sources.
 function checkPassages(passages: RawJudgment['passages'], sources: Source[]) {
   const valid: JudgedPassage[] = []
   const invalid: RawJudgment['passages'] = []
   for (const p of passages) {
-    const quote = normalize(p.quote)
-    let hit: { source: Source; paragraph: Paragraph } | undefined
-    for (const source of sources) {
-      const named = source.paragraphs.find((x) => x.id === p.paragraphId)
-      if (named?.text.includes(quote)) hit = { source, paragraph: named }
-    }
-    if (!hit) {
-      for (const source of sources) {
-        const any = source.paragraphs.find((x) => x.text.includes(quote))
-        if (any) hit = { source, paragraph: any }
-      }
-    }
-    if (hit && quote.length > 0) {
-      valid.push({
-        articleTitle: hit.source.title,
-        sectionTitle: hit.paragraph.section,
-        paragraphId: hit.paragraph.id,
-        quote,
-      })
-    } else invalid.push(p)
+    const hit = locatePassage(p.paragraphId, p.quote, sources)
+    if (hit) valid.push(hit)
+    else invalid.push(p)
   }
   return { valid, invalid }
 }

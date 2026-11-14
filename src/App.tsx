@@ -1,11 +1,12 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type GraphEdge, type GraphNode, type SourceAnchor } from '@/api'
+import { api, type GraphEdge, type GraphNode, type Practice, type SourceAnchor } from '@/api'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
+import { PracticePanel } from '@/components/Practice'
 import { ReaderPane } from '@/components/ReaderPane'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 
@@ -49,6 +50,10 @@ function Workspace() {
     highlight?: PassageTarget
   } | null>(null)
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
+  const [practice, setPractice] = useState<Practice | null>(null)
+  const [bottomTab, setBottomTab] = useState<'selection' | 'practice'>('selection')
+  // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
+  const [challengeOpen, setChallengeOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
@@ -62,14 +67,20 @@ function Workspace() {
     }
   }, [])
 
-  // A node and an edge are never selected at the same time.
+  const refreshPractice = useCallback(() => {
+    api.getPractice().then(setPractice, (err) => setError((err as Error).message))
+  }, [])
+
+  // A node and an edge are never selected at the same time. Selecting either shows it in the bottom panel.
   const selectNode = useCallback((id: string | null) => {
     setSelectedId(id)
     setSelectedEdgeId(null)
+    if (id) setBottomTab('selection')
   }, [])
   const selectEdge = useCallback((id: string | null) => {
     setSelectedEdgeId(id)
     setSelectedId(null)
+    if (id) setBottomTab('selection')
   }, [])
 
   // Ask the server for edges between nodes whose articles link to each other.
@@ -85,8 +96,9 @@ function Workspace() {
       setNodes(g.nodes)
       setEdges(g.edges)
       await suggestEdges()
+      refreshPractice()
     })
-  }, [run, suggestEdges])
+  }, [run, suggestEdges, refreshPractice])
 
   // New nodes go at the free spot closest to the center of the visible graph.
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
@@ -167,7 +179,12 @@ function Workspace() {
         {error && <span className="text-xs text-destructive">{error}</span>}
       </header>
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
-        <ResizablePanel defaultSize="55" minSize="25">
+        <ResizablePanel defaultSize="55" minSize="25" className="relative">
+          {challengeOpen && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/90 backdrop-blur-md">
+              <p className="text-sm text-muted-foreground">The reader is hidden while you answer a challenge.</p>
+            </div>
+          )}
           <ReaderPane
             openRequest={openRequest}
             nodes={nodes}
@@ -184,6 +201,7 @@ function Workspace() {
               <div ref={graphRef} className="h-full">
                 <GraphPane
                   nodes={nodes}
+                  mastery={practice?.mastery ?? {}}
                   edges={edges}
                   selectedId={selectedId}
                   selectedEdgeId={selectedEdgeId}
@@ -221,38 +239,69 @@ function Workspace() {
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize="45" minSize="20">
-              {selectedEdge && edgeSource && edgeTarget ? (
-                <EdgePanel
-                  edge={selectedEdge}
-                  source={edgeSource}
-                  target={edgeTarget}
-                  onDefine={(description) => patchEdge(selectedEdge.id, { description })}
-                  onReverse={() => void patchEdge(selectedEdge.id, { reverse: true })}
-                  onDelete={() => deleteEdges([selectedEdge.id])}
-                  onOpenPassage={openPassage}
-                  onJudged={(judgment) =>
-                    setEdges((es) => es.map((e) => (e.id === selectedEdge.id ? { ...e, judgment } : e)))
-                  }
-                  onSelectNode={selectNode}
-                />
-              ) : (
-                <NodePanel
-                  node={selected}
-                  pendingAnchor={pendingAnchor}
-                  onClearAnchor={() => setPendingAnchor(null)}
-                  onRename={(id, term) =>
-                    void run(async () => {
-                      const updated = await api.updateNode(id, { term })
-                      setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
-                    })
-                  }
-                  readerTitle={readerTitle}
-                  onOpenArticle={openArticle}
-                  onOpenPassage={openPassage}
-                  onOpenNodeArticle={openNodeArticle}
-                  onLinkArticle={(id, title) => void linkArticle(id, title)}
-                />
-              )}
+              <div className="flex h-full flex-col">
+                <div className="flex gap-1 border-b px-2 pt-1 text-xs">
+                  {(['selection', 'practice'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      className={
+                        bottomTab === tab
+                          ? 'border-b-2 border-foreground px-2 py-1 font-medium'
+                          : 'px-2 py-1 text-muted-foreground hover:text-foreground'
+                      }
+                      onClick={() => {
+                        setBottomTab(tab)
+                        if (tab === 'practice') refreshPractice()
+                      }}
+                    >
+                      {tab === 'selection' ? 'Selection' : `Practice${practice ? ` (${practice.items.length})` : ''}`}
+                    </button>
+                  ))}
+                </div>
+                <div className="min-h-0 flex-1">
+                  {bottomTab === 'practice' ? (
+                    <PracticePanel
+                      practice={practice}
+                      onRefresh={refreshPractice}
+                      onSelectNode={selectNode}
+                      onSelectEdge={selectEdge}
+                      onOpenPassage={openPassage}
+                      onChallengeOpen={setChallengeOpen}
+                    />
+                  ) : selectedEdge && edgeSource && edgeTarget ? (
+                    <EdgePanel
+                      edge={selectedEdge}
+                      source={edgeSource}
+                      target={edgeTarget}
+                      onDefine={(description) => patchEdge(selectedEdge.id, { description })}
+                      onReverse={() => void patchEdge(selectedEdge.id, { reverse: true })}
+                      onDelete={() => deleteEdges([selectedEdge.id])}
+                      onOpenPassage={openPassage}
+                      onJudged={(judgment) =>
+                        setEdges((es) => es.map((e) => (e.id === selectedEdge.id ? { ...e, judgment } : e)))
+                      }
+                      onSelectNode={selectNode}
+                    />
+                  ) : (
+                    <NodePanel
+                      node={selected}
+                      pendingAnchor={pendingAnchor}
+                      onClearAnchor={() => setPendingAnchor(null)}
+                      onRename={(id, term) =>
+                        void run(async () => {
+                          const updated = await api.updateNode(id, { term })
+                          setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+                        })
+                      }
+                      readerTitle={readerTitle}
+                      onOpenArticle={openArticle}
+                      onOpenPassage={openPassage}
+                      onOpenNodeArticle={openNodeArticle}
+                      onLinkArticle={(id, title) => void linkArticle(id, title)}
+                    />
+                  )}
+                </div>
+              </div>
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>

@@ -1,6 +1,42 @@
-import type { Article, EntryKind, GraphEdge, GraphNode, JudgedPassage, Judgment, NodeEntry, SourceAnchor, Verdict } from '../shared/types'
+import type {
+  Article,
+  Challenge,
+  ChallengeMode,
+  EntryKind,
+  GraphEdge,
+  GraphNode,
+  JudgedPassage,
+  Judgment,
+  Mastery,
+  MasteryStage,
+  NodeEntry,
+  Practice,
+  PracticeItem,
+  PracticeKind,
+  PracticeTargetKind,
+  SourceAnchor,
+  Verdict,
+} from '../shared/types'
 
-export type { Article, EntryKind, GraphEdge, GraphNode, JudgedPassage, Judgment, NodeEntry, SourceAnchor, Verdict }
+export type {
+  Article,
+  Challenge,
+  ChallengeMode,
+  EntryKind,
+  GraphEdge,
+  GraphNode,
+  JudgedPassage,
+  Judgment,
+  Mastery,
+  MasteryStage,
+  NodeEntry,
+  Practice,
+  PracticeItem,
+  PracticeKind,
+  PracticeTargetKind,
+  SourceAnchor,
+  Verdict,
+}
 
 export interface TitleSuggestion {
   title: string
@@ -42,6 +78,11 @@ export const api = {
   judgeEdge: (id: string) => request<Judgment>(`/edges/${id}/judge`, { method: 'POST' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
     request<TitleSuggestion[]>(`/search?q=${encodeURIComponent(q)}`, { signal }),
+  getPractice: () => request<Practice>('/practice'),
+  startChallenge: (targetKind: PracticeTargetKind, targetId: string) =>
+    request<Challenge>('/challenges', json('POST', { targetKind, targetId })),
+  answerChallenge: (id: string, answer: string) =>
+    request<Challenge>(`/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>
     request<Article>(`/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
 }

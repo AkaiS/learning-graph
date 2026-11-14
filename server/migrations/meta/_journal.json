@@ -43,6 +43,13 @@
       "when": 1794621935710,
       "tag": "0005_redirects",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794677657467,
+      "tag": "0006_practice",
+      "breakpoints": true
     }
   ]
 }
