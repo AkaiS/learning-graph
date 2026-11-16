@@ -1,4 +1,4 @@
-import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const nodes = sqliteTable('nodes', {
   id: text('id').primaryKey(),
@@ -138,3 +138,43 @@ export const challenges = sqliteTable('challenges', {
   answeredAt: text('answered_at'),
 })
 
+// Directed "A is a prerequisite of B" relationships the server proposes from the
+// cached articles (docs/plans/prerequisite-edges.md). Separate from edges, which
+// hold relationships the user describes in their own words.
+export const prerequisites = sqliteTable(
+  'prerequisites',
+  {
+    id: text('id').primaryKey(),
+    // The two node ids sorted and joined with ':'. One row per unordered pair.
+    pairKey: text('pair_key').notNull(),
+    // A
+    prerequisiteId: text('prerequisite_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    // B
+    dependentId: text('dependent_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    // References to A in B's article body, and to B in A's (links or multi-word mentions).
+    refsBToA: integer('refs_b_to_a').notNull(),
+    refsAToB: integer('refs_a_to_b').notNull(),
+    // The lead sentence of B's article that mentions A. Null when there is none.
+    definitionQuote: text('definition_quote'),
+    // Which Step 5 rule made the pair a candidate: 'definition', 'asymmetry', or 'both'.
+    // Kept through flips, so the precision report can split by signal.
+    signal: text('signal').notNull().default('asymmetry'),
+    // 'prerequisite', 'reversed', 'independent', or 'mutual'. Null until judged.
+    verdict: text('verdict'),
+    passages: text('passages', { mode: 'json' }),
+    // [{ title, revision }] of the two articles judged.
+    sources: text('sources', { mode: 'json' }),
+    model: text('model'),
+    // 'candidate', 'confirmed', 'implied', 'rejected', or 'dismissed'.
+    status: text('status').notNull(),
+    // 'dismissed' or 'flipped' when the user disagreed. Never re-judged after that.
+    userLabel: text('user_label'),
+    createdAt: text('created_at').notNull(),
+    judgedAt: text('judged_at'),
+  },
+  (t) => [uniqueIndex('prerequisites_pair_key').on(t.pairKey)],
+)

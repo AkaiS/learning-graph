@@ -1,0 +1,1 @@
+ALTER TABLE `prerequisites` ADD `signal` text DEFAULT 'asymmetry' NOT NULL;

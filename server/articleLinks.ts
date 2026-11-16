@@ -3,7 +3,7 @@
 // navboxes, "see also" lists) are skipped: they rarely state a relationship.
 
 import { parse } from 'node-html-parser'
-import { elementText } from './articleText.ts'
+import { elementText, SKIPPED_CONTAINERS, SKIPPED_SECTIONS, sectionTitle } from './articleText.ts'
 
 export interface ArticleLink {
   // Target title with spaces, as Wikipedia displays it ("Electric charge").
@@ -33,6 +33,50 @@ export function articleLinks(html: string): ArticleLink[] {
   return [...found.values()]
 }
 
+export interface LinkStats {
+  // Every body-paragraph link, counted. Keys are display titles before redirect resolution.
+  counts: Map<string, { count: number; redirect: boolean }>
+  // Links in the first two sentences of the first Introduction paragraph, with the sentence.
+  leadTargets: Map<string, string>
+  // Those two sentences, for matching plain-text mentions.
+  leadSentences: string[]
+}
+
+// Link counts for prerequisite detection (docs/plans/prerequisite-edges.md, Step 2).
+// articleLinks() above keeps only the first link per target; this counts all of them.
+export function linkStats(html: string): LinkStats {
+  const counts: LinkStats['counts'] = new Map()
+  const leadTargets = new Map<string, string>()
+  let leadSentences: string[] | null = null
+  for (const p of parse(html).querySelectorAll('p')) {
+    if (p.closest(SKIPPED_CONTAINERS)) continue
+    const section = sectionTitle(p)
+    if (SKIPPED_SECTIONS.has(section.toLowerCase())) continue
+    const text = elementText(p)
+    const isLead = !leadSentences && section === 'Introduction' && text.length >= 20
+    if (isLead) leadSentences = splitSentences(text).slice(0, 2)
+    for (const a of p.querySelectorAll('a[rel="mw:WikiLink"]')) {
+      const href = /^\.\/([^#?]+)/.exec(a.getAttribute('href') ?? '')?.[1]
+      if (!href) continue
+      const target = displayTitle(decodeEntities(decodeURIComponent(href)))
+      if (target.includes(':')) continue
+      const redirect = a.classList.contains('mw-redirect')
+      const prev = counts.get(target)
+      counts.set(target, { count: (prev?.count ?? 0) + 1, redirect: prev?.redirect || redirect })
+      if (isLead && !leadTargets.has(target)) {
+        const label = elementText(a)
+        const sentence = leadSentences!.find((s) => s.includes(label))
+        if (sentence) leadTargets.set(target, sentence)
+      }
+    }
+  }
+  return { counts, leadTargets, leadSentences: leadSentences ?? [] }
+}
+
+export function splitSentences(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+(?=[A-Z(])/)
+}
+
 // "electric_charge" -> "Electric charge"
 export function displayTitle(raw: string): string {
   const t = raw.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
@@ -45,7 +89,7 @@ function plainText(html: string): string {
 }
 
 function sentenceContaining(text: string, label: string): string {
-  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z(])/)
+  const sentences = splitSentences(text)
   const hit = sentences.find((s) => s.includes(label)) ?? text
   return hit.length > 400 ? `${hit.slice(0, 400)}…` : hit
 }

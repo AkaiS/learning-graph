@@ -10,7 +10,7 @@ export interface Paragraph {
 }
 
 // Sections that list sources rather than state facts. Same list the reader folds.
-const SKIPPED_SECTIONS = new Set([
+export const SKIPPED_SECTIONS = new Set([
   'notes',
   'references',
   'citations',
@@ -24,7 +24,7 @@ const SKIPPED_SECTIONS = new Set([
 ])
 
 // Containers whose text is not running prose.
-const SKIPPED_CONTAINERS = 'table, figure, .navbox, .infobox, .sidebar, .hatnote, .reflist, .mw-references-wrap, .metadata'
+export const SKIPPED_CONTAINERS = 'table, figure, .navbox, .infobox, .sidebar, .hatnote, .reflist, .mw-references-wrap, .metadata'
 
 export function articleParagraphs(html: string): Paragraph[] {
   const root = parse(html)
@@ -92,7 +92,7 @@ export function normalize(s: string): string {
   return s.replace(/\s+/g, ' ').trim()
 }
 
-function sectionTitle(el: HTMLElement): string {
+export function sectionTitle(el: HTMLElement): string {
   let section = el.closest('section')
   while (section) {
     const heading = section.childNodes.find(

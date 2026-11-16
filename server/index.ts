@@ -7,6 +7,7 @@ import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { answerQuestion } from './answer.ts'
 import { judge } from './judge.ts'
+import { labelPrerequisite, listPrerequisites, suggestPrerequisites } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
 import { articleOpens, edges, explanations, judgments, nodes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
@@ -216,6 +217,25 @@ app.post('/questions/:id/answer', async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502)
   }
+})
+
+// Prerequisite edges (docs/plans/prerequisite-edges.md). suggest judges up to 20
+// pairs per run, so it can take a few minutes.
+app.post('/prerequisites/suggest', async (c) => {
+  try {
+    return c.json(await suggestPrerequisites())
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502)
+  }
+})
+
+app.get('/prerequisites', (c) => c.json(listPrerequisites()))
+
+app.patch('/prerequisites/:id', async (c) => {
+  const { action } = await c.req.json<{ action?: string }>()
+  if (action !== 'dismiss' && action !== 'flip') return c.json({ error: 'action must be dismiss or flip' }, 400)
+  if (!labelPrerequisite(c.req.param('id'), action)) return c.json({ error: 'not found' }, 404)
+  return c.json(listPrerequisites())
 })
 
 // Suggest an undefined edge A -> B wherever A's article links to B's article

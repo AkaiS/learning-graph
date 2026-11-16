@@ -150,3 +150,23 @@ export interface Practice {
   mastery: Record<string, Mastery>
 }
 
+export type PrerequisiteVerdict = 'prerequisite' | 'reversed' | 'independent' | 'mutual'
+export type PrerequisiteStatus = 'candidate' | 'confirmed' | 'implied' | 'rejected' | 'dismissed'
+
+// "prerequisiteId is a prerequisite of dependentId": the dependent cannot be
+// understood without the prerequisite. Proposed from the cached articles.
+export interface Prerequisite {
+  id: string
+  prerequisiteId: string
+  dependentId: string
+  prerequisiteTerm: string
+  dependentTerm: string
+  refsBToA: number
+  refsAToB: number
+  definitionQuote: string | null
+  verdict: PrerequisiteVerdict | null
+  passages: JudgedPassage[]
+  status: PrerequisiteStatus
+  userLabel: 'dismissed' | 'flipped' | null
+  judgedAt: string | null
+}

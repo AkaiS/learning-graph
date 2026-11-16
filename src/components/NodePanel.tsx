@@ -1,5 +1,5 @@
 import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote, useChecks, type PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
@@ -34,6 +34,8 @@ interface Props {
   onOpenPassage: (target: PassageTarget) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
+  // Tabs after Explanations and Questions (Prerequisites, Leads to): content and the number shown.
+  extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
 }
 
 export function NodePanel({
@@ -46,8 +48,12 @@ export function NodePanel({
   onOpenPassage,
   onOpenNodeArticle,
   onLinkArticle,
+  extraTabs,
 }: Props) {
   const [tab, setTab] = useState<EntryKind>('explanations')
+  // Key of the open extra tab, or null when an entry tab is open.
+  const [extraTab, setExtraTab] = useState<string | null>(null)
+  const openExtra = extraTabs.find((t) => t.key === extraTab)
   const [entries, setEntries] = useState<Record<EntryKind, NodeEntry[]>>({ explanations: [], questions: [] })
   const [draft, setDraft] = useState('')
   const [name, setName] = useState('')
@@ -185,20 +191,38 @@ export function NodePanel({
             <button
               key={t.kind}
               role="tab"
-              aria-selected={tab === t.kind}
-              onClick={() => setTab(t.kind)}
+              aria-selected={!openExtra && tab === t.kind}
+              onClick={() => {
+                setTab(t.kind)
+                setExtraTab(null)
+              }}
               className={cn(
                 'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground',
-                tab === t.kind && 'bg-muted font-medium text-foreground',
+                !openExtra && tab === t.kind && 'bg-muted font-medium text-foreground',
               )}
             >
               {t.label} <span className="text-xs opacity-60">{entries[t.kind].length}</span>
             </button>
           ))}
+          {extraTabs.map((t) => (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={openExtra?.key === t.key}
+              onClick={() => setExtraTab(t.key)}
+              className={cn(
+                'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground',
+                openExtra?.key === t.key && 'bg-muted font-medium text-foreground',
+              )}
+            >
+              {t.label} <span className="text-xs opacity-60">{t.count}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+      {openExtra && <div className="flex-1 overflow-y-auto p-3">{openExtra.view}</div>}
+      <div className={cn('flex-1 space-y-3 overflow-y-auto p-3', !!openExtra && 'hidden')}>
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">{active.empty}</p>
         )}
@@ -264,7 +288,7 @@ export function NodePanel({
         ))}
       </div>
 
-      <div className="space-y-2 border-t p-2">
+      <div className={cn('space-y-2 border-t p-2', !!openExtra && 'hidden')}>
         {pendingAnchor && <AnchorChip anchor={pendingAnchor} onClear={onClearAnchor} />}
         {error && <p className="text-xs text-destructive">{error}</p>}
         <Textarea

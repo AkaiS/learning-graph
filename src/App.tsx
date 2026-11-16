@@ -1,12 +1,13 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type GraphEdge, type GraphNode, type Practice, type SourceAnchor } from '@/api'
+import { api, type GraphEdge, type GraphNode, type Practice, type Prerequisite, type SourceAnchor } from '@/api'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PracticePanel } from '@/components/Practice'
+import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 
@@ -55,6 +56,9 @@ function Workspace() {
   // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [prerequisites, setPrerequisites] = useState<Prerequisite[]>([])
+  const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
+  const [prerequisiteError, setPrerequisiteError] = useState<string | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
 
@@ -97,8 +101,23 @@ function Workspace() {
       setEdges(g.edges)
       await suggestEdges()
       refreshPractice()
+      setPrerequisites(await api.listPrerequisites())
     })
   }, [run, suggestEdges, refreshPractice])
+
+  // Judges up to 20 node pairs, so it can run for minutes. Kept here, not in NodePanel,
+  // so the result lands even if the panel is closed meanwhile.
+  async function suggestPrerequisites() {
+    setPrerequisiteBusy(true)
+    setPrerequisiteError(null)
+    try {
+      setPrerequisites((await api.suggestPrerequisites()).rows)
+    } catch (err) {
+      setPrerequisiteError((err as Error).message)
+    } finally {
+      setPrerequisiteBusy(false)
+    }
+  }
 
   // New nodes go at the free spot closest to the center of the visible graph.
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
@@ -298,6 +317,26 @@ function Workspace() {
                       onOpenPassage={openPassage}
                       onOpenNodeArticle={openNodeArticle}
                       onLinkArticle={(id, title) => void linkArticle(id, title)}
+                      extraTabs={(['prerequisites', 'leadsTo'] as const).map((tab) => ({
+                        key: tab,
+                        label: tab === 'leadsTo' ? 'Leads to' : 'Prerequisites',
+                        count: selected ? prerequisiteCount(prerequisites, selected.id, tab) : 0,
+                        view: (
+                          <PrerequisitesView
+                            tab={tab}
+                            nodeId={selected?.id ?? ''}
+                            rows={prerequisites}
+                            busy={prerequisiteBusy}
+                            error={prerequisiteError}
+                            onSuggest={() => void suggestPrerequisites()}
+                            onLabel={(id, action) =>
+                              void run(async () => setPrerequisites(await api.labelPrerequisite(id, action)))
+                            }
+                            onSelectNode={selectNode}
+                            onOpenPassage={openPassage}
+                          />
+                        ),
+                      }))}
                     />
                   )}
                 </div>

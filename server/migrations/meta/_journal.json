@@ -57,6 +57,20 @@
       "when": 1794725023455,
       "tag": "0007_question_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1794792993025,
+      "tag": "0008_prerequisites",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1794793162918,
+      "tag": "0009_prerequisite_signal",
+      "breakpoints": true
     }
   ]
 }
