@@ -222,6 +222,7 @@ function Workspace() {
                   nodes={nodes}
                   mastery={practice?.mastery ?? {}}
                   edges={edges}
+                  prerequisites={prerequisites}
                   selectedId={selectedId}
                   selectedEdgeId={selectedEdgeId}
                   onSelect={selectNode}

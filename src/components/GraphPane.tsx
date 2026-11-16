@@ -14,17 +14,22 @@ import {
   type NodeChange,
 } from '@xyflow/react'
 import { SparklesIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { GraphEdge, GraphNode, Mastery } from '@/api'
+import { useEffect, useRef, useState } from 'react'
+import type { GraphEdge, GraphNode, Mastery, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
+import { dagLayout } from '@/lib/dagLayout'
 import { forceLayout } from '@/lib/forceLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
 interface Props {
   nodes: GraphNode[]
   edges: GraphEdge[]
+  // Prerequisite edges. Confirmed ones set the layout's rows and are drawn as faint
+  // arrows where the user has no edge between the pair.
+  prerequisites: Prerequisite[]
   // MasteryStage by node or edge id. Nodes show it as a badge under the name.
   mastery: Record<string, Mastery>
   selectedId: string | null
@@ -43,12 +48,29 @@ interface Props {
 const edgeTypes = { floating: FloatingEdge }
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, mastery, selectedId, selectedEdgeId } = props
+  const { nodes, edges, prerequisites, mastery, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
   const { getNodes, fitView } = useReactFlow()
 
+  // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
+  // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
+  // The rows are computed, not saved, so switching back restores the saved positions.
+  const [view, setView] = useState<'edges' | 'prerequisites'>('edges')
+  const fittedView = useRef(view)
+
+  const confirmed = prerequisites.filter((p) => p.status === 'confirmed')
+  const together = prerequisites.filter((p) => p.verdict === 'mutual' && p.status === 'rejected')
+  const pair = (p: Prerequisite) => ({ source: p.prerequisiteId, target: p.dependentId })
+  const prerequisiteKey = [
+    ...confirmed.map((p) => `${p.prerequisiteId}>${p.dependentId}`),
+    ...together.map((p) => p.id),
+  ]
+    .sort()
+    .join(',')
+
+  // Spreads the saved positions with the force layout (the 'edges' view only).
   function tidy() {
     const laid = forceLayout(
       getNodes().map((n) => ({
@@ -65,10 +87,26 @@ export function GraphPane(props: Props) {
   }
 
   useEffect(() => {
+    let positions = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y }]))
+    if (view === 'prerequisites') {
+      const measured = new Map(getNodes().map((n) => [n.id, n.measured]))
+      positions = dagLayout(
+        nodes.map((n) => ({
+          id: n.id,
+          x: n.x,
+          y: n.y,
+          width: measured.get(n.id)?.width ?? 150,
+          height: measured.get(n.id)?.height ?? 40,
+        })),
+        confirmed.map(pair),
+        together.map(pair),
+        edges.map((e) => ({ source: e.sourceId, target: e.targetId })),
+      )
+    }
     setRfNodes(
       nodes.map((n) => ({
         id: n.id,
-        position: { x: n.x, y: n.y },
+        position: positions.get(n.id)!,
         data: {
           term: n.term,
           label: mastery[n.id] ? (
@@ -83,10 +121,40 @@ export function GraphPane(props: Props) {
         selected: n.id === selectedId,
       })),
     )
-  }, [nodes, mastery, selectedId])
+    // Fit once the switched view's positions are in place.
+    if (fittedView.current !== view) {
+      fittedView.current = view
+      setTimeout(() => void fitView({ duration: 300, padding: 0.15 }), 50)
+    }
+    // confirmed, together and edges are read through prerequisiteKey and edges.length.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes, mastery, selectedId, view, prerequisiteKey, edges.length])
 
-  // Undefined edges are dashed and grey; defined edges are solid and show the user's description.
+  // 'edges' view: undefined edges are dashed and grey; defined edges are solid and
+  // show the user's description. 'prerequisites' view: an arrow from each
+  // prerequisite to what builds on it, and a dashed line for learn-together pairs.
   useEffect(() => {
+    if (view === 'prerequisites') {
+      const fixed = { type: 'floating', selectable: false, deletable: false, focusable: false, interactionWidth: 0 }
+      setRfEdges([
+        ...confirmed.map((p) => ({
+          ...fixed,
+          id: `prerequisite:${p.id}`,
+          source: p.prerequisiteId,
+          target: p.dependentId,
+          markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--foreground)' },
+          style: { stroke: 'var(--foreground)', strokeWidth: 1.25 },
+        })),
+        ...together.map((p) => ({
+          ...fixed,
+          id: `prerequisite:${p.id}`,
+          source: p.prerequisiteId,
+          target: p.dependentId,
+          style: { stroke: 'var(--muted-foreground)', strokeWidth: 1.25, strokeDasharray: '4 4' },
+        })),
+      ])
+      return
+    }
     setRfEdges(
       edges.map((e) => {
         const defined = !!e.description
@@ -110,7 +178,9 @@ export function GraphPane(props: Props) {
         }
       }),
     )
-  }, [edges, selectedEdgeId])
+    // confirmed and together are read through prerequisiteKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edges, prerequisiteKey, selectedEdgeId, view])
 
   return (
     <ReactFlow
@@ -119,13 +189,15 @@ export function GraphPane(props: Props) {
       onNodesChange={(changes: NodeChange[]) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
       onEdgesChange={(changes: EdgeChange[]) => setRfEdges((es) => applyEdgeChanges(changes, es))}
       onNodeClick={(_, node) => props.onSelect(node.id)}
-      onEdgeClick={(_, edge) => props.onSelectEdge(edge.id)}
+      onEdgeClick={(_, edge) => !edge.id.startsWith('prerequisite:') && props.onSelectEdge(edge.id)}
       onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
       zoomOnDoubleClick={false}
       onPaneClick={() => props.onSelect(null)}
+      nodesDraggable={view === 'edges'}
+      nodesConnectable={view === 'edges'}
       onNodeDragStop={(_, node) => props.onMoveNode(node.id, node.position.x, node.position.y)}
       onConnect={(c: Connection) => props.onConnect(c.source, c.target)}
-      deleteKeyCode={['Backspace', 'Delete']}
+      deleteKeyCode={view === 'edges' ? ['Backspace', 'Delete'] : null}
       onBeforeDelete={async ({ nodes: doomed }) => {
         if (doomed.length === 0) return true
         const names = doomed.map((n) => `"${String(n.data.term)}"`).join(', ')
@@ -135,6 +207,7 @@ export function GraphPane(props: Props) {
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
       edgeTypes={edgeTypes}
       fitView
+      minZoom={0.2}
       proOptions={{ hideAttribution: true }}
     >
       <Background />
@@ -158,17 +231,47 @@ export function GraphPane(props: Props) {
           <Button size="sm" type="submit">
             Add
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            type="button"
-            onClick={tidy}
-            disabled={nodes.length < 2}
-            title="Spread nodes out: connected nodes pull together, the rest push apart"
-          >
-            <SparklesIcon /> Tidy
-          </Button>
+          {view === 'edges' && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={tidy}
+              disabled={nodes.length < 2}
+              title="Spread nodes out: connected nodes pull together, the rest push apart"
+            >
+              <SparklesIcon /> Tidy
+            </Button>
+          )}
         </form>
+      </Panel>
+      <Panel position="top-right">
+        <div role="tablist" className="flex gap-0.5 rounded-md border bg-background p-0.5 text-sm shadow-sm">
+          {(
+            [
+              ['edges', 'My edges', 'Your edges, where you placed the nodes'],
+              [
+                'prerequisites',
+                'Prerequisites',
+                'Prerequisites above what builds on them; dashed lines are learned together',
+              ],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={view === key}
+              title={hint}
+              onClick={() => setView(key)}
+              className={cn(
+                'rounded px-2.5 py-1 text-muted-foreground hover:text-foreground',
+                view === key && 'bg-muted font-medium text-foreground',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </Panel>
     </ReactFlow>
   )
