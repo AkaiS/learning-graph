@@ -1,7 +1,7 @@
 import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
-import { CheckButton, JudgmentView, useChecks, type PassageTarget } from '@/components/Judgment'
+import { CheckButton, JudgmentView, PassageQuote, useChecks, type PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -90,12 +90,25 @@ export function NodePanel({
     )
   }
 
+  function answerQuestion(id: string) {
+    void checks.check(
+      id,
+      () => api.answerQuestion(id),
+      (answer) =>
+        setEntries((e) => ({
+          ...e,
+          questions: e.questions.map((y) => (y.id === id ? { ...y, answer } : y)),
+        })),
+    )
+  }
+
   async function save() {
     if (!node || !draft.trim()) return
     try {
       const created = await api.createEntry(tab, node.id, draft, pendingAnchor)
       setEntries((e) => ({ ...e, [tab]: [...e[tab], created] }))
       if (tab === 'explanations') checkExplanation(created.id)
+      else answerQuestion(created.id)
       setDraft('')
       onClearAnchor()
       setError(null)
@@ -205,9 +218,30 @@ export function NodePanel({
               </blockquote>
             )}
             {x.judgment && <JudgmentView judgment={x.judgment} currentClaim={x.text} onOpenPassage={onOpenPassage} />}
+            {x.answer && (
+              <div className="mt-2 space-y-1.5 rounded-md bg-muted/50 p-2">
+                <p className={cn(!x.answer.text && 'text-muted-foreground italic')}>
+                  {x.answer.text ? <MathText text={x.answer.text} /> : 'The article doesn’t answer this.'}
+                </p>
+                {x.answer.passages.map((p, i) => (
+                  <PassageQuote key={i} passage={p} onOpen={onOpenPassage} />
+                ))}
+              </div>
+            )}
+            {tab === 'questions' && checks.busy.has(x.id) && (
+              <p className="mt-2 text-xs text-muted-foreground">Answering…</p>
+            )}
+            {tab === 'questions' && checks.errors[x.id] && (
+              <p className="mt-2 text-xs text-destructive">{checks.errors[x.id]}</p>
+            )}
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
               <span className="flex items-center gap-2">
                 {new Date(x.createdAt).toLocaleString()}
+                {tab === 'questions' && !checks.busy.has(x.id) && (
+                  <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => answerQuestion(x.id)}>
+                    {x.answer ? 'Re-answer' : 'Answer'}
+                  </Button>
+                )}
                 {tab === 'explanations' && (
                   <CheckButton
                     busy={checks.busy.has(x.id)}

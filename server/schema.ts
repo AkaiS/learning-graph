@@ -54,6 +54,11 @@ export const questions = sqliteTable('questions', {
   anchorSectionTitle: text('anchor_section_title'),
   anchorQuote: text('anchor_quote'),
   createdAt: text('created_at').notNull(),
+  // Short answer from the node's article. answer is null with answered_at set
+  // when the article does not answer the question.
+  answer: text('answer'),
+  answerPassages: text('answer_passages', { mode: 'json' }),
+  answeredAt: text('answered_at'),
 })
 
 // Cached Wikipedia HTML. A later grounded judge will check quotes against this text.
@@ -132,3 +137,4 @@ export const challenges = sqliteTable('challenges', {
   createdAt: text('created_at').notNull(),
   answeredAt: text('answered_at'),
 })
+

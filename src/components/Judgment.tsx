@@ -68,7 +68,7 @@ export function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOp
 export function useChecks() {
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const check = useCallback(async (id: string, run: () => Promise<Judgment>, onJudged: (j: Judgment) => void) => {
+  const check = useCallback(async <T = Judgment,>(id: string, run: () => Promise<T>, onJudged: (j: T) => void) => {
     setBusy((b) => new Set(b).add(id))
     setErrors(({ [id]: _old, ...rest }) => rest)
     try {

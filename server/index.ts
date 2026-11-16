@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { and, asc, desc, eq, or } from 'drizzle-orm'
 import { Hono } from 'hono'
-import type { EntryKind, GraphEdge, JudgedPassage, Judgment, NodeEntry, SourceAnchor, Verdict } from '../shared/types.ts'
+import type { EntryKind, GraphEdge, JudgedPassage, Judgment, NodeEntry, QuestionAnswer, SourceAnchor, Verdict } from '../shared/types.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
+import { answerQuestion } from './answer.ts'
 import { judge } from './judge.ts'
 import { practiceRoutes } from './practice.ts'
 import { articleOpens, edges, explanations, judgments, nodes, questions } from './schema.ts'
@@ -196,6 +197,27 @@ app.post('/explanations/:id/judge', async (c) => {
   }
 })
 
+// Answers a question in at most two sentences from the node's article (and the
+// article the question quotes, if any). Replaces any earlier answer.
+app.post('/questions/:id/answer', async (c) => {
+  const entry = db.select().from(questions).where(eq(questions.id, c.req.param('id'))).get()
+  if (!entry) return c.json({ error: 'not found' }, 404)
+  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()!
+  try {
+    const titles = [await nodeArticle(node), entry.anchorArticleTitle].filter((t): t is string => !!t)
+    const result = await answerQuestion(entry.text, node.term, titles)
+    const row = db
+      .update(questions)
+      .set({ answer: result.text, answerPassages: result.passages, answeredAt: now() })
+      .where(eq(questions.id, entry.id))
+      .returning()
+      .get()
+    return c.json(toEntry('questions', row).answer)
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502)
+  }
+})
+
 // Suggest an undefined edge A -> B wherever A's article links to B's article
 // from a body paragraph. Nodes with no article are linked to the top search
 // result for their name first. Returns the edges it created.
@@ -253,7 +275,7 @@ app.post('/edges/suggest', async (c) => {
 
 const entryTables = { explanations, questions } as const
 
-function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect): NodeEntry {
+function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect | typeof questions.$inferSelect): NodeEntry {
   const anchor: SourceAnchor | null =
     row.anchorQuote && row.anchorArticleTitle
       ? {
@@ -263,7 +285,11 @@ function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect): NodeEn
         }
       : null
   const judgment = kind === 'explanations' ? latestJudgment('explanation', row.id) : null
-  return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, judgment, createdAt: row.createdAt }
+  const answer: QuestionAnswer | null =
+    'answeredAt' in row && row.answeredAt
+      ? { text: row.answer, passages: (row.answerPassages ?? []) as JudgedPassage[], answeredAt: row.answeredAt }
+      : null
+  return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, judgment, answer, createdAt: row.createdAt }
 }
 
 // Explanations and questions share the same routes:

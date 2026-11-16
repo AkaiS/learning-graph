@@ -21,6 +21,14 @@ export interface GraphEdge {
   createdAt: string
 }
 
+// At most two sentences from the node's article. text is null when the article
+// does not answer the question.
+export interface QuestionAnswer {
+  text: string | null
+  passages: JudgedPassage[]
+  answeredAt: string
+}
+
 // A passage the user highlighted in the reader and attached to an explanation.
 export interface SourceAnchor {
   articleTitle: string
@@ -38,6 +46,8 @@ export interface NodeEntry {
   anchor: SourceAnchor | null
   // Latest judge verdict. Only explanations are judged.
   judgment: Judgment | null
+  // Only questions are answered. null until answered.
+  answer: QuestionAnswer | null
   createdAt: string
 }
 
@@ -139,3 +149,4 @@ export interface Practice {
   // MasteryStage of every node and edge that has one, by node or edge id.
   mastery: Record<string, Mastery>
 }
+

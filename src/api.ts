@@ -14,6 +14,7 @@ import type {
   PracticeItem,
   PracticeKind,
   PracticeTargetKind,
+  QuestionAnswer,
   SourceAnchor,
   Verdict,
 } from '../shared/types'
@@ -34,6 +35,7 @@ export type {
   PracticeItem,
   PracticeKind,
   PracticeTargetKind,
+  QuestionAnswer,
   SourceAnchor,
   Verdict,
 }
@@ -74,6 +76,7 @@ export const api = {
   createEntry: (kind: EntryKind, nodeId: string, text: string, anchor: SourceAnchor | null) =>
     request<NodeEntry>(`/nodes/${nodeId}/${kind}`, json('POST', { text, anchor })),
   deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
+  answerQuestion: (id: string) => request<QuestionAnswer>(`/questions/${id}/answer`, { method: 'POST' }),
   judgeExplanation: (id: string) => request<Judgment>(`/explanations/${id}/judge`, { method: 'POST' }),
   judgeEdge: (id: string) => request<Judgment>(`/edges/${id}/judge`, { method: 'POST' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
