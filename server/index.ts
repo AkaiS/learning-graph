@@ -7,7 +7,7 @@ import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { answerQuestion } from './answer.ts'
 import { judge } from './judge.ts'
-import { labelPrerequisite, listPrerequisites, suggestPrerequisites } from './prerequisite.ts'
+import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
 import { articleOpens, edges, explanations, judgments, nodes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
@@ -53,6 +53,8 @@ app.patch('/nodes/:id', async (c) => {
 
 app.delete('/nodes/:id', (c) => {
   db.delete(nodes).where(eq(nodes.id, c.req.param('id'))).run()
+  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
+  settleGraph()
   return c.body(null, 204)
 })
 
@@ -223,7 +225,7 @@ app.post('/questions/:id/answer', async (c) => {
 // pairs per run, so it can take a few minutes.
 app.post('/prerequisites/suggest', async (c) => {
   try {
-    return c.json(await suggestPrerequisites())
+    return c.json(await schedulePrerequisites())
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502)
   }

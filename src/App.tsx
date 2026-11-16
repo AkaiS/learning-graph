@@ -87,27 +87,12 @@ function Workspace() {
     if (id) setBottomTab('selection')
   }, [])
 
-  // Ask the server for edges between nodes whose articles link to each other.
-  const suggestEdges = useCallback(async () => {
-    const result = await api.suggestEdges()
-    setNodes(result.nodes)
-    if (result.edges.length) setEdges((es) => [...es, ...result.edges])
-  }, [])
-
-  useEffect(() => {
-    void run(async () => {
-      const g = await api.getGraph()
-      setNodes(g.nodes)
-      setEdges(g.edges)
-      await suggestEdges()
-      refreshPractice()
-      setPrerequisites(await api.listPrerequisites())
-    })
-  }, [run, suggestEdges, refreshPractice])
-
   // Judges up to 20 node pairs, so it can run for minutes. Kept here, not in NodePanel,
-  // so the result lands even if the panel is closed meanwhile.
-  async function suggestPrerequisites() {
+  // so the result lands even if the panel is closed meanwhile. Calls can overlap
+  // (the server merges them), so busy counts the calls in flight.
+  const prerequisiteCalls = useRef(0)
+  const suggestPrerequisites = useCallback(async () => {
+    prerequisiteCalls.current++
     setPrerequisiteBusy(true)
     setPrerequisiteError(null)
     try {
@@ -115,9 +100,41 @@ function Workspace() {
     } catch (err) {
       setPrerequisiteError((err as Error).message)
     } finally {
-      setPrerequisiteBusy(false)
+      if (--prerequisiteCalls.current === 0) setPrerequisiteBusy(false)
     }
-  }
+  }, [])
+
+  // "nodeId:articleTitle" for every node with an article, as of the last check.
+  // Null until the graph loads, so loading the page alone does not start a run.
+  const knownArticles = useRef<Set<string> | null>(null)
+  const articleKeys = (ns: GraphNode[]) =>
+    new Set(ns.filter((n) => n.articleTitle).map((n) => `${n.id}:${n.articleTitle}`))
+
+  // Ask the server for edges between nodes whose articles link to each other.
+  // Every change to a node's article ends with this call (the server also links
+  // nodes that have none), so it is where Find prerequisites starts on its own:
+  // whenever a node has an article it did not have at the last check.
+  const suggestEdges = useCallback(async () => {
+    const result = await api.suggestEdges()
+    setNodes(result.nodes)
+    if (result.edges.length) setEdges((es) => [...es, ...result.edges])
+    const keys = articleKeys(result.nodes)
+    const known = knownArticles.current
+    knownArticles.current = keys
+    if (known && [...keys].some((k) => !known.has(k))) void suggestPrerequisites()
+  }, [suggestPrerequisites])
+
+  useEffect(() => {
+    void run(async () => {
+      const g = await api.getGraph()
+      setNodes(g.nodes)
+      setEdges(g.edges)
+      knownArticles.current = articleKeys(g.nodes)
+      await suggestEdges()
+      refreshPractice()
+      setPrerequisites(await api.listPrerequisites())
+    })
+  }, [run, suggestEdges, refreshPractice])
 
   // New nodes go at the free spot closest to the center of the visible graph.
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
@@ -251,6 +268,7 @@ function Workspace() {
                       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
                       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
                       if (selectedId && ids.includes(selectedId)) setSelectedId(null)
+                      setPrerequisites(await api.listPrerequisites())
                     })
                   }
                   onDeleteEdges={deleteEdges}

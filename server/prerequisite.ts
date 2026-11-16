@@ -47,11 +47,31 @@ interface PairSignals {
   defAToB: string | null
 }
 
+type SuggestResult = { judged: number; rows: Prerequisite[] }
+let current: Promise<SuggestResult> | null = null
+let next: Promise<SuggestResult> | null = null
+
+// One run at a time. A request during a run gets a single follow-up run, shared by
+// every request that arrives before it starts, so a burst of new articles costs
+// at most one extra run.
+export function schedulePrerequisites(): Promise<SuggestResult> {
+  if (!current) {
+    current = suggestPrerequisites().finally(() => {
+      current = null
+    })
+    return current
+  }
+  next ??= current
+    .catch(() => undefined)
+    .then(() => {
+      next = null
+      return schedulePrerequisites()
+    })
+  return next
+}
+
 // only: judge just these row ids (for re-checking specific pairs from a script).
-export async function suggestPrerequisites(
-  judgeLimit = JUDGE_LIMIT,
-  only?: string[],
-): Promise<{ judged: number; rows: Prerequisite[] }> {
+export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: string[]): Promise<SuggestResult> {
   const facts = await loadFacts()
   const pairs = new Map<string, PairSignals>()
   for (let i = 0; i < facts.length; i++) {
@@ -454,7 +474,7 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
 
 // ---- Step 7: cycles and redundant edges ----
 
-function settleGraph() {
+export function settleGraph() {
   db.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()
   let confirmed = db.select().from(prerequisites).where(eq(prerequisites.status, 'confirmed')).all()
 
