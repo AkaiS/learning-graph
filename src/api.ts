@@ -70,6 +70,8 @@ export const api = {
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: 'DELETE' }),
   createEdge: (sourceId: string, targetId: string) =>
     request<GraphEdge>('/edges', json('POST', { sourceId, targetId })),
+  claimUnderstanding: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'PUT' }),
+  withdrawClaim: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'DELETE' }),
   updateEdge: (id: string, patch: { description?: string | null; reverse?: boolean }) =>
     request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
   suggestEdges: () => request<{ edges: GraphEdge[]; nodes: GraphNode[] }>('/edges/suggest', { method: 'POST' }),

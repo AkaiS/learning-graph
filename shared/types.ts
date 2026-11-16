@@ -7,6 +7,8 @@ export interface GraphNode {
   x: number
   y: number
   createdAt: string
+  // Understanding claim: when the user said they understand this node. Null = no claim.
+  understandingClaimedAt: string | null
 }
 
 export interface GraphEdge {

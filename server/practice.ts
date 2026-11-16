@@ -151,18 +151,14 @@ function buildPractice(now = new Date()): Practice {
 
   for (const n of allNodes) {
     const own = explanationsOf.get(n.id) ?? []
-    const notCorrect = own.filter((e) => !isCorrect(`explanation:${e.id}`)).length
-    // Ready for a first challenge: at least two explanations, all marked Correct.
-    if (own.length > 0 && offer('node', n.id, n.term, own.length >= 2 && notCorrect === 0)) continue
+    // Ready for a first challenge: at least one explanation and an understanding claim.
+    // Explanation verdicts are feedback only; they do not count here.
+    if (own.length > 0 && offer('node', n.id, n.term, !!n.understandingClaimedAt)) continue
     if (!worked(n)) continue
     const detail =
       own.length === 0
         ? 'You opened its article but haven’t written an explanation yet'
-        : own.length === 1
-          ? notCorrect
-            ? 'One explanation, not marked Correct yet'
-            : 'One explanation. Add another in your own words'
-          : `${notCorrect} of ${own.length} explanations ${notCorrect === 1 ? 'isn’t' : 'aren’t'} marked Correct yet`
+        : 'Write one explanation that ties the others together, then claim you understand it'
     deepen.push({ kind: 'deepen_node', targetKind: 'node', targetId: n.id, title: n.term, detail, mode: null })
   }
 
@@ -348,6 +344,10 @@ practiceRoutes.post('/challenges/:id/answer', async (c) => {
       .values(after)
       .onConflictDoUpdate({ target: [mastery.targetKind, mastery.targetId], set: after })
       .run()
+    // A failed challenge ends the understanding claim. The mastery row stays, so the node is still offered its review.
+    if (kind === 'node' && !grade.passed) {
+      db.update(nodes).set({ understandingClaimedAt: null }).where(eq(nodes.id, row.targetId)).run()
+    }
     const updated = db
       .update(challenges)
       .set({

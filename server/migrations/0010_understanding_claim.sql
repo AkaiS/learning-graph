@@ -1,0 +1,1 @@
+ALTER TABLE `nodes` ADD `understanding_claimed_at` text;

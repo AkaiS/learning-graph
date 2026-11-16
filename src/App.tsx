@@ -73,6 +73,14 @@ function Workspace() {
 
   const refreshPractice = useCallback(() => {
     api.getPractice().then(setPractice, (err) => setError((err as Error).message))
+    // A failed challenge clears the node's understanding claim on the server.
+    api.getGraph().then(
+      (g) => {
+        const claims = new Map(g.nodes.map((n) => [n.id, n.understandingClaimedAt]))
+        setNodes((ns) => ns.map((n) => ({ ...n, understandingClaimedAt: claims.get(n.id) ?? null })))
+      },
+      (err) => setError((err as Error).message),
+    )
   }, [])
 
   // A node and an edge are never selected at the same time. Selecting either shows it in the bottom panel.
@@ -329,6 +337,13 @@ function Workspace() {
                         void run(async () => {
                           const updated = await api.updateNode(id, { term })
                           setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+                        })
+                      }
+                      onClaim={(id, claimed) =>
+                        void run(async () => {
+                          const updated = await (claimed ? api.claimUnderstanding(id) : api.withdrawClaim(id))
+                          setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
+                          refreshPractice()
                         })
                       }
                       readerTitle={readerTitle}

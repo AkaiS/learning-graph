@@ -1,5 +1,5 @@
-import { BookOpenIcon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote, useChecks, type PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
@@ -28,6 +28,8 @@ interface Props {
   pendingAnchor: SourceAnchor | null
   onClearAnchor: () => void
   onRename: (id: string, term: string) => void
+  // Sets (true) or withdraws (false) the node's understanding claim.
+  onClaim: (id: string, claimed: boolean) => void
   // Title of the article open in the reader, if any.
   readerTitle: string | null
   onOpenArticle: (title: string) => void
@@ -43,6 +45,7 @@ export function NodePanel({
   pendingAnchor,
   onClearAnchor,
   onRename,
+  onClaim,
   readerTitle,
   onOpenArticle,
   onOpenPassage,
@@ -60,6 +63,17 @@ export function NodePanel({
   const [error, setError] = useState<string | null>(null)
   // Declared before the early return below: hooks must run on every render.
   const checks = useChecks()
+  const listRef = useRef<HTMLDivElement>(null)
+  // The entry saved last, scrolled into view once it renders.
+  const savedId = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!savedId.current) return
+    const el = listRef.current?.querySelector(`[data-entry-id="${savedId.current}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    savedId.current = null
+  }, [entries])
 
   useEffect(() => {
     setName(node?.term ?? '')
@@ -113,6 +127,7 @@ export function NodePanel({
     try {
       const created = await api.createEntry(tab, node.id, draft, pendingAnchor)
       setEntries((e) => ({ ...e, [tab]: [...e[tab], created] }))
+      savedId.current = created.id
       if (tab === 'explanations') checkExplanation(created.id)
       else answerQuestion(created.id)
       setDraft('')
@@ -186,6 +201,35 @@ export function NodePanel({
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-1 px-1 text-xs text-muted-foreground">
+          {node.understandingClaimedAt ? (
+            <>
+              <CheckCircle2Icon className="size-3 text-foreground" />
+              <span>
+                You claimed you understand this on {new Date(node.understandingClaimedAt).toLocaleDateString()}.
+                Practice tests the claim.
+              </span>
+              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => onClaim(node.id, false)}>
+                Withdraw
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-1.5 text-xs"
+              disabled={entries.explanations.length === 0}
+              onClick={() => onClaim(node.id, true)}
+              title={
+                entries.explanations.length === 0
+                  ? 'Write an explanation first'
+                  : 'Say you understand this node. Practice then offers its first challenge'
+              }
+            >
+              <CheckCircle2Icon className="size-3" /> I understand this
+            </Button>
+          )}
+        </div>
         <div role="tablist" className="mt-1 flex gap-1 px-1">
           {TABS.map((t) => (
             <button
@@ -222,12 +266,12 @@ export function NodePanel({
       </div>
 
       {openExtra && <div className="flex-1 overflow-y-auto p-3">{openExtra.view}</div>}
-      <div className={cn('flex-1 space-y-3 overflow-y-auto p-3', !!openExtra && 'hidden')}>
+      <div ref={listRef} className={cn('flex-1 space-y-3 overflow-y-auto p-3', !!openExtra && 'hidden')}>
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">{active.empty}</p>
         )}
         {items.map((x) => (
-          <div key={x.id} className="group rounded-md border p-3 text-sm">
+          <div key={x.id} data-entry-id={x.id} className="group rounded-md border p-3 text-sm">
             <p className="whitespace-pre-wrap"><MathText text={x.text} /></p>
             {x.anchor && (
               <blockquote className="mt-2 border-l-2 pl-2 text-xs text-muted-foreground">

@@ -8,6 +8,9 @@ export const nodes = sqliteTable('nodes', {
   x: real('x').notNull(),
   y: real('y').notNull(),
   createdAt: text('created_at').notNull(),
+  // When the user said they understand this node. Practice offers the first challenge
+  // only after this. Cleared when a challenge on the node fails.
+  understandingClaimedAt: text('understanding_claimed_at'),
 })
 
 export const edges = sqliteTable('edges', {

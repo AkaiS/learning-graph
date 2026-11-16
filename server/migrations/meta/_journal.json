@@ -71,6 +71,13 @@
       "when": 1794793162918,
       "tag": "0009_prerequisite_signal",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1794870881228,
+      "tag": "0010_understanding_claim",
+      "breakpoints": true
     }
   ]
 }

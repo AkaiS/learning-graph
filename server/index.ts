@@ -34,6 +34,7 @@ app.post('/nodes', async (c) => {
     x: body.x ?? 0,
     y: body.y ?? 0,
     createdAt: now(),
+    understandingClaimedAt: null,
   }
   db.insert(nodes).values(row).run()
   return c.json(row, 201)
@@ -48,6 +49,25 @@ app.patch('/nodes/:id', async (c) => {
   if (typeof body.y === 'number') set.y = body.y
   if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)
   const row = db.update(nodes).set(set).where(eq(nodes.id, c.req.param('id'))).returning().get()
+  return row ? c.json(row) : c.json({ error: 'not found' }, 404)
+})
+
+// Understanding claim. A claim needs at least one explanation. Practice clears it when a challenge on the node fails.
+app.put('/nodes/:id/claim', (c) => {
+  const id = c.req.param('id')
+  const own = db.select({ id: explanations.id }).from(explanations).where(eq(explanations.nodeId, id)).get()
+  if (!own) return c.json({ error: 'Write an explanation before claiming you understand this node' }, 400)
+  const row = db.update(nodes).set({ understandingClaimedAt: now() }).where(eq(nodes.id, id)).returning().get()
+  return row ? c.json(row) : c.json({ error: 'not found' }, 404)
+})
+
+app.delete('/nodes/:id/claim', (c) => {
+  const row = db
+    .update(nodes)
+    .set({ understandingClaimedAt: null })
+    .where(eq(nodes.id, c.req.param('id')))
+    .returning()
+    .get()
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
