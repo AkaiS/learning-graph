@@ -7,6 +7,7 @@ import type {
   JudgedPassage,
   Mastery,
   MasteryStage,
+  NodeStatus,
   Practice,
   PracticeItem,
   PracticeTargetKind,
@@ -15,6 +16,7 @@ import type {
 import { displayTitle } from './articleLinks.ts'
 import { type ChallengeSubject, gradeAnswer, writeChallenge } from './challenge.ts'
 import { db } from './db.ts'
+import { prerequisiteDepth } from './prerequisite.ts'
 import { articleOpens, challenges, edges, explanations, judgments, mastery, nodes } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 
@@ -149,16 +151,28 @@ function buildPractice(now = new Date()): Practice {
     return true
   }
 
+  const nodeStatus: Record<string, NodeStatus> = {}
   for (const n of allNodes) {
     const own = explanationsOf.get(n.id) ?? []
-    // Ready for a first challenge: at least one explanation and an understanding claim.
+    nodeStatus[n.id] =
+      own.length === 0
+        ? 'unexplained'
+        : n.understandingClaimedAt
+          ? 'claimed'
+          : own.some((e) => isCorrect(`explanation:${e.id}`))
+            ? 'explained'
+            : 'needs_work'
+    // Challenges need at least one explanation and an understanding claim, every time:
+    // a failed challenge clears the claim, so the node waits until it is claimed again.
     // Explanation verdicts are feedback only; they do not count here.
-    if (own.length > 0 && offer('node', n.id, n.term, !!n.understandingClaimedAt)) continue
+    if (own.length > 0 && n.understandingClaimedAt && offer('node', n.id, n.term, true)) continue
     if (!worked(n)) continue
     const detail =
       own.length === 0
         ? 'You opened its article but haven’t written an explanation yet'
-        : 'Write one explanation that ties the others together, then claim you understand it'
+        : rows.has(`node:${n.id}`)
+          ? 'Your last challenge failed. Revise your explanations, then claim you understand it again'
+          : 'Write one explanation that ties the others together, then claim you understand it'
     deepen.push({ kind: 'deepen_node', targetKind: 'node', targetId: n.id, title: n.term, detail, mode: null })
   }
 
@@ -188,12 +202,20 @@ function buildPractice(now = new Date()): Practice {
     revise.push({ kind: 'revise_edge', targetKind: 'edge', targetId: e.id, title, detail, mode: null })
   }
 
-  const byTitle = (a: PracticeItem, b: PracticeItem) => a.title.localeCompare(b.title)
+  // Least reliant first: by prerequisite depth (an edge takes its deeper end), then by title.
+  const depth = prerequisiteDepth()
+  const edgeEnds = new Map(allEdges.map((e) => [e.id, [e.sourceId, e.targetId]]))
+  const depthOf = (i: PracticeItem) =>
+    i.targetKind === 'node'
+      ? (depth.get(i.targetId) ?? 0)
+      : Math.max(...(edgeEnds.get(i.targetId) ?? []).map((id) => depth.get(id) ?? 0))
+  const byDepth = (a: PracticeItem, b: PracticeItem) => depthOf(a) - depthOf(b) || a.title.localeCompare(b.title)
   const dueAt = (i: PracticeItem) => rows.get(`${i.targetKind}:${i.targetId}`)?.dueAt ?? ''
   due.sort((a, b) => dueAt(a).localeCompare(dueAt(b)))
   return {
-    items: [due, defineEdge.sort(byTitle), deepen.sort(byTitle), revise.sort(byTitle), ready.sort(byTitle)].flat(),
+    items: [due, defineEdge.sort(byDepth), deepen.sort(byDepth), revise.sort(byDepth), ready.sort(byDepth)].flat(),
     mastery: Object.fromEntries([...rows.values()].map((r) => [r.targetId, toMastery(r)])),
+    nodeStatus,
   }
 }
 

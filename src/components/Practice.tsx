@@ -30,6 +30,10 @@ const MODE_LABEL: Record<ChallengeMode, string> = {
   apply: 'What-if',
 }
 
+// Challenges go on the Practice tab; the work left to do goes on the To do tab.
+export const PRACTICE_KINDS: PracticeKind[] = ['due', 'ready']
+export const TODO_KINDS: PracticeKind[] = ['define_edge', 'deepen_node', 'revise_edge']
+
 const SECTIONS: Array<{ kind: PracticeKind; title: string }> = [
   { kind: 'due', title: 'Due for review' },
   { kind: 'define_edge', title: 'Define these connections' },
@@ -69,6 +73,8 @@ interface Target {
 
 interface Props {
   practice: Practice | null
+  // Which sections to show: PRACTICE_KINDS or TODO_KINDS.
+  kinds: PracticeKind[]
   onRefresh: () => void
   onSelectNode: (id: string) => void
   onSelectEdge: (id: string) => void
@@ -77,7 +83,15 @@ interface Props {
   onChallengeOpen: (open: boolean) => void
 }
 
-export function PracticePanel({ practice, onRefresh, onSelectNode, onSelectEdge, onOpenPassage, onChallengeOpen }: Props) {
+export function PracticePanel({
+  practice,
+  kinds,
+  onRefresh,
+  onSelectNode,
+  onSelectEdge,
+  onOpenPassage,
+  onChallengeOpen,
+}: Props) {
   const [active, setActive] = useState<Target | null>(null)
   const [expanded, setExpanded] = useState<Set<PracticeKind>>(new Set())
 
@@ -98,10 +112,12 @@ export function PracticePanel({ practice, onRefresh, onSelectNode, onSelectEdge,
   }
 
   if (!practice) return <p className="p-3 text-sm text-muted-foreground">Loading…</p>
-  if (practice.items.length === 0) {
+  if (!practice.items.some((i) => kinds.includes(i.kind))) {
     return (
       <p className="p-3 text-sm text-muted-foreground">
-        Nothing to practice yet. Write explanations on nodes and define edges, and they’ll show up here.
+        {kinds.includes('ready')
+          ? 'No challenges yet. Claim you understand a node, or define an edge, and its challenges show up here.'
+          : 'Nothing left to do right now.'}
       </p>
     )
   }
@@ -114,7 +130,7 @@ export function PracticePanel({ practice, onRefresh, onSelectNode, onSelectEdge,
 
   return (
     <div className="h-full space-y-4 overflow-y-auto p-3 text-sm">
-      {SECTIONS.map(({ kind, title }) => {
+      {SECTIONS.filter((x) => kinds.includes(x.kind)).map(({ kind, title }) => {
         const items = practice.items.filter((i) => i.kind === kind)
         if (items.length === 0) return null
         const shown = expanded.has(kind) ? items : items.slice(0, SECTION_LIMIT)
@@ -288,7 +304,9 @@ function ChallengeView({
                 <span className="text-destructive">Used: {result.usedBannedWords.join(', ')}</span>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">{stageLine(result.stageBefore, result.stageAfter, result.passed, result.dueAt)}</p>
+            <p className="text-xs text-muted-foreground">
+              {stageLine(result.stageBefore, result.stageAfter, result.passed, result.dueAt)}
+            </p>
             {result.sourcePassage && (
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">The scenario was written from:</p>
@@ -343,7 +361,8 @@ function ChallengeView({
 }
 
 function stageLine(before: MasteryStage, after: MasteryStage, passed: boolean, dueAt: string | null): string {
-  const change = before === after ? `Stage: ${STAGE_LABEL[after]}` : `Stage: ${STAGE_LABEL[before]} → ${STAGE_LABEL[after]}`
+  const change =
+    before === after ? `Stage: ${STAGE_LABEL[after]}` : `Stage: ${STAGE_LABEL[before]} → ${STAGE_LABEL[after]}`
   if (!passed) return `${change}. You can try again now.`
   if (!dueAt) return `${change}.`
   const days = Math.max(1, Math.round((new Date(dueAt).getTime() - Date.now()) / 86_400_000))

@@ -1,7 +1,7 @@
 import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
-import { CheckButton, JudgmentView, PassageQuote, useChecks, type PassageTarget } from '@/components/Judgment'
+import { CheckButton, JudgmentView, PassageQuote, useChecks, VERDICTS, type PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,6 +30,8 @@ interface Props {
   onRename: (id: string, term: string) => void
   // Sets (true) or withdraws (false) the node's understanding claim.
   onClaim: (id: string, claimed: boolean) => void
+  // An explanation was saved, judged or deleted: the node's NodeStatus may have changed.
+  onExplanationsChanged: () => void
   // Title of the article open in the reader, if any.
   readerTitle: string | null
   onOpenArticle: (title: string) => void
@@ -46,6 +48,7 @@ export function NodePanel({
   onClearAnchor,
   onRename,
   onClaim,
+  onExplanationsChanged,
   readerTitle,
   onOpenArticle,
   onOpenPassage,
@@ -102,11 +105,13 @@ export function NodePanel({
     void checks.check(
       id,
       () => api.judgeExplanation(id),
-      (judgment) =>
+      (judgment) => {
         setEntries((e) => ({
           ...e,
           explanations: e.explanations.map((y) => (y.id === id ? { ...y, judgment } : y)),
-        })),
+        }))
+        onExplanationsChanged()
+      },
     )
   }
 
@@ -128,7 +133,10 @@ export function NodePanel({
       const created = await api.createEntry(tab, node.id, draft, pendingAnchor)
       setEntries((e) => ({ ...e, [tab]: [...e[tab], created] }))
       savedId.current = created.id
-      if (tab === 'explanations') checkExplanation(created.id)
+      if (tab === 'explanations') {
+        checkExplanation(created.id)
+        onExplanationsChanged()
+      }
       else answerQuestion(created.id)
       setDraft('')
       onClearAnchor()
@@ -142,6 +150,7 @@ export function NodePanel({
     if (!window.confirm(`Delete this ${tab === 'questions' ? 'question' : 'explanation'}?`)) return
     await api.deleteEntry(tab, id)
     setEntries((e) => ({ ...e, [tab]: e[tab].filter((x) => x.id !== id) }))
+    if (tab === 'explanations') onExplanationsChanged()
   }
 
   const active = TABS.find((t) => t.kind === tab)!
@@ -201,35 +210,39 @@ export function NodePanel({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-1 px-1 text-xs text-muted-foreground">
-          {node.understandingClaimedAt ? (
-            <>
-              <CheckCircle2Icon className="size-3 text-foreground" />
-              <span>
-                You claimed you understand this on {new Date(node.understandingClaimedAt).toLocaleDateString()}.
-                Practice tests the claim.
-              </span>
-              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => onClaim(node.id, false)}>
-                Withdraw
-              </Button>
-            </>
-          ) : (
+        {node.understandingClaimedAt ? (
+          <div className={cn('mx-1 mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs', VERDICTS.correct.className)}>
+            <CheckCircle2Icon className="size-3.5 shrink-0" />
+            <span className="flex-1">
+              <span className="font-medium">You understand this</span> · claimed{' '}
+              {new Date(node.understandingClaimedAt).toLocaleDateString()}. Practice tests the claim.
+            </span>
             <Button
               size="sm"
-              variant="outline"
-              className="h-6 px-1.5 text-xs"
+              variant="ghost"
+              className="h-6 px-1.5 text-xs hover:bg-green-200 dark:hover:bg-green-900"
+              onClick={() => onClaim(node.id, false)}
+            >
+              Withdraw
+            </Button>
+          </div>
+        ) : (
+          <div className="mx-1 mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+            <Button
+              size="sm"
+              className="h-7 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
               disabled={entries.explanations.length === 0}
               onClick={() => onClaim(node.id, true)}
-              title={
-                entries.explanations.length === 0
-                  ? 'Write an explanation first'
-                  : 'Say you understand this node. Practice then offers its first challenge'
-              }
             >
-              <CheckCircle2Icon className="size-3" /> I understand this
+              <CheckCircle2Icon className="size-3.5" /> I understand this
             </Button>
-          )}
-        </div>
+            <span>
+              {entries.explanations.length === 0
+                ? 'Write an explanation first.'
+                : 'Claim it when your explanations add up. Challenges start after a claim.'}
+            </span>
+          </div>
+        )}
         <div role="tablist" className="mt-1 flex gap-1 px-1">
           {TABS.map((t) => (
             <button

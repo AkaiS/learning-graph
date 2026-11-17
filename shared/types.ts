@@ -146,10 +146,18 @@ export interface PracticeItem {
   mode: ChallengeMode | null
 }
 
+// How far the user has got with a node, for coloring the graph:
+// unexplained: no explanation yet.
+// needs_work: explanations, none judged Correct, and no understanding claim.
+// explained: at least one explanation judged Correct, no understanding claim yet.
+// claimed: the user made an understanding claim.
+export type NodeStatus = 'unexplained' | 'needs_work' | 'explained' | 'claimed'
+
 export interface Practice {
   items: PracticeItem[]
   // MasteryStage of every node and edge that has one, by node or edge id.
   mastery: Record<string, Mastery>
+  nodeStatus: Record<string, NodeStatus>
 }
 
 export type PrerequisiteVerdict = 'prerequisite' | 'reversed' | 'independent' | 'mutual'

@@ -6,7 +6,7 @@ import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
-import { PracticePanel } from '@/components/Practice'
+import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
 import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -52,7 +52,7 @@ function Workspace() {
   } | null>(null)
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [practice, setPractice] = useState<Practice | null>(null)
-  const [bottomTab, setBottomTab] = useState<'selection' | 'practice'>('selection')
+  const [bottomTab, setBottomTab] = useState<'selection' | 'practice' | 'todo'>('selection')
   // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -248,6 +248,7 @@ function Workspace() {
                   mastery={practice?.mastery ?? {}}
                   edges={edges}
                   prerequisites={prerequisites}
+                  status={practice?.nodeStatus ?? {}}
                   selectedId={selectedId}
                   selectedEdgeId={selectedEdgeId}
                   onSelect={selectNode}
@@ -287,7 +288,7 @@ function Workspace() {
             <ResizablePanel defaultSize="45" minSize="20">
               <div className="flex h-full flex-col">
                 <div className="flex gap-1 border-b px-2 pt-1 text-xs">
-                  {(['selection', 'practice'] as const).map((tab) => (
+                  {(['selection', 'todo', 'practice'] as const).map((tab) => (
                     <button
                       key={tab}
                       className={
@@ -297,17 +298,25 @@ function Workspace() {
                       }
                       onClick={() => {
                         setBottomTab(tab)
-                        if (tab === 'practice') refreshPractice()
+                        if (tab !== 'selection') refreshPractice()
                       }}
                     >
-                      {tab === 'selection' ? 'Selection' : `Practice${practice ? ` (${practice.items.length})` : ''}`}
+                      {tab === 'selection'
+                        ? 'Selection'
+                        : `${tab === 'todo' ? 'To do' : 'Practice'}${
+                            practice
+                              ? ` (${practice.items.filter((i) => (tab === 'todo' ? TODO_KINDS : PRACTICE_KINDS).includes(i.kind)).length})`
+                              : ''
+                          }`}
                     </button>
                   ))}
                 </div>
                 <div className="min-h-0 flex-1">
-                  {bottomTab === 'practice' ? (
+                  {bottomTab !== 'selection' ? (
                     <PracticePanel
+                      key={bottomTab}
                       practice={practice}
+                      kinds={bottomTab === 'todo' ? TODO_KINDS : PRACTICE_KINDS}
                       onRefresh={refreshPractice}
                       onSelectNode={selectNode}
                       onSelectEdge={selectEdge}
@@ -339,6 +348,7 @@ function Workspace() {
                           setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
                         })
                       }
+                      onExplanationsChanged={refreshPractice}
                       onClaim={(id, claimed) =>
                         void run(async () => {
                           const updated = await (claimed ? api.claimUnderstanding(id) : api.withdrawClaim(id))

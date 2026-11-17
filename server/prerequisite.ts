@@ -189,6 +189,28 @@ export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boole
   return true
 }
 
+// Length of the longest chain of confirmed prerequisites above each node. Nodes
+// with no confirmed prerequisite are absent (depth 0). settleGraph keeps the
+// confirmed edges acyclic, so the walk ends.
+export function prerequisiteDepth(): Map<string, number> {
+  const confirmed = db.select().from(prerequisites).where(eq(prerequisites.status, 'confirmed')).all()
+  const parents = new Map<string, string[]>()
+  for (const r of confirmed) parents.set(r.dependentId, [...(parents.get(r.dependentId) ?? []), r.prerequisiteId])
+  const depth = new Map<string, number>()
+  const visit = (id: string, path: Set<string>): number => {
+    const known = depth.get(id)
+    if (known !== undefined) return known
+    if (path.has(id)) return 0
+    path.add(id)
+    const d = Math.max(0, ...(parents.get(id) ?? []).map((p) => visit(p, path) + 1))
+    path.delete(id)
+    depth.set(id, d)
+    return d
+  }
+  for (const id of parents.keys()) visit(id, new Set())
+  return depth
+}
+
 // ---- Step 2: facts per article ----
 
 async function loadFacts(): Promise<ArticleFacts[]> {

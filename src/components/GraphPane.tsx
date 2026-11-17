@@ -15,7 +15,7 @@ import {
 } from '@xyflow/react'
 import { SparklesIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { GraphEdge, GraphNode, Mastery, Prerequisite } from '@/api'
+import type { GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
 import { dagLayout } from '@/lib/dagLayout'
@@ -30,6 +30,8 @@ interface Props {
   // Prerequisite edges. Confirmed ones set the layout's rows and are drawn as faint
   // arrows where the user has no edge between the pair.
   prerequisites: Prerequisite[]
+  // NodeStatus by node id, shown as the node's colors.
+  status: Record<string, NodeStatus>
   // MasteryStage by node or edge id. Nodes show it as a badge under the name.
   mastery: Record<string, Mastery>
   selectedId: string | null
@@ -48,7 +50,7 @@ interface Props {
 const edgeTypes = { floating: FloatingEdge }
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, prerequisites, mastery, selectedId, selectedEdgeId } = props
+  const { nodes, edges, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
@@ -118,6 +120,7 @@ export function GraphPane(props: Props) {
             n.term
           ),
         },
+        className: STATUS[status[n.id] ?? 'unexplained'].node,
         selected: n.id === selectedId,
       })),
     )
@@ -128,7 +131,7 @@ export function GraphPane(props: Props) {
     }
     // confirmed, together and edges are read through prerequisiteKey and edges.length.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, mastery, selectedId, view, prerequisiteKey, edges.length])
+  }, [nodes, mastery, status, selectedId, view, prerequisiteKey, edges.length])
 
   // 'edges' view: undefined edges are dashed and grey; defined edges are solid and
   // show the user's description. 'prerequisites' view: an arrow from each
@@ -245,6 +248,16 @@ export function GraphPane(props: Props) {
           )}
         </form>
       </Panel>
+      <Panel position="bottom-right">
+        <div className="flex flex-wrap gap-2 rounded-md border bg-background px-2 py-1 text-[11px] shadow-sm">
+          {(Object.keys(STATUS) as NodeStatus[]).map((k) => (
+            <span key={k} className="flex items-center gap-1" title={STATUS[k].hint}>
+              <span className={cn('inline-block size-2.5 rounded-sm border', STATUS[k].swatch)} />
+              {STATUS[k].label}
+            </span>
+          ))}
+        </div>
+      </Panel>
       <Panel position="top-right">
         <div role="tablist" className="flex gap-0.5 rounded-md border bg-background p-0.5 text-sm shadow-sm">
           {(
@@ -275,6 +288,34 @@ export function GraphPane(props: Props) {
       </Panel>
     </ReactFlow>
   )
+}
+
+// Node colors by NodeStatus. Claimed uses the same green as a Correct verdict.
+const STATUS: Record<NodeStatus, { label: string; hint: string; node: string; swatch: string }> = {
+  unexplained: {
+    label: 'No explanation',
+    hint: 'You haven’t written an explanation yet',
+    node: '!border-dashed !border-muted-foreground/60 !text-muted-foreground',
+    swatch: 'border-dashed border-muted-foreground/60',
+  },
+  needs_work: {
+    label: 'Needs work',
+    hint: 'None of your explanations is judged Correct yet',
+    node: '!border-amber-500 !bg-amber-100 !text-amber-950 dark:!bg-amber-950 dark:!text-amber-100',
+    swatch: 'border-amber-500 bg-amber-100',
+  },
+  explained: {
+    label: 'Explained',
+    hint: 'At least one explanation is judged Correct. Claim you understand it when you’re ready',
+    node: '',
+    swatch: 'border-foreground bg-background',
+  },
+  claimed: {
+    label: 'Understood',
+    hint: 'You claimed you understand it. Practice tests the claim',
+    node: '!border-green-600 !bg-green-100 !text-green-950 dark:!bg-green-950 dark:!text-green-100',
+    swatch: 'border-green-600 bg-green-100',
+  },
 }
 
 function truncate(s: string, n: number) {
