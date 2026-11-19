@@ -7,6 +7,7 @@ import {
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
+  useStore,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -14,7 +15,7 @@ import {
   type NodeChange,
 } from '@xyflow/react'
 import { SparklesIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
@@ -31,6 +32,8 @@ interface Props {
   // The domain shown. Its center is marked, its boundary nodes name their other
   // series, and Tidy arranges the nodes in rings around the center.
   domain: Domain | null
+  // Center this node at the current zoom once it is drawn (after a domain switch, say).
+  centerRequest: { id: string; nonce: number } | null
   edges: GraphEdge[]
   // Prerequisite edges. Confirmed ones set the layout's rows and are drawn as faint
   // arrows where the user has no edge between the pair.
@@ -59,7 +62,10 @@ export function GraphPane(props: Props) {
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
-  const { getNodes, fitView } = useReactFlow()
+  const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
+  const paneWidth = useStore((s) => s.width)
+  const paneHeight = useStore((s) => s.height)
+  const zoom = useStore((s) => s.transform[2])
 
   // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
   // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
@@ -135,6 +141,7 @@ export function GraphPane(props: Props) {
         className: cn(
           STATUS[status[n.id] ?? 'unexplained'].node,
           n.id === domain?.centerId && '!border-2 !font-semibold !text-base',
+          n.id === selectedId && 'node-focus',
         ),
         selected: n.id === selectedId,
       })),
@@ -147,6 +154,43 @@ export function GraphPane(props: Props) {
     // confirmed, together and edges are read through prerequisiteKey and edges.length.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, domain, mastery, status, selectedId, view, prerequisiteKey, edges.length])
+
+  const centered = useRef<number | null>(null)
+  useEffect(() => {
+    const request = props.centerRequest
+    if (!request || centered.current === request.nonce) return
+    if (!rfNodes.some((n) => n.id === request.id)) return
+    const id = requestAnimationFrame(() => {
+      const n = getNode(request.id)
+      if (!n) return
+      centered.current = request.nonce
+      const w = n.measured?.width ?? 150
+      const h = n.measured?.height ?? 40
+      void setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom: getViewport().zoom, duration: 400 })
+    })
+    return () => cancelAnimationFrame(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.centerRequest, rfNodes])
+
+  // When the selected node is outside the visible area (it was picked from To do or
+  // a prerequisite list), pan to it at the current zoom.
+  useEffect(() => {
+    if (!selectedId) return
+    const id = requestAnimationFrame(() => {
+      const n = getNode(selectedId)
+      if (!n) return
+      const { x, y, zoom } = getViewport()
+      const w = n.measured?.width ?? 150
+      const h = n.measured?.height ?? 40
+      const left = n.position.x * zoom + x
+      const top = n.position.y * zoom + y
+      const inView = left >= 0 && top >= 0 && left + w * zoom <= paneWidth && top + h * zoom <= paneHeight
+      if (!inView) void setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom, duration: 400 })
+    })
+    return () => cancelAnimationFrame(id)
+    // Only a change of selection pans; the pane size is read as it is then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId])
 
   // 'edges' view: undefined edges are dashed and grey; defined edges are solid and
   // show the user's description. 'prerequisites' view: an arrow from each
@@ -226,6 +270,7 @@ export function GraphPane(props: Props) {
       edgeTypes={edgeTypes}
       fitView
       minZoom={0.2}
+      style={{ '--focus-scale': Math.max(1, 1 / zoom) } as CSSProperties}
       proOptions={{ hideAttribution: true }}
     >
       <Background />

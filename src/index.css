@@ -171,3 +171,33 @@
   overflow-y: hidden;
   margin: 0.5em 0;
 }
+
+/* The selected node (the one the node panel is writing about): a blue ring with a
+   slow halo, distinct from the NodeStatus border colors. --focus-scale (set by
+   GraphPane to 1 / zoom, at least 1) keeps the ring the same size on screen when
+   the graph is zoomed out. */
+@keyframes node-focus-halo {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 calc(3px * var(--focus-scale, 1)) rgb(59 130 246),
+      0 0 0 calc(3px * var(--focus-scale, 1)) rgb(59 130 246 / 0.5);
+  }
+  50% {
+    box-shadow:
+      0 0 0 calc(3px * var(--focus-scale, 1)) rgb(59 130 246),
+      0 0 0 calc(18px * var(--focus-scale, 1)) rgb(59 130 246 / 0);
+  }
+}
+
+.react-flow__node.node-focus {
+  z-index: 10;
+  animation: node-focus-halo 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__node.node-focus {
+    animation: none;
+    box-shadow: 0 0 0 calc(3px * var(--focus-scale, 1)) rgb(59 130 246);
+  }
+}

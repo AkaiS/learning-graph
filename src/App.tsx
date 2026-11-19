@@ -81,6 +81,8 @@ function Workspace() {
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [prerequisites, setPrerequisites] = useState<Prerequisite[]>([])
+  // Asks the graph to center this node. nonce makes a repeat request for the same node count.
+  const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
   const [prerequisiteError, setPrerequisiteError] = useState<string | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
@@ -193,6 +195,7 @@ function Workspace() {
       const { x, y } = freeSpotNear(center, nodes)
       const node = await api.createNode(term.trim(), x, y, articleTitle, domain?.id ?? null)
       setNodes((ns) => [...ns, node])
+      setCenterRequest({ id: node.id, nonce: Date.now() })
       if (domain)
         setDomains((ds) => ds.map((d) => (d.id === domain.id ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
       if (select) selectNode(node.id)
@@ -262,6 +265,15 @@ function Workspace() {
   }
   const shownPractice = practice && members ? { ...practice, items: practice.items.filter(inDomain) } : practice
 
+  // Selects the node and centers it in the graph. When the domain shown leaves it
+  // out, switches to the first domain it belongs to, or to All nodes if it has none.
+  function showNode(id: string) {
+    if (domain && !domain.memberIds.includes(id))
+      chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
+    selectNode(id)
+    setCenterRequest({ id, nonce: Date.now() })
+  }
+
   function makeDomain(centerId: string) {
     void run(async () => {
       const created = await api.createDomain(centerId)
@@ -308,7 +320,7 @@ function Workspace() {
             openRequest={openRequest}
             nodes={nodes}
             onAddNode={addNode}
-            onSelectNode={selectNode}
+            onSelectNode={showNode}
             onAttach={setPendingAnchor}
             onArticleChange={setReaderTitle}
           />
@@ -321,6 +333,7 @@ function Workspace() {
                 <GraphPane
                   nodes={shownNodes}
                   domain={domain}
+                  centerRequest={centerRequest}
                   mastery={practice?.mastery ?? {}}
                   edges={shownEdges}
                   prerequisites={prerequisites}
