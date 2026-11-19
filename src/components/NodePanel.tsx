@@ -40,6 +40,8 @@ interface Props {
   onLinkArticle: (id: string, title: string) => void
   // Tabs after Explanations and Questions (Prerequisites, Leads to): content and the number shown.
   extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
+  // Shown under the article row: the node's domains.
+  domainRow: ReactNode
 }
 
 export function NodePanel({
@@ -55,6 +57,7 @@ export function NodePanel({
   onOpenNodeArticle,
   onLinkArticle,
   extraTabs,
+  domainRow,
 }: Props) {
   const [tab, setTab] = useState<EntryKind>('explanations')
   // Key of the open extra tab, or null when an entry tab is open.
@@ -210,6 +213,7 @@ export function NodePanel({
             </button>
           ))}
         </div>
+        {domainRow}
         {node.understandingClaimedAt ? (
           <div className={cn('mx-1 mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs', VERDICTS.correct.className)}>
             <CheckCircle2Icon className="size-3.5 shrink-0" />

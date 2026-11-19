@@ -1,7 +1,17 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type GraphEdge, type GraphNode, type Practice, type Prerequisite, type SourceAnchor } from '@/api'
+import {
+  api,
+  type Domain,
+  type GraphEdge,
+  type GraphNode,
+  type Practice,
+  type PracticeItem,
+  type Prerequisite,
+  type SourceAnchor,
+} from '@/api'
+import { DomainMembership, DomainSwitcher } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import type { PassageTarget } from '@/components/Judgment'
@@ -39,9 +49,23 @@ function freeSpotNear(center: { x: number; y: number }, nodes: GraphNode[]) {
   return origin
 }
 
+const DOMAIN_KEY = 'learning-graph.domain'
+
+function storedDomain(): string | null {
+  try {
+    return localStorage.getItem(DOMAIN_KEY)
+  } catch {
+    return null
+  }
+}
+
 function Workspace() {
   const [nodes, setNodes] = useState<GraphNode[]>([])
   const [edges, setEdges] = useState<GraphEdge[]>([])
+  const [domains, setDomains] = useState<Domain[]>([])
+  // The domain the graph, To do and Practice show; null shows every node.
+  // A stored id whose domain is gone counts as null.
+  const [activeDomainId, setActiveDomainId] = useState<string | null>(storedDomain)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [pendingAnchor, setPendingAnchor] = useState<SourceAnchor | null>(null)
@@ -70,6 +94,16 @@ function Workspace() {
       setError((err as Error).message)
     }
   }, [])
+
+  const chooseDomain = (id: string | null) => {
+    setActiveDomainId(id)
+    try {
+      if (id) localStorage.setItem(DOMAIN_KEY, id)
+      else localStorage.removeItem(DOMAIN_KEY)
+    } catch {
+      // The choice just isn't remembered.
+    }
+  }
 
   const refreshPractice = useCallback(() => {
     api.getPractice().then(setPractice, (err) => setError((err as Error).message))
@@ -137,6 +171,8 @@ function Workspace() {
       const g = await api.getGraph()
       setNodes(g.nodes)
       setEdges(g.edges)
+      setDomains(g.domains)
+      setActiveDomainId((id) => (g.domains.some((d) => d.id === id) ? id : (g.domains[0]?.id ?? null)))
       knownArticles.current = articleKeys(g.nodes)
       await suggestEdges()
       refreshPractice()
@@ -155,8 +191,10 @@ function Workspace() {
           })
         : { x: 0, y: 0 }
       const { x, y } = freeSpotNear(center, nodes)
-      const node = await api.createNode(term.trim(), x, y, articleTitle)
+      const node = await api.createNode(term.trim(), x, y, articleTitle, domain?.id ?? null)
       setNodes((ns) => [...ns, node])
+      if (domain)
+        setDomains((ds) => ds.map((d) => (d.id === domain.id ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
       if (select) selectNode(node.id)
       await suggestEdges()
     })
@@ -211,6 +249,33 @@ function Workspace() {
     })
   }
 
+  const domain = domains.find((d) => d.id === activeDomainId) ?? null
+  const members = domain ? new Set(domain.memberIds) : null
+  const shownNodes = members ? nodes.filter((n) => members.has(n.id)) : nodes
+  const shownEdges = members ? edges.filter((e) => members.has(e.sourceId) && members.has(e.targetId)) : edges
+  const edgeById = new Map(edges.map((e) => [e.id, e]))
+  const inDomain = (i: PracticeItem) => {
+    if (!members) return true
+    if (i.targetKind === 'node') return members.has(i.targetId)
+    const e = edgeById.get(i.targetId)
+    return !!e && members.has(e.sourceId) && members.has(e.targetId)
+  }
+  const shownPractice = practice && members ? { ...practice, items: practice.items.filter(inDomain) } : practice
+
+  function makeDomain(centerId: string) {
+    void run(async () => {
+      const created = await api.createDomain(centerId)
+      setDomains((ds) => [...ds, created])
+      chooseDomain(created.id)
+    })
+  }
+
+  function toggleMember(domainId: string, nodeId: string, member: boolean) {
+    void run(async () =>
+      setDomains(await (member ? api.addDomainMember(domainId, nodeId) : api.removeDomainMember(domainId, nodeId))),
+    )
+  }
+
   const selected = nodes.find((n) => n.id === selectedId) ?? null
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null
   const edgeSource = selectedEdge && nodes.find((n) => n.id === selectedEdge.sourceId)
@@ -219,7 +284,17 @@ function Workspace() {
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       <header className="flex items-center justify-between border-b px-3 py-1.5">
-        <span className="text-sm font-semibold">Learning Graph</span>
+        <div className="flex items-center gap-4">
+          <span className="text-sm font-semibold">Learning Graph</span>
+          {domains.length > 0 && (
+            <DomainSwitcher
+              domains={domains}
+              activeId={domain?.id ?? null}
+              nodeCount={nodes.length}
+              onChange={chooseDomain}
+            />
+          )}
+        </div>
         {error && <span className="text-xs text-destructive">{error}</span>}
       </header>
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
@@ -244,9 +319,10 @@ function Workspace() {
             <ResizablePanel defaultSize="55" minSize="20">
               <div ref={graphRef} className="h-full">
                 <GraphPane
-                  nodes={nodes}
+                  nodes={shownNodes}
+                  domain={domain}
                   mastery={practice?.mastery ?? {}}
-                  edges={edges}
+                  edges={shownEdges}
                   prerequisites={prerequisites}
                   status={practice?.nodeStatus ?? {}}
                   selectedId={selectedId}
@@ -278,6 +354,7 @@ function Workspace() {
                       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
                       if (selectedId && ids.includes(selectedId)) setSelectedId(null)
                       setPrerequisites(await api.listPrerequisites())
+                      setDomains((await api.getGraph()).domains)
                     })
                   }
                   onDeleteEdges={deleteEdges}
@@ -304,8 +381,8 @@ function Workspace() {
                       {tab === 'selection'
                         ? 'Selection'
                         : `${tab === 'todo' ? 'To do' : 'Practice'}${
-                            practice
-                              ? ` (${practice.items.filter((i) => (tab === 'todo' ? TODO_KINDS : PRACTICE_KINDS).includes(i.kind)).length})`
+                            shownPractice
+                              ? ` (${shownPractice.items.filter((i) => (tab === 'todo' ? TODO_KINDS : PRACTICE_KINDS).includes(i.kind)).length})`
                               : ''
                           }`}
                     </button>
@@ -315,7 +392,7 @@ function Workspace() {
                   {bottomTab !== 'selection' ? (
                     <PracticePanel
                       key={bottomTab}
-                      practice={practice}
+                      practice={shownPractice}
                       kinds={bottomTab === 'todo' ? TODO_KINDS : PRACTICE_KINDS}
                       onRefresh={refreshPractice}
                       onSelectNode={selectNode}
@@ -361,6 +438,16 @@ function Workspace() {
                       onOpenPassage={openPassage}
                       onOpenNodeArticle={openNodeArticle}
                       onLinkArticle={(id, title) => void linkArticle(id, title)}
+                      domainRow={
+                        selected && (
+                          <DomainMembership
+                            node={selected}
+                            domains={domains}
+                            onToggle={(domainId, member) => toggleMember(domainId, selected.id, member)}
+                            onMakeDomain={() => makeDomain(selected.id)}
+                          />
+                        )
+                      }
                       extraTabs={(['prerequisites', 'leadsTo'] as const).map((tab) => ({
                         key: tab,
                         label: tab === 'leadsTo' ? 'Leads to' : 'Prerequisites',

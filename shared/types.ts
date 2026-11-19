@@ -11,6 +11,17 @@ export interface GraphNode {
   understandingClaimedAt: string | null
 }
 
+// A center node and its member nodes. name is the center's article title.
+// boundary: members whose articles are part of other series and not the center's,
+// mapped to those series (e.g. Work (physics) -> ["Classical mechanics"]).
+export interface Domain {
+  id: string
+  centerId: string
+  name: string
+  memberIds: string[]
+  boundary: Record<string, string[]>
+}
+
 export interface GraphEdge {
   id: string
   sourceId: string

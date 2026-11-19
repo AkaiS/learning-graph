@@ -2,6 +2,7 @@ import type {
   Article,
   Challenge,
   ChallengeMode,
+  Domain,
   EntryKind,
   GraphEdge,
   GraphNode,
@@ -25,6 +26,7 @@ export type {
   Article,
   Challenge,
   ChallengeMode,
+  Domain,
   EntryKind,
   GraphEdge,
   GraphNode,
@@ -64,9 +66,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
 
 export const api = {
-  getGraph: () => request<{ nodes: GraphNode[]; edges: GraphEdge[] }>('/graph'),
-  createNode: (term: string, x: number, y: number, articleTitle: string | null = null) =>
-    request<GraphNode>('/nodes', json('POST', { term, x, y, articleTitle })),
+  getGraph: () => request<{ nodes: GraphNode[]; edges: GraphEdge[]; domains: Domain[] }>('/graph'),
+  createNode: (term: string, x: number, y: number, articleTitle: string | null, domainId: string | null) =>
+    request<GraphNode>('/nodes', json('POST', { term, x, y, articleTitle, domainId })),
+  createDomain: (centerId: string) => request<Domain>('/domains', json('POST', { centerId })),
+  deleteDomain: (id: string) => request<void>(`/domains/${id}`, { method: 'DELETE' }),
+  addDomainMember: (id: string, nodeId: string) =>
+    request<Domain[]>(`/domains/${id}/members/${nodeId}`, { method: 'PUT' }),
+  removeDomainMember: (id: string, nodeId: string) =>
+    request<Domain[]>(`/domains/${id}/members/${nodeId}`, { method: 'DELETE' }),
   updateNode: (id: string, patch: Partial<Pick<GraphNode, 'term' | 'articleTitle' | 'x' | 'y'>>) =>
     request<GraphNode>(`/nodes/${id}`, json('PATCH', patch)),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: 'DELETE' }),

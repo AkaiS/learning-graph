@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import type { EntryKind, GraphEdge, JudgedPassage, Judgment, NodeEntry, QuestionAnswer, SourceAnchor, Verdict } from '../shared/types.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
+import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
@@ -20,11 +21,40 @@ app.get('/graph', (c) =>
   c.json({
     nodes: db.select().from(nodes).all(),
     edges: db.select().from(edges).where(eq(edges.dismissed, false)).all().map(toEdge),
+    domains: listDomains(),
   }),
 )
 
+app.post('/domains', async (c) => {
+  const { centerId } = await c.req.json<{ centerId?: string }>()
+  const domain = centerId ? createDomain(centerId) : null
+  return domain ? c.json(domain, 201) : c.json({ error: 'No such node, or it is already a domain center' }, 400)
+})
+
+app.delete('/domains/:id', (c) => {
+  deleteDomain(c.req.param('id'))
+  return c.body(null, 204)
+})
+
+app.put('/domains/:id/members/:nodeId', (c) => {
+  addMember(c.req.param('id'), c.req.param('nodeId'))
+  return c.json(listDomains())
+})
+
+app.delete('/domains/:id/members/:nodeId', (c) => {
+  if (!removeMember(c.req.param('id'), c.req.param('nodeId')))
+    return c.json({ error: 'A domain’s center cannot leave it' }, 400)
+  return c.json(listDomains())
+})
+
 app.post('/nodes', async (c) => {
-  const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
+  const body = await c.req.json<{
+    term?: string
+    articleTitle?: string | null
+    x?: number
+    y?: number
+    domainId?: string | null
+  }>()
   const term = body.term?.trim()
   if (!term) return c.json({ error: 'term is required' }, 400)
   const row = {
@@ -37,6 +67,8 @@ app.post('/nodes', async (c) => {
     understandingClaimedAt: null,
   }
   db.insert(nodes).values(row).run()
+  // A node added while a domain is shown joins that domain.
+  if (body.domainId) addMember(body.domainId, row.id)
   return c.json(row, 201)
 })
 

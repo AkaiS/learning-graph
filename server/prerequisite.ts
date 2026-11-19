@@ -9,6 +9,7 @@ import type { JudgedPassage, Prerequisite, PrerequisiteStatus, PrerequisiteVerdi
 import { displayTitle, linkStats } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
 import { db } from './db.ts'
+import { nodeDomains, shareDomain } from './domains.ts'
 import { askAgent, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
 import { edges, nodes, prerequisites } from './schema.ts'
 import { getArticle, resolveRedirects } from './wikipedia.ts'
@@ -73,9 +74,12 @@ export function schedulePrerequisites(): Promise<SuggestResult> {
 // only: judge just these row ids (for re-checking specific pairs from a script).
 export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: string[]): Promise<SuggestResult> {
   const facts = await loadFacts()
+  const domainsOf = nodeDomains()
   const pairs = new Map<string, PairSignals>()
   for (let i = 0; i < facts.length; i++) {
     for (let j = i + 1; j < facts.length; j++) {
+      // Only nodes that share a domain are compared (a node in no domain is compared with all).
+      if (!shareDomain(domainsOf, facts[i].node.id, facts[j].node.id)) continue
       const s = signals(facts[i], facts[j], facts)
       pairs.set(pairKey(s.a.node.id, s.b.node.id), s)
     }

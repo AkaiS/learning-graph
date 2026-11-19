@@ -15,17 +15,22 @@ import {
 } from '@xyflow/react'
 import { SparklesIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
+import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
 import { dagLayout } from '@/lib/dagLayout'
 import { forceLayout } from '@/lib/forceLayout'
+import { radialLayout } from '@/lib/radialLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 interface Props {
+  // The domain's members (or every node when domain is null) and the edges between them.
   nodes: GraphNode[]
+  // The domain shown. Its center is marked, its boundary nodes name their other
+  // series, and Tidy arranges the nodes in rings around the center.
+  domain: Domain | null
   edges: GraphEdge[]
   // Prerequisite edges. Confirmed ones set the layout's rows and are drawn as faint
   // arrows where the user has no edge between the pair.
@@ -50,7 +55,7 @@ interface Props {
 const edgeTypes = { floating: FloatingEdge }
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
+  const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
   const [rfEdges, setRfEdges] = useState<Edge[]>([])
   const [term, setTerm] = useState('')
@@ -72,18 +77,21 @@ export function GraphPane(props: Props) {
     .sort()
     .join(',')
 
-  // Spreads the saved positions with the force layout (the 'edges' view only).
+  // Rearranges and saves the positions (the 'edges' view only): rings around the
+  // center when a domain is shown, otherwise the force layout.
   function tidy() {
-    const laid = forceLayout(
-      getNodes().map((n) => ({
-        id: n.id,
-        x: n.position.x,
-        y: n.position.y,
-        width: n.measured?.width ?? 150,
-        height: n.measured?.height ?? 40,
-      })),
-      edges.map((e) => ({ source: e.sourceId, target: e.targetId })),
-    )
+    const current = getNodes().map((n) => ({
+      id: n.id,
+      x: n.position.x,
+      y: n.position.y,
+      width: n.measured?.width ?? 150,
+      height: n.measured?.height ?? 40,
+    }))
+    const pairs = edges.map((e) => ({ source: e.sourceId, target: e.targetId }))
+    const laid =
+      domain && nodes.some((n) => n.id === domain.centerId)
+        ? radialLayout(current, pairs, domain.centerId)
+        : forceLayout(current, pairs)
     props.onMoveNodes([...laid].map(([id, p]) => ({ id, ...p })))
     requestAnimationFrame(() => void fitView({ duration: 400, padding: 0.2 }))
   }
@@ -111,16 +119,23 @@ export function GraphPane(props: Props) {
         position: positions.get(n.id)!,
         data: {
           term: n.term,
-          label: mastery[n.id] ? (
-            <div className="flex flex-col items-center gap-0.5">
-              <span>{n.term}</span>
-              <StageBadge mastery={mastery[n.id]} />
-            </div>
-          ) : (
-            n.term
-          ),
+          label:
+            mastery[n.id] || domain?.boundary[n.id] ? (
+              <div className="flex flex-col items-center gap-0.5">
+                <span>{n.term}</span>
+                {domain?.boundary[n.id] && (
+                  <span className="text-[10px] leading-tight opacity-70">↔ {domain.boundary[n.id].join(', ')}</span>
+                )}
+                {mastery[n.id] && <StageBadge mastery={mastery[n.id]} />}
+              </div>
+            ) : (
+              n.term
+            ),
         },
-        className: STATUS[status[n.id] ?? 'unexplained'].node,
+        className: cn(
+          STATUS[status[n.id] ?? 'unexplained'].node,
+          n.id === domain?.centerId && '!border-2 !font-semibold !text-base',
+        ),
         selected: n.id === selectedId,
       })),
     )
@@ -131,7 +146,7 @@ export function GraphPane(props: Props) {
     }
     // confirmed, together and edges are read through prerequisiteKey and edges.length.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, mastery, status, selectedId, view, prerequisiteKey, edges.length])
+  }, [nodes, domain, mastery, status, selectedId, view, prerequisiteKey, edges.length])
 
   // 'edges' view: undefined edges are dashed and grey; defined edges are solid and
   // show the user's description. 'prerequisites' view: an arrow from each
@@ -241,7 +256,11 @@ export function GraphPane(props: Props) {
               type="button"
               onClick={tidy}
               disabled={nodes.length < 2}
-              title="Spread nodes out: connected nodes pull together, the rest push apart"
+              title={
+                domain
+                  ? `Arrange in rings around ${domain.name}: each ring is one more edge away from it`
+                  : 'Spread nodes out: connected nodes pull together, the rest push apart'
+              }
             >
               <SparklesIcon /> Tidy
             </Button>

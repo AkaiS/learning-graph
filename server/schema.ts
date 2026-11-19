@@ -181,3 +181,26 @@ export const prerequisites = sqliteTable(
   },
   (t) => [uniqueIndex('prerequisites_pair_key').on(t.pairKey)],
 )
+
+// A domain: a center node and the nodes that belong to it. The graph, To do and
+// Practice can be narrowed to one domain. A node can belong to several domains.
+export const domains = sqliteTable('domains', {
+  id: text('id').primaryKey(),
+  centerNodeId: text('center_node_id')
+    .notNull()
+    .references(() => nodes.id, { onDelete: 'cascade' }),
+  createdAt: text('created_at').notNull(),
+})
+
+export const domainMembers = sqliteTable(
+  'domain_members',
+  {
+    domainId: text('domain_id')
+      .notNull()
+      .references(() => domains.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.domainId, t.nodeId] })],
+)
