@@ -14,6 +14,7 @@ import {
 import { DomainMembership, DomainSwitcher } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
+import { FeedbackButton } from '@/components/Feedback'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
@@ -77,6 +78,8 @@ function Workspace() {
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [practice, setPractice] = useState<Practice | null>(null)
   const [bottomTab, setBottomTab] = useState<'selection' | 'practice' | 'todo'>('selection')
+  // GraphPane's view, kept here only so a feedback issue can record it.
+  const [graphView, setGraphView] = useState<'edges' | 'prerequisites'>('edges')
   // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -307,7 +310,22 @@ function Workspace() {
             />
           )}
         </div>
-        {error && <span className="text-xs text-destructive">{error}</span>}
+        <div className="flex items-center gap-3">
+          {error && <span className="text-xs text-destructive">{error}</span>}
+          <FeedbackButton
+            getContext={() => ({
+              nodeId: selected?.id ?? null,
+              nodeTerm: selected?.term ?? null,
+              edgeId: selectedEdge?.id ?? null,
+              edgeLabel: selectedEdge ? `${edgeSource?.term ?? '?'} → ${edgeTarget?.term ?? '?'}` : null,
+              readerTitle,
+              domainId: domain?.id ?? null,
+              domainName: domain?.name ?? null,
+              graphView,
+              bottomTab,
+            })}
+          />
+        </div>
       </header>
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
         <ResizablePanel defaultSize="55" minSize="25" className="relative">
@@ -371,6 +389,7 @@ function Workspace() {
                     })
                   }
                   onDeleteEdges={deleteEdges}
+                  onViewChange={setGraphView}
                 />
               </div>
             </ResizablePanel>

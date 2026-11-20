@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { and, asc, desc, eq, or } from 'drizzle-orm'
 import { Hono } from 'hono'
-import type { EntryKind, GraphEdge, JudgedPassage, Judgment, NodeEntry, QuestionAnswer, SourceAnchor, Verdict } from '../shared/types.ts'
+import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, JudgedPassage, Judgment, NodeEntry, QuestionAnswer, SourceAnchor, Verdict } from '../shared/types.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
@@ -10,7 +10,7 @@ import { answerQuestion } from './answer.ts'
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
-import { articleOpens, edges, explanations, judgments, nodes, questions } from './schema.ts'
+import { articleOpens, edges, explanations, feedback, judgments, nodes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle, resolveRedirects, searchTitles } from './wikipedia.ts'
 
@@ -430,6 +430,33 @@ app.get('/articles/:title', async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502)
   }
+})
+
+// Issues the user saves from the Feedback button. Agents read them later; the app does not act on them.
+app.get('/feedback', (c) =>
+  c.json(db.select().from(feedback).orderBy(desc(feedback.createdAt)).all() as FeedbackIssue[]),
+)
+
+app.post('/feedback', async (c) => {
+  const { text, context } = await c.req.json<{ text?: string; context?: Partial<FeedbackContext> }>()
+  if (!text?.trim()) return c.json({ error: 'Describe the issue first' }, 400)
+  const ctx = context ?? {}
+  const row = {
+    id: randomUUID(),
+    text: text.trim(),
+    nodeId: ctx.nodeId ?? null,
+    nodeTerm: ctx.nodeTerm ?? null,
+    edgeId: ctx.edgeId ?? null,
+    edgeLabel: ctx.edgeLabel ?? null,
+    readerTitle: ctx.readerTitle ?? null,
+    domainId: ctx.domainId ?? null,
+    domainName: ctx.domainName ?? null,
+    graphView: ctx.graphView ?? null,
+    bottomTab: ctx.bottomTab ?? null,
+    createdAt: now(),
+  }
+  db.insert(feedback).values(row).run()
+  return c.json(row, 201)
 })
 
 app.route('/', practiceRoutes)

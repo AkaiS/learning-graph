@@ -1,0 +1,50 @@
+[
+  {
+    "term": "Electric charge",
+    "articleTitle": "Electric charge",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["5.1"]
+  },
+  {
+    "term": "Electrostatic induction",
+    "articleTitle": "Electrostatic induction",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["5.2"]
+  },
+  {
+    "term": "Electric field",
+    "articleTitle": "Electric field",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["5.4"]
+  },
+  {
+    "term": "Electric potential",
+    "articleTitle": "Electric potential",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["7.2"]
+  },
+  {
+    "term": "Electric current",
+    "articleTitle": "Electric current",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["9.1"]
+  },
+  {
+    "term": "Electrical resistance and conductance",
+    "articleTitle": "Electrical resistance and conductance",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["9.3"]
+  },
+  {
+    "term": "Superposition principle",
+    "articleTitle": "Superposition principle",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["5.3", "5.4"]
+  },
+  {
+    "term": "Work (physics)",
+    "articleTitle": "Work (physics)",
+    "domain": "Electromagnetism",
+    "openstaxSections": ["7.1"]
+  }
+]

@@ -191,3 +191,25 @@ export interface Prerequisite {
   userLabel: 'dismissed' | 'flipped' | null
   judgedAt: string | null
 }
+
+// What the app showed when the user saved a feedback issue.
+export interface FeedbackContext {
+  nodeId: string | null
+  nodeTerm: string | null
+  edgeId: string | null
+  // "source term → target term"
+  edgeLabel: string | null
+  readerTitle: string | null
+  domainId: string | null
+  domainName: string | null
+  graphView: 'edges' | 'prerequisites'
+  bottomTab: 'selection' | 'practice' | 'todo'
+}
+
+export interface FeedbackIssue extends Omit<FeedbackContext, 'graphView' | 'bottomTab'> {
+  id: string
+  text: string
+  graphView: string | null
+  bottomTab: string | null
+  createdAt: string
+}

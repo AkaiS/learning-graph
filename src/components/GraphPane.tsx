@@ -53,6 +53,8 @@ interface Props {
   onConnect: (sourceId: string, targetId: string) => void
   onDeleteNodes: (ids: string[]) => void
   onDeleteEdges: (ids: string[]) => void
+  // Told when the user switches between the 'edges' and 'prerequisites' views.
+  onViewChange?: (view: 'edges' | 'prerequisites') => void
 }
 
 const edgeTypes = { floating: FloatingEdge }
@@ -339,7 +341,10 @@ export function GraphPane(props: Props) {
               role="tab"
               aria-selected={view === key}
               title={hint}
-              onClick={() => setView(key)}
+              onClick={() => {
+                setView(key)
+                props.onViewChange?.(key)
+              }}
               className={cn(
                 'rounded px-2.5 py-1 text-muted-foreground hover:text-foreground',
                 view === key && 'bg-muted font-medium text-foreground',

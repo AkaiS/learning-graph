@@ -12,6 +12,7 @@
     "dev:web": "vite",
     "db:generate": "drizzle-kit generate",
     "prereq:report": "tsx server/prerequisiteReport.ts",
+    "eval:components": "tsx evals/components/eval.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {

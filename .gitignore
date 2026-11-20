@@ -25,3 +25,7 @@ dist-ssr
 
 # Local database
 data/
+
+# Eval caches and run artifacts
+evals/components/cache/
+evals/components/runs/

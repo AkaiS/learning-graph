@@ -204,3 +204,24 @@ export const domainMembers = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.domainId, t.nodeId] })],
 )
+
+// An issue the user wrote down from the Feedback button, with what the app showed
+// at the time. No foreign keys: the issue keeps its context after a node is deleted.
+export const feedback = sqliteTable('feedback', {
+  id: text('id').primaryKey(),
+  text: text('text').notNull(),
+  // The selected node or edge. An edge is labeled "source term → target term".
+  nodeId: text('node_id'),
+  nodeTerm: text('node_term'),
+  edgeId: text('edge_id'),
+  edgeLabel: text('edge_label'),
+  // The article open in the reader.
+  readerTitle: text('reader_title'),
+  // The Domain shown; null when the graph shows All nodes.
+  domainId: text('domain_id'),
+  domainName: text('domain_name'),
+  // GraphPane's view ('edges' or 'prerequisites') and the bottom panel's tab.
+  graphView: text('graph_view'),
+  bottomTab: text('bottom_tab'),
+  createdAt: text('created_at').notNull(),
+})

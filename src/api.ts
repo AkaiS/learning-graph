@@ -1,5 +1,7 @@
 import type {
   Article,
+  FeedbackContext,
+  FeedbackIssue,
   Challenge,
   ChallengeMode,
   Domain,
@@ -24,6 +26,8 @@ import type {
 
 export type {
   Article,
+  FeedbackContext,
+  FeedbackIssue,
   Challenge,
   ChallengeMode,
   Domain,
@@ -107,4 +111,7 @@ export const api = {
     request<Challenge>(`/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>
     request<Article>(`/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
+  listFeedback: () => request<FeedbackIssue[]>('/feedback'),
+  saveFeedback: (text: string, context: FeedbackContext) =>
+    request<FeedbackIssue>('/feedback', json('POST', { text, context })),
 }
