@@ -34,19 +34,23 @@ export function DomainSwitcher({
 }
 
 // The node's domains in the node panel: a chip per domain to join or leave, the
-// series that make it a boundary node, and a button to make it a domain's center.
+// series that make it a boundary node, and a button to make it a domain's center
+// (or, on a center, to remove its domain).
 export function DomainMembership({
   node,
   domains,
   onToggle,
   onMakeDomain,
+  onRemoveDomain,
 }: {
   node: GraphNode
   domains: Domain[]
   onToggle: (domainId: string, member: boolean) => void
   onMakeDomain: () => void
+  onRemoveDomain: (domain: Domain) => void
 }) {
-  const isCenter = domains.some((d) => d.centerId === node.id)
+  const centered = domains.find((d) => d.centerId === node.id)
+  const isCenter = !!centered
   const boundary = [...new Set(domains.flatMap((d) => d.boundary[node.id] ?? []))]
   return (
     <div className="flex flex-wrap items-center gap-1 px-1 pt-1 text-xs text-muted-foreground">
@@ -78,6 +82,15 @@ export function DomainMembership({
           title="Make this node the center of a new domain. Nodes whose articles are part of its series join it."
         >
           <OrbitIcon className="size-3" /> Make domain
+        </button>
+      )}
+      {centered && (
+        <button
+          className="flex items-center gap-0.5 rounded-full px-1.5 py-0.5 hover:text-destructive"
+          onClick={() => onRemoveDomain(centered)}
+          title="Remove this domain. Its nodes stay in the graph."
+        >
+          <XIcon className="size-3" /> Remove domain
         </button>
       )}
       {boundary.length > 0 && (

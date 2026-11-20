@@ -285,6 +285,18 @@ function Workspace() {
     })
   }
 
+  // Removes the domain only; its nodes and edges stay. The graph then shows the
+  // first remaining domain, or All nodes when none is left.
+  function removeDomain(d: Domain) {
+    if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) return
+    void run(async () => {
+      await api.deleteDomain(d.id)
+      const rest = domains.filter((x) => x.id !== d.id)
+      setDomains(rest)
+      if (activeDomainId === d.id) chooseDomain(rest[0]?.id ?? null)
+    })
+  }
+
   function toggleMember(domainId: string, nodeId: string, member: boolean) {
     void run(async () =>
       setDomains(await (member ? api.addDomainMember(domainId, nodeId) : api.removeDomainMember(domainId, nodeId))),
@@ -465,6 +477,7 @@ function Workspace() {
                           refreshPractice()
                         })
                       }
+                      activeDomainId={domain?.id ?? null}
                       readerTitle={readerTitle}
                       onOpenArticle={openArticle}
                       onOpenPassage={openPassage}
@@ -477,6 +490,7 @@ function Workspace() {
                             domains={domains}
                             onToggle={(domainId, member) => toggleMember(domainId, selected.id, member)}
                             onMakeDomain={() => makeDomain(selected.id)}
+                            onRemoveDomain={removeDomain}
                           />
                         )
                       }

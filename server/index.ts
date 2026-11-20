@@ -7,6 +7,7 @@ import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
+import { checkNodeGaps } from './components.ts'
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
@@ -101,6 +102,20 @@ app.delete('/nodes/:id/claim', (c) => {
     .returning()
     .get()
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
+})
+
+// Soft completeness check before claiming understanding (docs/plans/concept-components.md).
+// Returns untouched/partial passage pointers (no spoilers).
+app.post('/nodes/:id/check-gaps', async (c) => {
+  const id = c.req.param('id')
+  const body = await c.req.json<{ domainId?: string | null }>().catch(() => ({ domainId: null }))
+  try {
+    return c.json(await checkNodeGaps(id, body.domainId ?? null))
+  } catch (err) {
+    const msg = (err as Error).message
+    const status = msg === 'Node not found' ? 404 : msg.startsWith('Write an explanation') ? 400 : 502
+    return c.json({ error: msg }, status)
+  }
 })
 
 app.delete('/nodes/:id', (c) => {

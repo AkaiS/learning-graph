@@ -213,3 +213,18 @@ export interface FeedbackIssue extends Omit<FeedbackContext, 'graphView' | 'bott
   bottomTab: string | null
   createdAt: string
 }
+
+// One untouched or partly covered core component returned by the gap check at claim time.
+// Omits the extracted label and statement so the learner reads the highlighted passage
+// in the reader instead of seeing a spoiler summary.
+export interface GapPassage {
+  componentId: string
+  status: 'uncovered' | 'partial'
+  passage: JudgedPassage
+}
+
+export interface GapCheck {
+  totalCore: number
+  coveredCount: number
+  gaps: GapPassage[]
+}

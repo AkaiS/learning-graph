@@ -1,6 +1,6 @@
-import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Loader2Icon, Trash2Icon, XIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { api, type EntryKind, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
+import { api, type EntryKind, type GapCheck, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote, useChecks, VERDICTS, type PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,8 @@ interface Props {
   onClaim: (id: string, claimed: boolean) => void
   // An explanation was saved, judged or deleted: the node's NodeStatus may have changed.
   onExplanationsChanged: () => void
+  // Active domain id for scoping the completeness check at claim time.
+  activeDomainId: string | null
   // Title of the article open in the reader, if any.
   readerTitle: string | null
   onOpenArticle: (title: string) => void
@@ -51,6 +53,7 @@ export function NodePanel({
   onRename,
   onClaim,
   onExplanationsChanged,
+  activeDomainId,
   readerTitle,
   onOpenArticle,
   onOpenPassage,
@@ -67,6 +70,9 @@ export function NodePanel({
   const [draft, setDraft] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [gapCheck, setGapCheck] = useState<GapCheck | null>(null)
+  const [checkingGaps, setCheckingGaps] = useState(false)
+  const [gapError, setGapError] = useState<string | null>(null)
   // Declared before the early return below: hooks must run on every render.
   const checks = useChecks()
   const listRef = useRef<HTMLDivElement>(null)
@@ -84,6 +90,9 @@ export function NodePanel({
   useEffect(() => {
     setName(node?.term ?? '')
     setError(null)
+    setGapCheck(null)
+    setGapError(null)
+    setCheckingGaps(false)
     setEntries({ explanations: [], questions: [] })
     if (!node) return
     let cancelled = false
@@ -173,6 +182,32 @@ export function NodePanel({
     else setName(node?.term ?? '')
   }
 
+  async function startClaim() {
+    if (!node || checkingGaps) return
+    setCheckingGaps(true)
+    setGapError(null)
+    try {
+      const result = await api.checkGaps(node.id, activeDomainId)
+      if (result.gaps.length === 0) {
+        setGapCheck(null)
+        onClaim(node.id, true)
+      } else {
+        setGapCheck(result)
+      }
+    } catch (err) {
+      setGapError((err as Error).message)
+    } finally {
+      setCheckingGaps(false)
+    }
+  }
+
+  function claimAnyway() {
+    if (!node) return
+    setGapCheck(null)
+    setGapError(null)
+    onClaim(node.id, true)
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="border-b p-2">
@@ -231,20 +266,94 @@ export function NodePanel({
             </Button>
           </div>
         ) : (
-          <div className="mx-1 mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-            <Button
-              size="sm"
-              className="h-7 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
-              disabled={entries.explanations.length === 0}
-              onClick={() => onClaim(node.id, true)}
-            >
-              <CheckCircle2Icon className="size-3.5" /> I understand this
-            </Button>
-            <span>
-              {entries.explanations.length === 0
-                ? 'Write an explanation first.'
-                : 'Claim it when your explanations add up. Challenges start after a claim.'}
-            </span>
+          <div className="mx-1 mt-1 space-y-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                className="h-7 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
+                disabled={entries.explanations.length === 0 || checkingGaps}
+                onClick={() => void startClaim()}
+              >
+                {checkingGaps ? (
+                  <Loader2Icon className="size-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2Icon className="size-3.5" />
+                )}
+                {checkingGaps ? 'Checking…' : 'I understand this'}
+              </Button>
+              <span>
+                {entries.explanations.length === 0
+                  ? 'Write an explanation first.'
+                  : checkingGaps
+                    ? 'Checking your explanations against the article…'
+                    : 'Claim it when your explanations add up. Challenges start after a claim.'}
+              </span>
+            </div>
+            {gapError && (
+              <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1.5 text-destructive">
+                <span className="flex-1">{gapError}</span>
+                <Button size="sm" variant="outline" className="h-6 px-2 text-xs text-foreground" onClick={claimAnyway}>
+                  Claim anyway
+                </Button>
+              </div>
+            )}
+            {gapCheck && gapCheck.gaps.length > 0 && (
+              <div className="space-y-1.5 rounded-md border bg-amber-50/70 p-2 text-foreground dark:bg-amber-950/30">
+                <div className="flex items-start gap-2">
+                  <p className="flex-1 text-xs">
+                    <span className="font-medium">
+                      {gapCheck.gaps.length === 1
+                        ? '1 part of the article isn’t covered yet.'
+                        : `${gapCheck.gaps.length} parts of the article aren’t covered yet.`}
+                    </span>{' '}
+                    <span className="text-muted-foreground">
+                      Jump to a passage to read it, or claim anyway.
+                    </span>
+                  </p>
+                  <button
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => setGapCheck(null)}
+                    aria-label="Dismiss gap check"
+                  >
+                    <XIcon className="size-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {gapCheck.gaps.map((g, idx) => (
+                    <Button
+                      key={g.componentId}
+                      size="sm"
+                      variant="outline"
+                      className="h-6 gap-1 bg-background px-2 text-xs font-normal"
+                      onClick={() => onOpenPassage(g.passage)}
+                      title={`Highlight this passage in ${g.passage.articleTitle} › ${g.passage.sectionTitle}`}
+                    >
+                      <BookOpenIcon className="size-3 text-muted-foreground" />
+                      <span>
+                        {idx + 1}. {g.passage.sectionTitle}
+                      </span>
+                      {g.status === 'partial' && (
+                        <span className="text-[10px] text-muted-foreground">(partial)</span>
+                      )}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <Button size="sm" variant="outline" className="h-6 bg-background px-2 text-xs" onClick={claimAnyway}>
+                    Claim anyway
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    disabled={checkingGaps}
+                    onClick={() => void startClaim()}
+                  >
+                    Re-check
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
         <div role="tablist" className="mt-1 flex gap-1 px-1">

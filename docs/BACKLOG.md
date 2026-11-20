@@ -5,13 +5,15 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 ---
 
 ## 1. Concept Components & Completeness
-- **Status:** Phase 0 — offline eval in progress
+- **Status:** Phase 1 implemented (lazy extraction + soft gap check at `I understand this` + reader passage highlighting); Phase 2 next
 - **Plan:** [docs/plans/concept-components.md](plans/concept-components.md)
 - **Summary:** Decompose articles into discrete, passage-grounded components (`core` vs. `extended`) so the app can measure *completeness* (coverage), not only *truthfulness* (precision).
-- **Downstream (blocked on eval):**
-  - Soft gap check when the learner clicks `I understand this`: highlight untouched passages in the reader without spoiling the missing ideas, and with no hard gate blocking partial synthesis.
-  - Append-only explanations stay untouched (no editing over mistakes); component coverage automatically tracks current understanding and distinguishes atomic notes from multi-component syntheses.
-  - Later: categorize `extended` components by direction (mathematical underpinnings, history of discovery, edge cases, applications) so learners can choose *how* they want to deepen a topic.
+- **Done (Phase 1):**
+  - `components` table (`server/schema.ts`), lazy extraction + coverage check (`server/components.ts`), and `POST /api/nodes/:id/check-gaps` (`server/index.ts`).
+  - Clicking `I understand this` runs a soft gap check: 0 gaps claims immediately; uncovered/partial core components show clickable section links that highlight the exact passage in `ReaderPane` (no spoilers), with `Claim anyway` and `Re-check`.
+- **Next (Phase 2+):**
+  - Target `recall` / `apply` challenges in `Practice` toward uncovered or weakly held components.
+  - Categorize `extended` components by direction (mathematical underpinnings, history of discovery, edge cases, applications) so learners can choose *how* they want to deepen a topic.
 
 ## 2. Close the Loop on Questions (Past-Question Boomerang)
 - **Status:** Idea

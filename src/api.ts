@@ -6,6 +6,8 @@ import type {
   ChallengeMode,
   Domain,
   EntryKind,
+  GapCheck,
+  GapPassage,
   GraphEdge,
   GraphNode,
   JudgedPassage,
@@ -32,6 +34,8 @@ export type {
   ChallengeMode,
   Domain,
   EntryKind,
+  GapCheck,
+  GapPassage,
   GraphEdge,
   GraphNode,
   JudgedPassage,
@@ -86,6 +90,8 @@ export const api = {
     request<GraphEdge>('/edges', json('POST', { sourceId, targetId })),
   claimUnderstanding: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'PUT' }),
   withdrawClaim: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'DELETE' }),
+  checkGaps: (id: string, domainId: string | null) =>
+    request<GapCheck>(`/nodes/${id}/check-gaps`, json('POST', { domainId })),
   updateEdge: (id: string, patch: { description?: string | null; reverse?: boolean }) =>
     request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
   suggestEdges: () => request<{ edges: GraphEdge[]; nodes: GraphNode[] }>('/edges/suggest', { method: 'POST' }),

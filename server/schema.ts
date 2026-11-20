@@ -225,3 +225,25 @@ export const feedback = sqliteTable('feedback', {
   bottomTab: text('bottom_tab'),
   createdAt: text('created_at').notNull(),
 })
+
+// Passage-grounded knowledge components extracted from a node's Wikipedia article
+// (docs/plans/concept-components.md). Cached per (node, domain, article revision).
+export const components = sqliteTable('components', {
+  id: text('id').primaryKey(),
+  nodeId: text('node_id')
+    .notNull()
+    .references(() => nodes.id, { onDelete: 'cascade' }),
+  // Null when extracted without an active domain.
+  domainId: text('domain_id').references(() => domains.id, { onDelete: 'set null' }),
+  articleTitle: text('article_title').notNull(),
+  articleRevision: integer('article_revision'),
+  rank: integer('rank').notNull(),
+  tier: text('tier').notNull(), // 'core' | 'extended'
+  kind: text('kind').notNull(), // 'identity' | 'rule' | 'boundary' | 'relation'
+  label: text('label').notNull(),
+  statement: text('statement').notNull(),
+  why: text('why').notNull(),
+  passage: text('passage', { mode: 'json' }).notNull(), // JudgedPassage
+  model: text('model').notNull(),
+  createdAt: text('created_at').notNull(),
+})
