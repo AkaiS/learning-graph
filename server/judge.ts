@@ -1,4 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import * as logfire from '@pydantic/logfire-node'
 import type { JudgedPassage, Verdict } from '../shared/types.ts'
 import { articleParagraphs, normalize, type Paragraph } from './articleText.ts'
 import { getArticle } from './wikipedia.ts'
@@ -145,14 +146,28 @@ export async function askAgent<T>(systemPrompt: string, schema: object, prompt: 
       env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
     },
   })
-  for await (const message of run) {
-    if (message.type !== 'result') continue
-    if (message.subtype !== 'success') throw new Error(`Agent call failed: ${message.subtype}`)
-    const out = message.structured_output as T | undefined
-    if (!out) throw new Error('Agent returned no structured output')
-    return out
-  }
-  throw new Error('Agent call ended without a result')
+  // The span records the model, turn count, token counts and cost. It does not record the prompt or the output.
+  return logfire.span('askAgent {gen_ai.request.model}', {
+    attributes: { 'gen_ai.request.model': JUDGE_MODEL, 'gen_ai.system': 'anthropic' },
+    callback: async (span) => {
+      for await (const message of run) {
+        if (message.type !== 'result') continue
+        span.setAttributes({
+          'agent.result': message.subtype,
+          'agent.num_turns': message.num_turns,
+          'agent.duration_ms': message.duration_ms,
+          'agent.total_cost_usd': message.total_cost_usd,
+          'gen_ai.usage.input_tokens': message.usage.input_tokens,
+          'gen_ai.usage.output_tokens': message.usage.output_tokens,
+        })
+        if (message.subtype !== 'success') throw new Error(`Agent call failed: ${message.subtype}`)
+        const out = message.structured_output as T | undefined
+        if (!out) throw new Error('Agent returned no structured output')
+        return out
+      }
+      throw new Error('Agent call ended without a result')
+    },
+  })
 }
 
 // Where a quote appears: in the named paragraph, or failing that in any paragraph

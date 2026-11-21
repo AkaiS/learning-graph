@@ -11,6 +11,8 @@ npm run dev
 
 Open http://localhost:5173. The API server runs on port 3001 (`API_PORT` to change it). Data is stored in `data/learning-graph.db` (SQLite).
 
+The API server sends traces to Logfire as service `learning-graph-api`. `server/instrumentation.ts` configures it, and the `dev:api` script preloads that file. The write token is read from `.logfire/logfire_credentials.json` (gitignored), or from `LOGFIRE_TOKEN` when set.
+
 ## Layout
 
 - `src/` — React client. `ReaderPane`, `GraphPane`, `NodePanel` in `src/components/`.

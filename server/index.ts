@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { and, asc, desc, eq, or } from 'drizzle-orm'
+import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
+import { routePath } from 'hono/route'
 import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, JudgedPassage, Judgment, NodeEntry, QuestionAnswer, SourceAnchor, Verdict } from '../shared/types.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
@@ -17,6 +19,13 @@ import { getArticle, resolveRedirects, searchTitles } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
 const now = () => new Date().toISOString()
+
+// The node:http server span is named "GET" or "POST". Rename it to the matched Hono route, e.g. "PATCH /api/nodes/:id".
+app.use(async (c, next) => {
+  await next()
+  const route = routePath(c, -1)
+  trace.getActiveSpan()?.setAttribute('http.route', route).updateName(`${c.req.method} ${route}`)
+})
 
 app.get('/graph', (c) =>
   c.json({
