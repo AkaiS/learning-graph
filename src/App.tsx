@@ -11,7 +11,7 @@ import {
   type Prerequisite,
   type SourceAnchor,
 } from '@/api'
-import { DomainMembership, DomainSwitcher } from '@/components/Domains'
+import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import { FeedbackButton } from '@/components/Feedback'
@@ -235,6 +235,15 @@ function Workspace() {
     })
   }
 
+  // A click on a graph node selects it and opens its article in the reader. The reader
+  // stays put when the node has no article yet (a double-click looks one up) and while
+  // an attached passage waits to be saved, so the passage stays on screen.
+  function clickNode(id: string | null) {
+    selectNode(id)
+    const node = id ? nodes.find((n) => n.id === id) : null
+    if (node?.articleTitle && !pendingAnchor && node.articleTitle !== readerTitle) openArticle(node.articleTitle)
+  }
+
   async function patchEdge(id: string, patch: { description?: string | null; reverse?: boolean }) {
     try {
       const updated = await api.updateEdge(id, patch)
@@ -313,14 +322,24 @@ function Workspace() {
       <header className="flex items-center justify-between border-b px-3 py-1.5">
         <div className="flex items-center gap-4">
           <span className="text-sm font-semibold">Learning Graph</span>
-          {domains.length > 0 && (
-            <DomainSwitcher
+          <div className="flex items-center gap-1">
+            {domains.length > 0 && (
+              <DomainSwitcher
+                domains={domains}
+                activeId={domain?.id ?? null}
+                nodeCount={nodes.length}
+                onChange={chooseDomain}
+              />
+            )}
+            <ManageDomains
               domains={domains}
               activeId={domain?.id ?? null}
-              nodeCount={nodes.length}
-              onChange={chooseDomain}
+              selected={selected}
+              onShow={chooseDomain}
+              onMakeDomain={makeDomain}
+              onRemove={removeDomain}
             />
-          )}
+          </div>
         </div>
         <div className="flex items-center gap-3">
           {error && <span className="text-xs text-destructive">{error}</span>}
@@ -370,7 +389,7 @@ function Workspace() {
                   status={practice?.nodeStatus ?? {}}
                   selectedId={selectedId}
                   selectedEdgeId={selectedEdgeId}
-                  onSelect={selectNode}
+                  onSelect={clickNode}
                   onSelectEdge={selectEdge}
                   onOpenNode={openNodeArticle}
                   onAddNode={(term) => addNode(term, true)}
@@ -489,8 +508,6 @@ function Workspace() {
                             node={selected}
                             domains={domains}
                             onToggle={(domainId, member) => toggleMember(domainId, selected.id, member)}
-                            onMakeDomain={() => makeDomain(selected.id)}
-                            onRemoveDomain={removeDomain}
                           />
                         )
                       }

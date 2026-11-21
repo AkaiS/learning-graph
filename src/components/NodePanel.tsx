@@ -1,4 +1,5 @@
-import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Loader2Icon, Trash2Icon, XIcon } from 'lucide-react'
+import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Loader2Icon, MoreHorizontalIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { Popover } from 'radix-ui'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type EntryKind, type GapCheck, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote, useChecks, VERDICTS, type PassageTarget } from '@/components/Judgment'
@@ -42,7 +43,7 @@ interface Props {
   onLinkArticle: (id: string, title: string) => void
   // Tabs after Explanations and Questions (Prerequisites, Leads to): content and the number shown.
   extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
-  // Shown under the article row: the node's domains.
+  // Shown in the ⋯ menu: the node's domains.
   domainRow: ReactNode
 }
 
@@ -208,71 +209,123 @@ export function NodePanel({
     onClaim(node.id, true)
   }
 
+  const tabClass = (on: boolean) =>
+    cn(
+      'rounded-md px-2.5 py-1 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground',
+      on && 'bg-muted font-medium text-foreground',
+    )
+
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b p-2">
-        <Input
-          className="border-none text-base font-semibold shadow-none"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={commitName}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          aria-label="Concept name"
-        />
-        <div className="flex flex-wrap items-center gap-1 px-1 text-xs text-muted-foreground">
+      <div className="border-b px-2 pt-1.5 pb-1">
+        <div className="flex items-center gap-1">
+          <Input
+            className="h-8 min-w-0 flex-1 border-none px-1 text-base font-semibold shadow-none"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            aria-label="Concept name"
+          />
           <Button
             size="sm"
             variant="ghost"
-            className="h-6 px-1.5 text-xs"
+            className="h-6 max-w-[45%] min-w-0 px-1.5 text-xs text-muted-foreground"
             onClick={() => onOpenNodeArticle(node.id)}
-            title={node.articleTitle ? 'Open in the reader' : 'Look up and open the Wikipedia article'}
+            title={node.articleTitle ? `Open “${node.articleTitle}” in the reader` : 'Look up and open the Wikipedia article'}
           >
             <BookOpenIcon className="size-3" />
-            {node.articleTitle ?? 'Find Wikipedia article'}
+            <span className="truncate">{node.articleTitle ?? 'Find Wikipedia article'}</span>
           </Button>
-          {readerTitle && readerTitle !== node.articleTitle && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 px-1.5 text-xs"
-              onClick={() => onLinkArticle(node.id, readerTitle)}
-              title={`Make "${readerTitle}" this node's article`}
+          <NodeMenu>
+            <MenuSection title="Article">
+              {readerTitle && readerTitle !== node.articleTitle ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 max-w-full px-1.5 text-xs"
+                  onClick={() => onLinkArticle(node.id, readerTitle)}
+                  title={`Make "${readerTitle}" this node's article`}
+                >
+                  <LinkIcon className="size-3" /> <span className="truncate">Use “{readerTitle}”</span>
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Open another article in the reader to make it this node’s article.
+                </p>
+              )}
+            </MenuSection>
+            {cited.length > 0 && (
+              <MenuSection title="Also cited">
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {cited.map((t) => (
+                    <button
+                      key={t}
+                      className="underline-offset-2 hover:text-foreground hover:underline"
+                      onClick={() => onOpenArticle(t)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </MenuSection>
+            )}
+            <MenuSection title="Domains">{domainRow}</MenuSection>
+          </NodeMenu>
+        </div>
+        <div role="tablist" className="mt-1 flex flex-wrap items-center gap-1">
+          {TABS.map((t) => (
+            <button
+              key={t.kind}
+              role="tab"
+              aria-selected={!openExtra && tab === t.kind}
+              onClick={() => {
+                setTab(t.kind)
+                setExtraTab(null)
+              }}
+              className={tabClass(!openExtra && tab === t.kind)}
             >
-              <LinkIcon className="size-3" /> Use “{readerTitle}”
-            </Button>
-          )}
-          {cited.length > 0 && <span className="ml-1">Also cited:</span>}
-          {cited.map((t) => (
-            <button key={t} className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => onOpenArticle(t)}>
-              {t}
+              {t.label} <span className="text-xs opacity-60">{entries[t.kind].length}</span>
             </button>
           ))}
-        </div>
-        {domainRow}
-        {node.understandingClaimedAt ? (
-          <div className={cn('mx-1 mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs', VERDICTS.correct.className)}>
-            <CheckCircle2Icon className="size-3.5 shrink-0" />
-            <span className="flex-1">
-              <span className="font-medium">You understand this</span> · claimed{' '}
-              {new Date(node.understandingClaimedAt).toLocaleDateString()}. Practice tests the claim.
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 px-1.5 text-xs hover:bg-green-200 dark:hover:bg-green-900"
-              onClick={() => onClaim(node.id, false)}
+          {extraTabs.map((t) => (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={openExtra?.key === t.key}
+              onClick={() => setExtraTab(t.key)}
+              className={tabClass(openExtra?.key === t.key)}
             >
-              Withdraw
-            </Button>
-          </div>
-        ) : (
-          <div className="mx-1 mt-1 space-y-1.5 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
+              {t.label} <span className="text-xs opacity-60">{t.count}</span>
+            </button>
+          ))}
+          <div className="ml-auto shrink-0">
+            {node.understandingClaimedAt ? (
+              <span
+                className={cn('flex items-center gap-1 rounded-md py-0.5 pr-0.5 pl-1.5 text-xs', VERDICTS.correct.className)}
+                title={`Claimed ${new Date(node.understandingClaimedAt).toLocaleDateString()}. Practice tests the claim.`}
+              >
+                <CheckCircle2Icon className="size-3.5" /> Understood
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-5 px-1 text-xs hover:bg-green-200 dark:hover:bg-green-900"
+                  onClick={() => onClaim(node.id, false)}
+                >
+                  Withdraw
+                </Button>
+              </span>
+            ) : (
               <Button
                 size="sm"
-                className="h-7 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
+                className="h-6 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
                 disabled={entries.explanations.length === 0 || checkingGaps}
                 onClick={() => void startClaim()}
+                title={
+                  entries.explanations.length === 0
+                    ? 'Write an explanation first.'
+                    : 'Claim it when your explanations add up. Challenges start after a claim.'
+                }
               >
                 {checkingGaps ? (
                   <Loader2Icon className="size-3.5 animate-spin" />
@@ -281,14 +334,11 @@ export function NodePanel({
                 )}
                 {checkingGaps ? 'Checking…' : 'I understand this'}
               </Button>
-              <span>
-                {entries.explanations.length === 0
-                  ? 'Write an explanation first.'
-                  : checkingGaps
-                    ? 'Checking your explanations against the article…'
-                    : 'Claim it when your explanations add up. Challenges start after a claim.'}
-              </span>
-            </div>
+            )}
+          </div>
+        </div>
+        {!node.understandingClaimedAt && (gapError || (gapCheck && gapCheck.gaps.length > 0)) && (
+          <div className="mt-1 space-y-1.5 text-xs text-muted-foreground">
             {gapError && (
               <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1.5 text-destructive">
                 <span className="flex-1">{gapError}</span>
@@ -356,39 +406,6 @@ export function NodePanel({
             )}
           </div>
         )}
-        <div role="tablist" className="mt-1 flex gap-1 px-1">
-          {TABS.map((t) => (
-            <button
-              key={t.kind}
-              role="tab"
-              aria-selected={!openExtra && tab === t.kind}
-              onClick={() => {
-                setTab(t.kind)
-                setExtraTab(null)
-              }}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground',
-                !openExtra && tab === t.kind && 'bg-muted font-medium text-foreground',
-              )}
-            >
-              {t.label} <span className="text-xs opacity-60">{entries[t.kind].length}</span>
-            </button>
-          ))}
-          {extraTabs.map((t) => (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={openExtra?.key === t.key}
-              onClick={() => setExtraTab(t.key)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground',
-                openExtra?.key === t.key && 'bg-muted font-medium text-foreground',
-              )}
-            >
-              {t.label} <span className="text-xs opacity-60">{t.count}</span>
-            </button>
-          ))}
-        </div>
       </div>
 
       {openExtra && <div className="flex-1 overflow-y-auto p-3">{openExtra.view}</div>}
@@ -481,6 +498,37 @@ export function NodePanel({
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// The ⋯ menu at the end of the node panel's name line: rarely used node settings.
+function NodeMenu({ children }: { children: ReactNode }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button size="icon-xs" variant="ghost" className="text-muted-foreground" aria-label="Node settings" title="Node settings">
+          <MoreHorizontalIcon />
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={4}
+          className="z-50 w-80 space-y-3 rounded-md border bg-background p-3 shadow-lg"
+        >
+          {children}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+function MenuSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{title}</p>
+      {children}
     </div>
   )
 }
