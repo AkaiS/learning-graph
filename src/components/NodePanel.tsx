@@ -1,4 +1,4 @@
-import { BookOpenIcon, CheckCircle2Icon, LinkIcon, Loader2Icon, MoreHorizontalIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { BookOpenIcon, CheckCircle2Icon, LightbulbIcon, LinkIcon, Loader2Icon, MoreHorizontalIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type EntryKind, type GapCheck, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
@@ -74,6 +74,7 @@ export function NodePanel({
   const [gapCheck, setGapCheck] = useState<GapCheck | null>(null)
   const [checkingGaps, setCheckingGaps] = useState(false)
   const [gapError, setGapError] = useState<string | null>(null)
+  const [revealedHints, setRevealedHints] = useState<Set<string>>(() => new Set())
   // Declared before the early return below: hooks must run on every render.
   const checks = useChecks()
   const listRef = useRef<HTMLDivElement>(null)
@@ -94,6 +95,7 @@ export function NodePanel({
     setGapCheck(null)
     setGapError(null)
     setCheckingGaps(false)
+    setRevealedHints(new Set())
     setEntries({ explanations: [], questions: [] })
     if (!node) return
     let cancelled = false
@@ -143,7 +145,13 @@ export function NodePanel({
   async function save() {
     if (!node || !draft.trim()) return
     try {
-      const created = await api.createEntry(tab, node.id, draft, pendingAnchor)
+      const created = await api.createEntry(
+        tab,
+        node.id,
+        draft,
+        pendingAnchor,
+        tab === 'explanations' ? activeDomainId : null,
+      )
       setEntries((e) => ({ ...e, [tab]: [...e[tab], created] }))
       savedId.current = created.id
       if (tab === 'explanations') {
@@ -189,6 +197,7 @@ export function NodePanel({
     setGapError(null)
     try {
       const result = await api.checkGaps(node.id, activeDomainId)
+      setRevealedHints(new Set())
       if (result.gaps.length === 0) {
         setGapCheck(null)
         onClaim(node.id, true)
@@ -369,25 +378,66 @@ export function NodePanel({
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {gapCheck.gaps.map((g, idx) => (
-                    <Button
-                      key={g.componentId}
-                      size="sm"
-                      variant="outline"
-                      className="h-6 gap-1 bg-background px-2 text-xs font-normal"
-                      onClick={() => onOpenPassage(g.passage)}
-                      title={`Highlight this passage in ${g.passage.articleTitle} › ${g.passage.sectionTitle}`}
-                    >
-                      <BookOpenIcon className="size-3 text-muted-foreground" />
-                      <span>
-                        {idx + 1}. {g.passage.sectionTitle}
-                      </span>
-                      {g.status === 'partial' && (
-                        <span className="text-[10px] text-muted-foreground">(partial)</span>
-                      )}
-                    </Button>
-                  ))}
+                  {gapCheck.gaps.map((g, idx) => {
+                    const hintOpen = revealedHints.has(g.componentId)
+                    return (
+                      <div key={g.componentId} className="inline-flex items-center">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className={cn(
+                            'h-6 gap-1 bg-background px-2 text-xs font-normal',
+                            g.status === 'partial' && g.hint && 'rounded-r-none border-r-0',
+                          )}
+                          onClick={() => onOpenPassage(g.passage)}
+                          title={`Highlight this passage in ${g.passage.articleTitle} › ${g.passage.sectionTitle}`}
+                        >
+                          <BookOpenIcon className="size-3 text-muted-foreground" />
+                          <span>
+                            {idx + 1}. {g.passage.sectionTitle}
+                          </span>
+                          {g.status === 'partial' && (
+                            <span className="text-[10px] text-muted-foreground">(partial)</span>
+                          )}
+                        </Button>
+                        {g.status === 'partial' && g.hint && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className={cn(
+                              'h-6 gap-1 rounded-l-none bg-background px-1.5 text-[11px] font-normal text-muted-foreground hover:text-foreground',
+                              hintOpen && 'bg-amber-100/80 text-foreground dark:bg-amber-900/40',
+                            )}
+                            onClick={() =>
+                              setRevealedHints((prev) => {
+                                const next = new Set(prev)
+                                if (next.has(g.componentId)) next.delete(g.componentId)
+                                else next.add(g.componentId)
+                                return next
+                              })
+                            }
+                            aria-expanded={hintOpen}
+                            title={hintOpen ? 'Hide hint' : 'Show a non-spoiler hint for what is missing'}
+                          >
+                            <LightbulbIcon className="size-3" />
+                            <span>Hint</span>
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
+                {gapCheck.gaps.some((g) => g.hint && revealedHints.has(g.componentId)) && (
+                  <div className="space-y-1 rounded border border-amber-200/80 bg-background/80 px-2 py-1.5 text-xs dark:border-amber-800/50">
+                    {gapCheck.gaps.map((g, idx) =>
+                      g.hint && revealedHints.has(g.componentId) ? (
+                        <p key={g.componentId} className="text-foreground">
+                          <span className="font-medium text-muted-foreground">{idx + 1}.</span> {g.hint}
+                        </p>
+                      ) : null,
+                    )}
+                  </div>
+                )}
                 <div className="flex items-center gap-1.5 pt-0.5">
                   <Button size="sm" variant="outline" className="h-6 bg-background px-2 text-xs" onClick={claimAnyway}>
                     Claim anyway

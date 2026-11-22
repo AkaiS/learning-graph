@@ -221,6 +221,8 @@ export interface GapPassage {
   componentId: string
   status: 'uncovered' | 'partial'
   passage: JudgedPassage
+  // Short non-spoiler question for 'partial' gaps, shown only if the learner asks for a hint.
+  hint?: string
 }
 
 export interface GapCheck {

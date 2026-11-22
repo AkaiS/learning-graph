@@ -9,7 +9,7 @@ import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
-import { checkNodeGaps } from './components.ts'
+import { checkNodeGaps, invalidateCoverage, prefetchComponents, prefetchGapCheck } from './components.ts'
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
@@ -79,6 +79,7 @@ app.post('/nodes', async (c) => {
   db.insert(nodes).values(row).run()
   // A node added while a domain is shown joins that domain.
   if (body.domainId) addMember(body.domainId, row.id)
+  if (row.articleTitle) prefetchComponents(row.id, body.domainId ?? null)
   return c.json(row, 201)
 })
 
@@ -91,6 +92,10 @@ app.patch('/nodes/:id', async (c) => {
   if (typeof body.y === 'number') set.y = body.y
   if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)
   const row = db.update(nodes).set(set).where(eq(nodes.id, c.req.param('id'))).returning().get()
+  if (row && body.articleTitle !== undefined) {
+    invalidateCoverage(row.id)
+    if (row.articleTitle) prefetchComponents(row.id, null)
+  }
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
@@ -404,7 +409,7 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
   })
 
   app.post(`/nodes/:id/${kind}`, async (c) => {
-    const body = await c.req.json<{ text?: string; anchor?: SourceAnchor | null }>()
+    const body = await c.req.json<{ text?: string; anchor?: SourceAnchor | null; domainId?: string | null }>()
     const text = body.text?.trim()
     if (!text) return c.json({ error: 'text is required' }, 400)
     const row = db
@@ -420,12 +425,21 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
       })
       .returning()
       .get()
+    if (kind === 'explanations') {
+      invalidateCoverage(row.nodeId)
+      prefetchGapCheck(row.nodeId, body.domainId ?? null)
+    }
     return c.json(toEntry(kind, row), 201)
   })
 
   app.delete(`/${kind}/:id`, (c) => {
-    db.delete(table).where(eq(table.id, c.req.param('id'))).run()
-    if (kind === 'explanations') deleteJudgments('explanation', c.req.param('id'))
+    const id = c.req.param('id')
+    const existing = kind === 'explanations' ? db.select({ nodeId: table.nodeId }).from(table).where(eq(table.id, id)).get() : null
+    db.delete(table).where(eq(table.id, id)).run()
+    if (kind === 'explanations') {
+      deleteJudgments('explanation', id)
+      if (existing) invalidateCoverage(existing.nodeId)
+    }
     return c.body(null, 204)
   })
 }

@@ -97,8 +97,13 @@ export const api = {
   suggestEdges: () => request<{ edges: GraphEdge[]; nodes: GraphNode[] }>('/edges/suggest', { method: 'POST' }),
   deleteEdge: (id: string) => request<void>(`/edges/${id}`, { method: 'DELETE' }),
   listEntries: (kind: EntryKind, nodeId: string) => request<NodeEntry[]>(`/nodes/${nodeId}/${kind}`),
-  createEntry: (kind: EntryKind, nodeId: string, text: string, anchor: SourceAnchor | null) =>
-    request<NodeEntry>(`/nodes/${nodeId}/${kind}`, json('POST', { text, anchor })),
+  createEntry: (
+    kind: EntryKind,
+    nodeId: string,
+    text: string,
+    anchor: SourceAnchor | null,
+    domainId?: string | null,
+  ) => request<NodeEntry>(`/nodes/${nodeId}/${kind}`, json('POST', { text, anchor, domainId })),
   deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
   listPrerequisites: () => request<Prerequisite[]>('/prerequisites'),
   suggestPrerequisites: () =>

@@ -6,6 +6,7 @@ import { getArticle } from './wikipedia.ts'
 
 // Runs through the Claude Agent SDK on the local Claude Code login (see AGENTS.md).
 export const JUDGE_MODEL = 'claude-opus-5-5'
+export const FAST_MODEL = 'sonnet'
 
 // Per-article cap so a long article cannot crowd out the others.
 const MAX_ARTICLE_CHARS = 60_000
@@ -129,14 +130,19 @@ interface RawJudgment {
 }
 
 // One structured-output call through the Agent SDK, with no tools.
-export async function askAgent<T>(systemPrompt: string, schema: object, prompt: string): Promise<T> {
+export async function askAgent<T>(
+  systemPrompt: string,
+  schema: object,
+  prompt: string,
+  model: string = JUDGE_MODEL,
+): Promise<T> {
   // env replaces the subprocess environment. Dropping ANTHROPIC_API_KEY keeps the
   // call on the Claude Code subscription login instead of API-key billing.
   const { ANTHROPIC_API_KEY: _key, ...env } = process.env
   const run = query({
     prompt,
     options: {
-      model: JUDGE_MODEL,
+      model,
       systemPrompt,
       tools: [],
       settingSources: [],
@@ -148,7 +154,7 @@ export async function askAgent<T>(systemPrompt: string, schema: object, prompt: 
   })
   // The span records the model, turn count, token counts and cost. It does not record the prompt or the output.
   return logfire.span('askAgent {gen_ai.request.model}', {
-    attributes: { 'gen_ai.request.model': JUDGE_MODEL, 'gen_ai.system': 'anthropic' },
+    attributes: { 'gen_ai.request.model': model, 'gen_ai.system': 'anthropic' },
     callback: async (span) => {
       for await (const message of run) {
         if (message.type !== 'result') continue
