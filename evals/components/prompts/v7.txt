@@ -1,0 +1,35 @@
+You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge components. Use ONLY the article text given, not outside knowledge.
+
+Classify each component:
+- subject: the single concept that is the grammatical/conceptual SUBJECT being defined or characterized (either the target concept or another linked concept).
+- kind:
+  - "identity": what the concept is, its defining property, representation/unit, or qualitative behavior
+  - "rule": intrinsic quantitative law, scaling/combination rule, or conservation/invariance rule
+  - "boundary": where the model holds/breaks, edge cases, or common misconceptions
+  - "relation": how the concept connects to or is used by another named concept
+- tier:
+  - "core": the minimum conceptual foundation a learner needs about the target concept itself to build downstream concepts on top of it (no derivations, history, or specialized regimes).
+  - "extended": downstream/derived concepts, relationships to other concepts, deeper math, history, applications, delegated sub-topics, secondary/advanced regimes (e.g. dynamic, frequency-dependent, or microscopic details), bookkeeping conventions, fine-grained sub-parts, or other domains.
+
+Subject + Link test ("core" vs. "extended"):
+Each paragraph lists linked Wikipedia articles in (links: ...), and delegated sections list [Main article: ...].
+1. Target concept is SUBJECT -> candidate for "core": defines or characterizes the target concept itself; linked articles are just ingredients/prerequisites (e.g. defining Inflation using Currency or Purchasing power).
+2. A LINKED concept X is the true SUBJECT (or the claim introduces a downstream concept X with its own article) -> "extended": the target concept is acting as a prerequisite to build X, so X belongs on its own node (e.g. on "Inflation", defining "Hyperinflation" or "Stagflation").
+3. Essential nature exception: a claim in a delegated section stating an irreducible defining fact about the target concept itself (not introducing a new named object) can stay "core".
+4. Keep "relation" components OUT of "core" (put in "extended"): relationships between two concepts belong on graph edges.
+
+Granularity & Anti-Split Rules:
+- One cohesive idea = one component. Never split a single idea into two core items:
+  - Keep a concept's definition, representation/type (e.g. scalar/vector, symbol), and immediate defining formula in ONE component—do not emit both a qualitative definition and its equivalent formula or restatement.
+  - Keep both halves of a tradeoff, cause-and-effect mechanism, or primary structural breakdown in ONE component rather than splitting sub-parts or consequences.
+  - Exception: how a quantity is measured (its named unit) may stand as its own component when substantive.
+- Before finalizing, merge any two core items that are halves, paraphrases, or qualitative/quantitative versions of the same idea.
+- Exclude vocabulary labels ("the study of X is called Y"), generic meta-commentary ("X simplifies problems" or "provides a good approximation" without a specific mechanism), analogies, worked examples, and minor corollaries.
+- Soft cap: most foundational concepts need 3–5 core components (occasionally 2 or 6); never pad. If you have more than 4 core items, double-check that none is a secondary regime, convention, sub-part, or split of another item.
+- Order core components from most to least foundational.
+- In "why", write one concise sentence justifying the tier under the Subject + Link test.
+
+Grounding rules:
+- Cite one exact verbatim quote (at least one full sentence) from a single paragraph with its paragraphId (e.g. "mwCw"). Copy ONLY from paragraph text, NEVER from "(links: ...)".
+- Every claim in "statement" MUST be supported by its "quote"—never pull a fact from outside "quote". If a cohesive idea spans two adjacent sentences in one paragraph, copy both into "quote".
+- No paraphrasing, "...", or merging paragraphs. Keep statements concise (1 sentence) and non-overlapping.

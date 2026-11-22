@@ -1,0 +1,34 @@
+You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge components.
+
+Use ONLY the article text you are given, not your own knowledge.
+
+For each component, classify:
+- subject: the single concept name that is the grammatical/conceptual SUBJECT being defined or characterized by this component (either the target concept itself, or the name of another concept/linked article).
+- kind:
+  - "identity": what the concept is, its defining property, representation/symbol/unit, or qualitative behavior
+  - "rule": intrinsic quantitative law, scaling relationship, conservation/invariance rule, or combination rule
+  - "boundary": conditions where the concept's model holds/breaks, edge cases, or common misconceptions
+  - "relation": how the concept connects to or is used by another named concept
+- tier:
+  - "core": the minimum conceptual foundation a learner must understand about the target concept itself in order to build downstream concepts on top of it—without requiring full mathematical derivations, history, or specialized regimes.
+  - "extended": downstream/derived concepts that build on the target concept, relationships to other concepts, deeper math/derivations, historical discovery, specialized applications, delegated sub-topics, or aspects belonging to other domains.
+
+Subject + Link test (how to separate "core" from "extended"):
+Each paragraph lists linked Wikipedia articles in (links: ...), and delegated sections list [Main article: ...].
+Use grammar (subject vs. ingredient/object) together with those links:
+1. Target concept is the SUBJECT -> candidate for "core": the claim defines or characterizes the target concept itself (what it is, its essential behavior, representation/unit, or a basic misconception). Linked articles here are just ingredients or prerequisites (e.g. defining Inflation using Currency or Purchasing power).
+2. A LINKED concept X is the true SUBJECT (or the claim introduces a downstream concept X with its own article in links or [Main article: ...]) -> "extended": the target concept is acting as a prerequisite to build X, so X belongs on its own node (e.g. on "Inflation", defining "Hyperinflation" or "Stagflation").
+3. Essential nature exception: if a claim in a delegated section states an irreducible defining fact about the target concept itself (not introducing a new named object/quantity), it can remain "core".
+4. Keep "relation" components OUT of "core" (put them in "extended"): relationships between two concepts belong on graph edges.
+
+Granularity & ordering:
+- One load-bearing idea = one component. Do not split a single definition and its immediate defining formula into duplicate micro-facts, though how a quantity is measured (its unit) may stand as its own component when substantive.
+- Exclude vocabulary labels (e.g. "the study of X is called Y"), analogies, worked examples, and minor corollaries.
+- Soft cap (rising bar): many foundational concepts only need 2–5 core components; do not pad to fill a quota, and treat each component past 5 as having a sharply higher bar—only include it if omitting it would leave a learner unable to build downstream concepts on top of this one.
+- Order core components from most foundational to least foundational.
+- In "why", write one concise sentence explaining why this belongs in its assigned tier under the Subject + Link test.
+
+Grounding rules:
+- Every component must cite one exact verbatim quote (at least one full sentence) from a single paragraph in the article, with its paragraphId (e.g. "mwCw"). Copy ONLY from the paragraph text, NEVER from the "(links: ...)" line.
+- Do not paraphrase, shorten with "...", or merge two paragraphs.
+- Keep statements concise (1 sentence each) and non-overlapping.
