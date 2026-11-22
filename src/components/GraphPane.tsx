@@ -59,6 +59,9 @@ interface Props {
 
 const edgeTypes = { floating: FloatingEdge }
 
+// The selected node's edges in the 'edges' view: the blue of the node-focus ring in index.css.
+const INCIDENT_EDGE_COLOR = 'rgb(59 130 246)'
+
 export function GraphPane(props: Props) {
   const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
   const [rfNodes, setRfNodes] = useState<Node[]>([])
@@ -197,6 +200,9 @@ export function GraphPane(props: Props) {
   // 'edges' view: undefined edges are dashed and grey; defined edges are solid and
   // show the user's description. 'prerequisites' view: an arrow from each
   // prerequisite to what builds on it, and a dashed line for learn-together pairs.
+  // With a node selected in the 'edges' view, its edges are blue and drawn on top;
+  // the other edges fade, lose their labels and get a narrower click area, so the
+  // selected node's edges are the ones a click lands on.
   useEffect(() => {
     if (view === 'prerequisites') {
       const fixed = { type: 'floating', selectable: false, deletable: false, focusable: false, interactionWidth: 0 }
@@ -222,29 +228,37 @@ export function GraphPane(props: Props) {
     setRfEdges(
       edges.map((e) => {
         const defined = !!e.description
-        const color = defined ? 'var(--foreground)' : 'var(--muted-foreground)'
+        const incident = !!selectedId && (e.sourceId === selectedId || e.targetId === selectedId)
+        const faded = !!selectedId && !incident && e.id !== selectedEdgeId
+        const color = incident
+          ? INCIDENT_EDGE_COLOR
+          : defined
+            ? 'var(--foreground)'
+            : 'var(--muted-foreground)'
         return {
           id: e.id,
           type: 'floating',
           source: e.sourceId,
           target: e.targetId,
           selected: e.id === selectedEdgeId,
-          label: defined ? truncate(e.description!, 40) : undefined,
+          zIndex: incident ? 5 : 0,
+          label: defined && !faded ? truncate(e.description!, 40) : undefined,
           labelStyle: { fontSize: 11 },
           labelBgPadding: [4, 2] as [number, number],
           markerEnd: { type: MarkerType.ArrowClosed, color },
           style: {
             stroke: color,
-            strokeWidth: e.id === selectedEdgeId ? 2.5 : defined ? 1.5 : 1.25,
+            strokeWidth: e.id === selectedEdgeId ? 2.5 : incident ? 2 : defined ? 1.5 : 1.25,
             strokeDasharray: defined ? undefined : '6 4',
+            opacity: faded ? 0.15 : 1,
           },
-          interactionWidth: 16,
+          interactionWidth: faded ? 6 : 16,
         }
       }),
     )
     // confirmed and together are read through prerequisiteKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edges, prerequisiteKey, selectedEdgeId, view])
+  }, [edges, prerequisiteKey, selectedEdgeId, selectedId, view])
 
   return (
     <ReactFlow
