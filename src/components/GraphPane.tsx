@@ -61,6 +61,8 @@ const edgeTypes = { floating: FloatingEdge }
 
 // The selected node's edges in the 'edges' view: the blue of the node-focus ring in index.css.
 const INCIDENT_EDGE_COLOR = 'rgb(59 130 246)'
+// The selected edge: a darker blue, drawn thicker and with a halo (see the edge effect below).
+const SELECTED_EDGE_COLOR = 'rgb(29 78 216)'
 
 export function GraphPane(props: Props) {
   const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
@@ -76,6 +78,15 @@ export function GraphPane(props: Props) {
   // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
   // The rows are computed, not saved, so switching back restores the saved positions.
   const [view, setView] = useState<'edges' | 'prerequisites'>('edges')
+  // The node at the other end of the selected edge from the selected node. It gets
+  // the node-edge-partner outline in index.css.
+  const selectedEdge = selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) : undefined
+  const partnerId =
+    view === 'edges' && selectedId && selectedEdge
+      ? selectedEdge.sourceId === selectedId
+        ? selectedEdge.targetId
+        : selectedEdge.sourceId
+      : null
   const fittedView = useRef(view)
 
   const confirmed = prerequisites.filter((p) => p.status === 'confirmed')
@@ -147,6 +158,7 @@ export function GraphPane(props: Props) {
           STATUS[status[n.id] ?? 'unexplained'].node,
           n.id === domain?.centerId && '!border-2 !font-semibold !text-base',
           n.id === selectedId && 'node-focus',
+          n.id === partnerId && 'node-edge-partner',
         ),
         selected: n.id === selectedId,
       })),
@@ -158,7 +170,7 @@ export function GraphPane(props: Props) {
     }
     // confirmed, together and edges are read through prerequisiteKey and edges.length.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, domain, mastery, status, selectedId, view, prerequisiteKey, edges.length])
+  }, [nodes, domain, mastery, status, selectedId, partnerId, view, prerequisiteKey, edges.length])
 
   const centered = useRef<number | null>(null)
   useEffect(() => {
@@ -228,11 +240,14 @@ export function GraphPane(props: Props) {
     setRfEdges(
       edges.map((e) => {
         const defined = !!e.description
+        const chosen = e.id === selectedEdgeId
         const incident = !!selectedId && (e.sourceId === selectedId || e.targetId === selectedId)
-        const faded = !!selectedId && !incident && e.id !== selectedEdgeId
-        const color = incident
-          ? INCIDENT_EDGE_COLOR
-          : defined
+        const faded = !!selectedId && !incident && !chosen
+        const color = chosen
+          ? SELECTED_EDGE_COLOR
+          : incident
+            ? INCIDENT_EDGE_COLOR
+            : defined
             ? 'var(--foreground)'
             : 'var(--muted-foreground)'
         return {
@@ -240,17 +255,18 @@ export function GraphPane(props: Props) {
           type: 'floating',
           source: e.sourceId,
           target: e.targetId,
-          selected: e.id === selectedEdgeId,
-          zIndex: incident ? 5 : 0,
+          selected: chosen,
+          zIndex: chosen ? 6 : incident ? 5 : 0,
           label: defined && !faded ? truncate(e.description!, 40) : undefined,
           labelStyle: { fontSize: 11 },
           labelBgPadding: [4, 2] as [number, number],
           markerEnd: { type: MarkerType.ArrowClosed, color },
           style: {
             stroke: color,
-            strokeWidth: e.id === selectedEdgeId ? 2.5 : incident ? 2 : defined ? 1.5 : 1.25,
+            strokeWidth: chosen ? 3.5 : incident ? 2 : defined ? 1.5 : 1.25,
             strokeDasharray: defined ? undefined : '6 4',
             opacity: faded ? 0.15 : 1,
+            filter: chosen ? `drop-shadow(0 0 4px ${INCIDENT_EDGE_COLOR})` : undefined,
           },
           interactionWidth: faded ? 6 : 16,
         }

@@ -122,17 +122,24 @@ function Workspace() {
     )
   }, [])
 
-  // A node and an edge are never selected at the same time. Selecting either shows it in the bottom panel.
+  // Selecting a node clears the selected edge. Selecting an edge keeps the selected
+  // node when the edge is one of that node's edges, so the user can step through the
+  // node's edges one by one; any other edge clears the selected node. The bottom
+  // panel shows the selected edge when there is one, otherwise the selected node.
   const selectNode = useCallback((id: string | null) => {
     setSelectedId(id)
     setSelectedEdgeId(null)
     if (id) setBottomTab('selection')
   }, [])
-  const selectEdge = useCallback((id: string | null) => {
-    setSelectedEdgeId(id)
-    setSelectedId(null)
-    if (id) setBottomTab('selection')
-  }, [])
+  const selectEdge = useCallback(
+    (id: string | null) => {
+      const edge = id ? edges.find((e) => e.id === id) : null
+      setSelectedEdgeId(id)
+      setSelectedId((node) => (edge && (edge.sourceId === node || edge.targetId === node) ? node : null))
+      if (id) setBottomTab('selection')
+    },
+    [edges],
+  )
 
   // Judges up to 20 node pairs, so it can run for minutes. Kept here, not in NodePanel,
   // so the result lands even if the panel is closed meanwhile. Calls can overlap

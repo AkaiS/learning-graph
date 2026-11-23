@@ -195,6 +195,15 @@
   animation: node-focus-halo 2.4s ease-in-out infinite;
 }
 
+/* The node at the other end of the selected edge from the selected node: a dashed
+   outline in the same blue, without the halo, so the selected node stays the one
+   the node panel is about. */
+.react-flow__node.node-edge-partner {
+  z-index: 9;
+  outline: calc(2px * var(--focus-scale, 1)) dashed rgb(59 130 246);
+  outline-offset: calc(3px * var(--focus-scale, 1));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .react-flow__node.node-focus {
     animation: none;
