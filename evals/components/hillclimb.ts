@@ -10,11 +10,12 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'node-html-parser'
 import { normalize } from '../../server/articleText.ts'
-import { askAgent, JUDGE_MODEL, loadSources, locatePassage, type Source } from '../../server/judge.ts'
+import { askAgent, askAgentWithUsage, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage, type Source } from '../../server/judge.ts'
 import { getArticle } from '../../server/wikipedia.ts'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
-const GOLDEN_PATH = join(DIR, 'golden.json')
+const GOLDEN_DIR = join(DIR, 'golden')
+const DEFAULT_GOLDEN = 'v2'
 const EXPERIMENTS_PATH = join(DIR, 'experiments.jsonl')
 const RUNS_DIR = join(DIR, 'runs')
 
@@ -46,11 +47,13 @@ const EXTRA_FORBIDDEN_TERMS = [
 type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
 type ComponentTier = 'core' | 'extended'
 type Split = 'dev' | 'holdout'
+type Contract = 'stage1' | 'stage2-atomic' | 'e2e-atomic'
 
 export interface GoldenComponent {
   label: string
   statement: string
   kind: ComponentKind
+  mustInclude?: string[]
   paragraphId?: string
   quote?: string
 }
@@ -66,6 +69,7 @@ export interface GoldenCase {
 interface RawComponent {
   label: string
   statement: string
+  atomicKnowledge: string[]
   subject: string
   why: string
   kind: ComponentKind
@@ -78,6 +82,8 @@ interface MatchOutput {
   pairs: Array<{
     goldenIndex: number
     candidateIndex: number
+    missedFacets: string[]
+    extraAtomic: string[]
     note: string
   }>
   splits: Array<{
@@ -92,6 +98,15 @@ interface MatchOutput {
   }>
 }
 
+interface FaithfulnessOutput {
+  results: Array<{
+    index: number
+    stmtFaithful: boolean
+    atomicFaithful: boolean
+    driftNote: string
+  }>
+}
+
 interface NodeScore {
   term: string
   split: Split
@@ -103,6 +118,16 @@ interface NodeScore {
   recall: number
   f1: number
   kindMatches: number
+  facetsTotal: number
+  facetsCovered: number
+  extraAtomicCount: number
+  missedFacets: Array<{ goldenLabel: string; candidateLabel: string; missing: string[] }>
+  extraAtomic: Array<{ goldenLabel: string; candidateLabel: string; extra: string[] }>
+  stmtFaithTotal: number
+  stmtFaithPassed: number
+  atomicFaithTotal: number
+  atomicFaithPassed: number
+  unfaithful: Array<{ label: string; statement: string; quote: string; note: string }>
   groundingTotal: number
   groundingPassed: number
   splits: Array<{ goldenLabel: string; extraLabels: string[]; note: string }>
@@ -110,10 +135,20 @@ interface NodeScore {
   trueExtra: Array<{ label: string; kind: ComponentKind; statement: string }>
   trueMissed: Array<{ label: string; kind: ComponentKind; statement: string }>
   candidateCore: RawComponent[]
+  stage1Ms?: number
+  stage2Ms?: number
+  stage1CostUsd?: number
+  stage2CostUsd?: number
+  stage1InputTokens?: number
+  stage1OutputTokens?: number
+  stage2InputTokens?: number
+  stage2OutputTokens?: number
 }
 
 interface ExperimentEntry {
   timestamp: string
+  goldenVersion?: string
+  contract?: Contract
   version: string
   parent: string | null
   promptFile: string
@@ -129,11 +164,20 @@ interface ExperimentEntry {
   precision: number
   recall: number
   kindAccuracy: number
+  facetRecall?: number
+  atomicPrecision?: number
+  quoteFaithfulness?: number
+  stmtFaithfulness?: number
+  atomicFaithfulness?: number
   groundingRate: number
   totalSplits: number
   totalMerges: number
   totalExtra: number
   totalMissed: number
+  avgLatencyMs?: number
+  avgCostUsd?: number
+  avgInputTokens?: number
+  avgOutputTokens?: number
   perNodeF1: Record<string, number>
 }
 
@@ -145,16 +189,17 @@ const EXTRACT_SCHEMA = {
       items: {
         type: 'object',
         properties: {
+          paragraphId: { type: 'string' },
+          quote: { type: 'string' },
+          atomicKnowledge: { type: 'array', items: { type: 'string' } },
           label: { type: 'string' },
           statement: { type: 'string' },
           subject: { type: 'string' },
-          why: { type: 'string' },
           kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
           tier: { type: 'string', enum: ['core', 'extended'] },
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
+          why: { type: 'string' },
         },
-        required: ['label', 'statement', 'subject', 'why', 'kind', 'tier', 'paragraphId', 'quote'],
+        required: ['paragraphId', 'quote', 'atomicKnowledge', 'label', 'statement', 'subject', 'kind', 'tier', 'why'],
         additionalProperties: false,
       },
     },
@@ -163,13 +208,61 @@ const EXTRACT_SCHEMA = {
   additionalProperties: false,
 }
 
-const MATCH_SYSTEM = `You compare a candidate list of "core" knowledge components extracted for a concept against a human-verified golden list of "core" knowledge components.
+const EXTRACT_SCHEMA_STAGE1 = {
+  type: 'object',
+  properties: {
+    components: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          paragraphId: { type: 'string' },
+          quote: { type: 'string' },
+          label: { type: 'string' },
+          statement: { type: 'string' },
+          subject: { type: 'string' },
+          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
+          tier: { type: 'string', enum: ['core', 'extended'] },
+          why: { type: 'string' },
+        },
+        required: ['paragraphId', 'quote', 'label', 'statement', 'subject', 'kind', 'tier', 'why'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['components'],
+  additionalProperties: false,
+}
 
-Your job is STRICT 1-to-1 semantic matching (ignoring minor wording differences):
-1. "pairs": Match each golden component (by 0-based goldenIndex) to AT MOST ONE candidate component (by 0-based candidateIndex) that expresses the same core idea. Each goldenIndex may appear at most once in "pairs", and each candidateIndex may appear at most once in "pairs".
-2. "splits": If a single golden component was split into 2 or more candidate components, put the best-matching candidate in "pairs" and list the remaining candidate indices in "splits" under that goldenIndex.
-3. "merges": If a single candidate component covers 2 or more golden components, put the best-matching golden item in "pairs" and list the other covered golden indices in "merges" under that candidateIndex.
-4. Do NOT force weak matches. If a candidate covers a genuinely different idea (e.g. a downstream topic or extra law not in golden), leave it unmatched so it counts as an extra. If a golden idea is absent from candidates, leave it unmatched so it counts as missed.`
+const ATOMIC_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          atomicKnowledge: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['index', 'atomicKnowledge'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
+  additionalProperties: false,
+}
+
+const MATCH_SYSTEM = `You compare a candidate list of "core" Knowledge Statements extracted for a Concept against a human-verified Golden Set of "core" Knowledge Statements.
+
+Your job is STRICT 1-to-1 semantic matching (ignoring minor wording differences) plus Atomic Knowledge recall and precision checking:
+1. "pairs": Match each Golden Set Knowledge Statement (by 0-based goldenIndex) to AT MOST ONE candidate Knowledge Statement (by 0-based candidateIndex) that expresses the same core idea. Each goldenIndex may appear at most once in "pairs", and each candidateIndex may appear at most once in "pairs".
+   - For each matched pair, check every item listed under that Golden Set item's "mustInclude" Atomic Knowledge against the candidate's "atomicKnowledge" list (semantic equivalence counts; exact wording is not required). Put any missing Atomic Knowledge text into "missedFacets", or [] if all are covered (or none were listed). If a mustInclude idea is absent from the candidate's "atomicKnowledge" list (even if hinted in the prose statement), mark it missing.
+   - For each matched pair, ALSO check every item in the candidate's "atomicKnowledge" list against the Golden Set statement and its mustInclude clauses. Flag any candidate atomicKnowledge item that demands something extraneous—such as a memorized multi-digit numerical constant, calendar year/date, application, historical aside, redundant parenthetical list, definition of a prerequisite term, or extra claim beyond the Golden Set (ignoring harmless synonyms or symbol mentions). List each such extra item in "extraAtomic", or [] if the atomicKnowledge list is clean.
+2. "splits": If a single Golden Set Knowledge Statement was split into 2 or more candidate Knowledge Statements, put the best-matching candidate in "pairs" and list the remaining candidate indices in "splits" under that goldenIndex.
+3. "merges": If a single candidate Knowledge Statement covers 2 or more Golden Set Knowledge Statements, put the best-matching Golden Set item in "pairs" and list the other covered Golden Set indices in "merges" under that candidateIndex.
+4. Do NOT force weak matches. If a candidate covers a genuinely different idea (e.g. a downstream Concept or extra law not in the Golden Set), leave it unmatched so it counts as an extra. If a Golden Set idea is absent from candidates, leave it unmatched so it counts as missed.`
 
 const MATCH_SCHEMA = {
   type: 'object',
@@ -181,9 +274,11 @@ const MATCH_SCHEMA = {
         properties: {
           goldenIndex: { type: 'integer' },
           candidateIndex: { type: 'integer' },
+          missedFacets: { type: 'array', items: { type: 'string' } },
+          extraAtomic: { type: 'array', items: { type: 'string' } },
           note: { type: 'string' },
         },
-        required: ['goldenIndex', 'candidateIndex', 'note'],
+        required: ['goldenIndex', 'candidateIndex', 'missedFacets', 'extraAtomic', 'note'],
         additionalProperties: false,
       },
     },
@@ -218,6 +313,62 @@ const MATCH_SCHEMA = {
   additionalProperties: false,
 }
 
+const FAITHFULNESS_SYSTEM = `You audit SEPARATELY whether each extracted component's "statement" and its "atomicKnowledge" items stay strictly within its cited "quote".
+
+For EVERY item (by 0-based index):
+- stmtFaithful = true: every substantive claim in "statement" is explicitly supported by "quote" (harmless paraphrasing, compression, or substituting the concept's name for a pronoun like "it" is fine). False if "statement" adds any unsupported fact, formula, symbol, or qualifier outside "quote".
+- atomicFaithful = true: every item in "atomicKnowledge" (if any are provided; true if none provided) is explicitly supported by "quote". False if any item in "atomicKnowledge" adds an unsupported fact, formula, symbol, or qualifier outside "quote".
+- driftNote: if stmtFaithful or atomicFaithful is false, concisely label which one drifted ([stmt] and/or [atomic]) and name the unsupported claim(s); if both are true, return "".`
+
+const FAITHFULNESS_SCHEMA = {
+  type: 'object',
+  properties: {
+    results: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          stmtFaithful: { type: 'boolean' },
+          atomicFaithful: { type: 'boolean' },
+          driftNote: { type: 'string' },
+        },
+        required: ['index', 'stmtFaithful', 'atomicFaithful', 'driftNote'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['results'],
+  additionalProperties: false,
+}
+
+const ATOMIC_ONLY_JUDGE_SYSTEM = `You evaluate candidate "atomicKnowledge" lists against Golden Set "mustInclude" clauses for already-aligned Core Knowledge Statements.
+
+For EVERY statement (by 0-based index):
+- missedFacets: check every item in Golden "mustInclude" against the candidate's "atomicKnowledge" list (semantic equivalence counts; exact wording is not required). List any missing mustInclude text, or [] if all are covered.
+- extraAtomic: check every item in the candidate's "atomicKnowledge" list against the Golden statement and its mustInclude clauses. List any candidate atomicKnowledge item that demands something extraneous (memorized multi-digit constants, calendar years/dates, applications, historical asides, redundant parenthetical lists, prerequisite definitions, or extra claims beyond the Golden statement), or [] if clean.`
+
+const ATOMIC_ONLY_JUDGE_SCHEMA = {
+  type: 'object',
+  properties: {
+    results: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          missedFacets: { type: 'array', items: { type: 'string' } },
+          extraAtomic: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['index', 'missedFacets', 'extraAtomic'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['results'],
+  additionalProperties: false,
+}
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -235,7 +386,7 @@ function lintPrompt(promptText: string, cases: GoldenCase[]): { ok: boolean; wor
     forbidden.add(c.articleTitle.toLowerCase())
     if (c.domain) forbidden.add(c.domain.toLowerCase())
     // Also ban distinctive multi-char single words from node titles (skipping generic English words).
-    const generic = new Set(['and', 'the', 'of', 'in', 'to', 'for', 'with', 'physics', 'field', 'gate', 'fan'])
+    const generic = new Set(['and', 'the', 'of', 'in', 'to', 'for', 'with', 'physics', 'field', 'gate', 'fan', 'test'])
     for (const tok of c.term.toLowerCase().split(/[^a-z0-9-]+/)) {
       if (tok.length >= 4 && !generic.has(tok)) forbidden.add(tok)
     }
@@ -316,7 +467,146 @@ function renderSourceWithLinks(
   return `<article title="${s.title}">${lines.join('\n')}\n</article>`
 }
 
-async function evaluateNode(promptSystem: string, c: GoldenCase): Promise<NodeScore> {
+async function evaluateStage2Node(
+  c: GoldenCase,
+  atomic: { prompt: string; model: string },
+): Promise<NodeScore> {
+  const missingQuotes = c.core.filter((g) => !g.quote)
+  if (missingQuotes.length > 0) {
+    throw new Error(
+      `Golden case "${c.term}" is missing verified quotes on ${missingQuotes.length}/${c.core.length} core items (required for --contract stage2-atomic).`,
+    )
+  }
+
+  const s2Prompt = `Target concept: "${c.term}"\n\n${c.core
+    .map((g, i) => `[${i}] (${g.kind}) ${g.label}\n  statement: ${g.statement}\n  quote: "${g.quote}"`)
+    .join('\n\n')}`
+  const { output: s2Out, usage: s2Usage } = await askAgentWithUsage<{
+    items: Array<{ index: number; atomicKnowledge: string[] }>
+  }>(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
+
+  const byIdx = new Map(s2Out.items.map((it) => [it.index, it.atomicKnowledge]))
+  const candidateCore: RawComponent[] = c.core.map((g, i) => ({
+    label: g.label,
+    statement: g.statement,
+    atomicKnowledge: byIdx.get(i) ?? [],
+    subject: c.term,
+    why: 'Golden core statement',
+    kind: g.kind,
+    tier: 'core',
+    paragraphId: g.paragraphId ?? '',
+    quote: g.quote ?? '',
+  }))
+
+  const judgePrompt = `Concept: "${c.term}"\n\n${c.core
+    .map((g, i) => {
+      const req = g.mustInclude?.length ? g.mustInclude.map((f) => `"${f}"`).join(' | ') : '(none)'
+      const got = candidateCore[i].atomicKnowledge.length
+        ? candidateCore[i].atomicKnowledge.map((a) => `"${a}"`).join(' | ')
+        : '(none)'
+      return `[${i}] ${g.label}: ${g.statement}\n    golden mustInclude: ${req}\n    candidate atomicKnowledge: ${got}`
+    })
+    .join('\n\n')}`
+
+  const faithPrompt = candidateCore
+    .map((x, i) => `[${i}] ${x.label}\n  statement: ${x.statement}\n  atomicKnowledge: ${x.atomicKnowledge.map((a) => `"${a}"`).join(' | ')}\n  quote: "${x.quote}"`)
+    .join('\n\n')
+
+  const [judgeOut, faithOut] = await Promise.all([
+    askAgent<{ results: Array<{ index: number; missedFacets: string[]; extraAtomic: string[] }> }>(
+      ATOMIC_ONLY_JUDGE_SYSTEM,
+      ATOMIC_ONLY_JUDGE_SCHEMA,
+      judgePrompt,
+    ),
+    candidateCore.length > 0
+      ? askAgent<FaithfulnessOutput>(FAITHFULNESS_SYSTEM, FAITHFULNESS_SCHEMA, faithPrompt, FAST_MODEL)
+      : Promise.resolve<FaithfulnessOutput>({ results: [] }),
+  ])
+
+  const judgeByIdx = new Map(judgeOut.results.map((r) => [r.index, r]))
+  let facetsTotal = 0
+  let facetsCovered = 0
+  let extraAtomicCount = 0
+  const missedFacets: NodeScore['missedFacets'] = []
+  const extraAtomic: NodeScore['extraAtomic'] = []
+  c.core.forEach((g, i) => {
+    const r = judgeByIdx.get(i)
+    const req = g.mustInclude ?? []
+    if (req.length > 0) {
+      const missing = (r?.missedFacets ?? []).filter((m) => m.trim().length > 0).slice(0, req.length)
+      facetsTotal += req.length
+      facetsCovered += Math.max(0, req.length - missing.length)
+      if (missing.length > 0) missedFacets.push({ goldenLabel: g.label, candidateLabel: g.label, missing })
+    }
+    const extras = (r?.extraAtomic ?? []).filter((x) => x.trim().length > 0)
+    if (extras.length > 0) {
+      extraAtomicCount += extras.length
+      extraAtomic.push({ goldenLabel: g.label, candidateLabel: g.label, extra: extras })
+    }
+  })
+
+  const faithByIdx = new Map(faithOut.results.map((r) => [r.index, r]))
+  let atomicFaithPassed = 0
+  const unfaithful: NodeScore['unfaithful'] = []
+  candidateCore.forEach((x, idx) => {
+    const r = faithByIdx.get(idx)
+    if (!r || r.atomicFaithful) {
+      atomicFaithPassed++
+    } else {
+      unfaithful.push({
+        label: x.label,
+        statement: x.statement,
+        quote: x.quote,
+        note: r.driftNote || '[atomic] Unsupported claim outside quote',
+      })
+    }
+  })
+
+  return {
+    term: c.term,
+    split: c.split,
+    goldenCount: c.core.length,
+    candidateCoreCount: candidateCore.length,
+    candidateExtCount: 0,
+    matched: c.core.length,
+    precision: 1,
+    recall: 1,
+    f1: 1,
+    kindMatches: c.core.length,
+    facetsTotal,
+    facetsCovered,
+    extraAtomicCount,
+    missedFacets,
+    extraAtomic,
+    stmtFaithTotal: 0,
+    stmtFaithPassed: 0,
+    atomicFaithTotal: candidateCore.length,
+    atomicFaithPassed,
+    unfaithful,
+    groundingTotal: candidateCore.length,
+    groundingPassed: candidateCore.length,
+    splits: [],
+    merges: [],
+    trueExtra: [],
+    trueMissed: [],
+    candidateCore,
+    stage2Ms: s2Usage.durationMs,
+    stage2CostUsd: s2Usage.costUsd,
+    stage2InputTokens: s2Usage.inputTokens,
+    stage2OutputTokens: s2Usage.outputTokens,
+  }
+}
+
+async function evaluateNode(
+  promptSystem: string,
+  c: GoldenCase,
+  contract: Contract,
+  atomic?: { prompt: string; model: string },
+): Promise<NodeScore> {
+  if (contract === 'stage2-atomic') {
+    if (!atomic) throw new Error('--atomic-prompt is required for --contract stage2-atomic')
+    return evaluateStage2Node(c, atomic)
+  }
   const sources = await loadSources([c.articleTitle])
   const source = sources[0]
   if (!source) throw new Error(`Article not found/cached for "${c.articleTitle}"`)
@@ -328,12 +618,22 @@ async function evaluateNode(promptSystem: string, c: GoldenCase): Promise<NodeSc
   const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
   const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}`
 
+  const schema = contract === 'stage1' || atomic ? EXTRACT_SCHEMA_STAGE1 : EXTRACT_SCHEMA
   let feedback = ''
   let finalComponents: RawComponent[] = []
   let groundingPassed = 0
+  let stage1Ms = 0
+  let stage1CostUsd = 0
+  let stage1InputTokens = 0
+  let stage1OutputTokens = 0
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<{ components: RawComponent[] }>(promptSystem, EXTRACT_SCHEMA, basePrompt + feedback)
-    finalComponents = raw.components
+    const userMsg = basePrompt + feedback
+    const { output: raw, usage } = await askAgentWithUsage<{ components: RawComponent[] }>(promptSystem, schema, userMsg)
+    stage1Ms += usage.durationMs
+    stage1CostUsd += usage.costUsd
+    stage1InputTokens += usage.inputTokens
+    stage1OutputTokens += usage.outputTokens
+    finalComponents = raw.components.map((comp) => ({ ...comp, atomicKnowledge: comp.atomicKnowledge ?? [] }))
     const bad = finalComponents.filter((comp) => !locatePassage(comp.paragraphId, comp.quote, sources))
     groundingPassed = finalComponents.length - bad.length
     if (bad.length === 0) break
@@ -345,9 +645,40 @@ async function evaluateNode(promptSystem: string, c: GoldenCase): Promise<NodeSc
   const candidateCore = finalComponents.filter((comp) => comp.tier === 'core')
   const candidateExt = finalComponents.filter((comp) => comp.tier === 'extended')
 
-  const goldenBlock = c.core.map((g, i) => `[${i}] (${g.kind}) ${g.label}: ${g.statement}`).join('\n')
+  let stage2Ms: number | undefined
+  let stage2CostUsd: number | undefined
+  let stage2InputTokens: number | undefined
+  let stage2OutputTokens: number | undefined
+  if (atomic && candidateCore.length > 0) {
+    const s2Prompt = `Target concept: "${c.term}"\n\n${candidateCore
+      .map((x, i) => `[${i}] (${x.kind}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`)
+      .join('\n\n')}`
+    const { output: s2Out, usage: s2Usage } = await askAgentWithUsage<{
+      items: Array<{ index: number; atomicKnowledge: string[] }>
+    }>(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
+    stage2Ms = s2Usage.durationMs
+    stage2CostUsd = s2Usage.costUsd
+    stage2InputTokens = s2Usage.inputTokens
+    stage2OutputTokens = s2Usage.outputTokens
+    const byIdx = new Map(s2Out.items.map((it) => [it.index, it.atomicKnowledge]))
+    candidateCore.forEach((x, i) => {
+      x.atomicKnowledge = byIdx.get(i) ?? []
+    })
+  }
+
+  const goldenBlock = c.core
+    .map((g, i) => {
+      const facets = g.mustInclude?.length ? `\n    mustInclude: ${g.mustInclude.map((f) => `"${f}"`).join(' | ')}` : ''
+      return `[${i}] (${g.kind}) ${g.label}: ${g.statement}${facets}`
+    })
+    .join('\n')
   const candBlock = candidateCore
-    .map((x, i) => `[${i}] (${x.kind} | subj: ${x.subject}) ${x.label}: ${x.statement}`)
+    .map((x, i) => {
+      const atoms = x.atomicKnowledge?.length
+        ? `\n    atomicKnowledge: ${x.atomicKnowledge.map((a) => `"${a}"`).join(' | ')}`
+        : '\n    atomicKnowledge: (none)'
+      return `[${i}] (${x.kind} | subj: ${x.subject}) ${x.label}: ${x.statement}${atoms}`
+    })
     .join('\n')
 
   const matchPrompt = `Concept: "${c.term}"
@@ -360,12 +691,24 @@ ${goldenBlock}
 ${candBlock || '(none)'}
 </candidate_core>`
 
-  const matchOut = await askAgent<MatchOutput>(MATCH_SYSTEM, MATCH_SCHEMA, matchPrompt)
+  const faithPrompt = candidateCore
+    .map((x, i) => {
+      const atoms = x.atomicKnowledge?.length ? `\n  atomicKnowledge: ${x.atomicKnowledge.map((a) => `"${a}"`).join(' | ')}` : ''
+      return `[${i}] ${x.label}\n  statement: ${x.statement}${atoms}\n  quote: "${x.quote}"`
+    })
+    .join('\n\n')
+
+  const [matchOut, faithOut] = await Promise.all([
+    askAgent<MatchOutput>(MATCH_SYSTEM, MATCH_SCHEMA, matchPrompt),
+    candidateCore.length > 0
+      ? askAgent<FaithfulnessOutput>(FAITHFULNESS_SYSTEM, FAITHFULNESS_SCHEMA, faithPrompt, FAST_MODEL)
+      : Promise.resolve<FaithfulnessOutput>({ results: [] }),
+  ])
 
   // Enforce strict 1-to-1 uniqueness deterministically.
   const usedGolden = new Set<number>()
   const usedCand = new Set<number>()
-  const validPairs: Array<{ goldenIndex: number; candidateIndex: number; note: string }> = []
+  const validPairs: Array<{ goldenIndex: number; candidateIndex: number; missedFacets: string[]; extraAtomic: string[]; note: string }> = []
   for (const p of matchOut.pairs) {
     if (
       p.goldenIndex >= 0 &&
@@ -421,6 +764,59 @@ ${candBlock || '(none)'}
   const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0
   const kindMatches = validPairs.filter((p) => candidateCore[p.candidateIndex].kind === c.core[p.goldenIndex].kind).length
 
+  let facetsTotal = 0
+  let facetsCovered = 0
+  let extraAtomicCount = 0
+  const missedFacets: NodeScore['missedFacets'] = []
+  const extraAtomic: NodeScore['extraAtomic'] = []
+  for (const p of validPairs) {
+    const req = c.core[p.goldenIndex].mustInclude ?? []
+    if (req.length > 0) {
+      const missing = (p.missedFacets ?? []).filter((m) => m.trim().length > 0).slice(0, req.length)
+      facetsTotal += req.length
+      facetsCovered += Math.max(0, req.length - missing.length)
+      if (missing.length > 0) {
+        missedFacets.push({
+          goldenLabel: c.core[p.goldenIndex].label,
+          candidateLabel: candidateCore[p.candidateIndex].label,
+          missing,
+        })
+      }
+    }
+    const extras = (p.extraAtomic ?? []).filter((x) => x.trim().length > 0)
+    if (extras.length > 0) {
+      extraAtomicCount += extras.length
+      extraAtomic.push({
+        goldenLabel: c.core[p.goldenIndex].label,
+        candidateLabel: candidateCore[p.candidateIndex].label,
+        extra: extras,
+      })
+    }
+  }
+
+  const faithByIdx = new Map(faithOut.results.map((r) => [r.index, r]))
+  const stmtFaithTotal = candidateCore.length
+  let stmtFaithPassed = 0
+  const checkAtomicFaith = contract !== 'stage1'
+  const atomicFaithTotal = checkAtomicFaith ? candidateCore.length : 0
+  let atomicFaithPassed = 0
+  const unfaithful: NodeScore['unfaithful'] = []
+  candidateCore.forEach((x, idx) => {
+    const r = faithByIdx.get(idx)
+    const stmtOk = !r || r.stmtFaithful
+    const atomOk = !checkAtomicFaith || !r || r.atomicFaithful
+    if (stmtOk) stmtFaithPassed++
+    if (checkAtomicFaith && atomOk) atomicFaithPassed++
+    if (!stmtOk || !atomOk) {
+      unfaithful.push({
+        label: x.label,
+        statement: x.statement,
+        quote: x.quote,
+        note: r?.driftNote || 'Unsupported claim outside quote',
+      })
+    }
+  })
+
   const trueExtra = candidateCore
     .map((x, idx) => ({ x, idx }))
     .filter(({ idx }) => !usedCand.has(idx) && !splitCandIndices.has(idx))
@@ -442,6 +838,16 @@ ${candBlock || '(none)'}
     recall,
     f1,
     kindMatches,
+    facetsTotal: contract === 'stage1' ? 0 : facetsTotal,
+    facetsCovered: contract === 'stage1' ? 0 : facetsCovered,
+    extraAtomicCount: contract === 'stage1' ? 0 : extraAtomicCount,
+    missedFacets: contract === 'stage1' ? [] : missedFacets,
+    extraAtomic: contract === 'stage1' ? [] : extraAtomic,
+    stmtFaithTotal,
+    stmtFaithPassed,
+    atomicFaithTotal,
+    atomicFaithPassed,
+    unfaithful,
     groundingTotal: finalComponents.length,
     groundingPassed,
     splits,
@@ -449,6 +855,14 @@ ${candBlock || '(none)'}
     trueExtra,
     trueMissed,
     candidateCore,
+    stage1Ms,
+    stage2Ms,
+    stage1CostUsd,
+    stage2CostUsd,
+    stage1InputTokens,
+    stage1OutputTokens,
+    stage2InputTokens,
+    stage2OutputTokens,
   }
 }
 
@@ -470,7 +884,7 @@ function getArg(args: string[], flag: string): string | null {
   return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : null
 }
 
-function printHistory() {
+function printHistory(goldenFilter: string | null, contractFilter: string | null) {
   if (!existsSync(EXPERIMENTS_PATH)) {
     console.log('No experiments logged yet.')
     return
@@ -483,44 +897,96 @@ function printHistory() {
     console.log('No experiments logged yet.')
     return
   }
-  console.log('\nVersion | Split   | F1    | Prec  | Rec   | Ground | Spl/Mrg/Ext/Mis | Decision | Strategy & Hypothesis')
-  console.log('--------+---------+-------+-------+-------+--------+-----------------+----------+----------------------')
-  for (const line of lines) {
-    const e = JSON.parse(line) as ExperimentEntry
+  const entries = lines
+    .map((l) => JSON.parse(l) as ExperimentEntry)
+    .filter((e) => !goldenFilter || (e.goldenVersion ?? 'v1') === goldenFilter)
+    .filter((e) => !contractFilter || (e.contract ?? 'legacy') === contractFilter)
+
+  console.log('\nGolden | Contract      | Version | Split   | F1    | Prec  | Rec   | AtomR | AtomP | StFth | AtFth | Ground | Lat   | Cost   | Spl/Mrg/Ext/Mis | Decision | Strategy & Hypothesis')
+  console.log('-------+---------------+---------+---------+-------+-------+-------+-------+-------+-------+-------+--------+-------+--------+-----------------+----------+----------------------')
+  for (const e of entries) {
+    const gv = (e.goldenVersion ?? 'v1').padEnd(6)
+    const ct = (e.contract ?? 'legacy').padEnd(13)
+    const ar = e.facetRecall !== undefined ? `${(e.facetRecall * 100).toFixed(0).padStart(4)}%` : '   - '
+    const ap = e.atomicPrecision !== undefined ? `${(e.atomicPrecision * 100).toFixed(0).padStart(4)}%` : '   - '
+    const sfVal = e.stmtFaithfulness ?? e.quoteFaithfulness
+    const sf = sfVal !== undefined ? `${(sfVal * 100).toFixed(0).padStart(4)}%` : '   - '
+    const af = e.atomicFaithfulness !== undefined ? `${(e.atomicFaithfulness * 100).toFixed(0).padStart(4)}%` : '   - '
+    const lat = e.avgLatencyMs !== undefined ? `${(e.avgLatencyMs / 1000).toFixed(1).padStart(4)}s` : '  -  '
+    const cost = e.avgCostUsd !== undefined ? `$${e.avgCostUsd.toFixed(3)}`.padStart(6) : '   -  '
     const counts = `${e.totalSplits}/${e.totalMerges}/${e.totalExtra}/${e.totalMissed}`
     const strat = [e.strategy ? `[${e.strategy}]` : '', e.hypothesis ?? ''].filter(Boolean).join(' ')
     console.log(
-      `${e.version.padEnd(7)} | ${e.split.padEnd(7)} | ${e.f1.toFixed(3)} | ${e.precision.toFixed(3)} | ${e.recall.toFixed(3)} | ${(e.groundingRate * 100).toFixed(0).padStart(5)}% | ${counts.padEnd(15)} | ${(e.decision ?? '-').padEnd(8)} | ${strat}`,
+      `${gv} | ${ct} | ${e.version.padEnd(7)} | ${e.split.padEnd(7)} | ${e.f1.toFixed(3)} | ${e.precision.toFixed(3)} | ${e.recall.toFixed(3)} | ${ar} | ${ap} | ${sf} | ${af} | ${(e.groundingRate * 100).toFixed(0).padStart(5)}% | ${lat} | ${cost} | ${counts.padEnd(15)} | ${(e.decision ?? '-').padEnd(8)} | ${strat}`,
     )
-    if (e.note) console.log(`        └─ note: ${e.note}`)
+    if (e.note) console.log(`         └─ note: ${e.note}`)
   }
 }
 
 async function main() {
   const args = process.argv.slice(2)
   if (args.includes('--history')) {
-    printHistory()
+    printHistory(getArg(args, '--golden'), getArg(args, '--contract'))
     return
   }
 
+  const atomicPromptPath = getArg(args, '--atomic-prompt')
   const promptPath = getArg(args, '--prompt')
-  if (!promptPath) {
+  const contractArg = getArg(args, '--contract') as Contract | null
+  const contract: Contract = contractArg ?? (!promptPath && atomicPromptPath ? 'stage2-atomic' : 'e2e-atomic')
+  if (contract !== 'stage2-atomic' && !promptPath) {
     console.error(
-      'Usage: npm run eval:hillclimb -- --prompt <path> [--split dev|holdout|all] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log --version vN --strategy <tag> --hypothesis <text> --decision kept|reverted|baseline]',
+      'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
     )
-    console.error('       npm run eval:hillclimb -- --history')
+    console.error('       npm run eval:hillclimb -- --history [--golden v2|v3] [--contract stage1|stage2-atomic|e2e-atomic]')
+    process.exit(1)
+  }
+  if (contract === 'stage2-atomic' && !atomicPromptPath) {
+    console.error('--atomic-prompt <path> is required when --contract stage2-atomic')
     process.exit(1)
   }
 
-  const cases = JSON.parse(readFileSync(GOLDEN_PATH, 'utf8')) as GoldenCase[]
-  const resolvedPrompt = resolve(promptPath)
-  const promptText = readFileSync(resolvedPrompt, 'utf8')
+  const goldenVersion = getArg(args, '--golden') ?? DEFAULT_GOLDEN
+  const goldenPath = join(GOLDEN_DIR, `${goldenVersion}.json`)
+  if (!existsSync(goldenPath)) {
+    console.error(`Golden set "${goldenVersion}" not found at ${goldenPath}`)
+    process.exit(1)
+  }
 
-  const lint = lintPrompt(promptText, cases)
-  console.log(`Prompt lint (${basename(resolvedPrompt)}): ${lint.words}/${MAX_PROMPT_WORDS} words — ${lint.ok ? 'PASS' : 'FAIL'}`)
-  if (!lint.ok) {
-    for (const err of lint.errors) console.error(`  ✗ ${err}`)
-    if (!args.includes('--no-lint')) process.exit(1)
+  const cases = JSON.parse(readFileSync(goldenPath, 'utf8')) as GoldenCase[]
+  let promptText = ''
+  let resolvedPrompt = ''
+  let promptWords = 0
+  if (promptPath) {
+    resolvedPrompt = resolve(promptPath)
+    promptText = readFileSync(resolvedPrompt, 'utf8')
+    const lint = lintPrompt(promptText, cases)
+    promptWords = lint.words
+    console.log(`Prompt lint (${basename(resolvedPrompt)}, golden=${goldenVersion}): ${lint.words}/${MAX_PROMPT_WORDS} words — ${lint.ok ? 'PASS' : 'FAIL'}`)
+    if (!lint.ok) {
+      for (const err of lint.errors) console.error(`  ✗ ${err}`)
+      if (!args.includes('--no-lint')) process.exit(1)
+    }
+  }
+
+  const atomicModel = getArg(args, '--atomic-model') ?? FAST_MODEL
+  let atomicConfig: { prompt: string; model: string } | undefined
+  if (atomicPromptPath) {
+    const resolvedAtomic = resolve(atomicPromptPath)
+    const atomicText = readFileSync(resolvedAtomic, 'utf8')
+    const atomicLint = lintPrompt(atomicText, cases)
+    if (!promptPath) {
+      resolvedPrompt = resolvedAtomic
+      promptWords = atomicLint.words
+    }
+    console.log(
+      `Atomic lint (${basename(resolvedAtomic)}, golden=${goldenVersion}, model=${atomicModel}): ${atomicLint.words}/${MAX_PROMPT_WORDS} words — ${atomicLint.ok ? 'PASS' : 'FAIL'}`,
+    )
+    if (!atomicLint.ok) {
+      for (const err of atomicLint.errors) console.error(`  ✗ ${err}`)
+      if (!args.includes('--no-lint')) process.exit(1)
+    }
+    atomicConfig = { prompt: atomicText, model: atomicModel }
   }
   if (args.includes('--lint-only')) return
 
@@ -539,15 +1005,24 @@ async function main() {
     process.exit(1)
   }
 
-  console.log(`Evaluating ${selected.length} ${splitArg} case(s) × ${runs} run(s) with model=${JUDGE_MODEL} (concurrency=${concurrency})...\n`)
+  const modelDesc =
+    contract === 'stage2-atomic'
+      ? atomicModel
+      : atomicConfig
+        ? `${JUDGE_MODEL} + Stage2(${atomicConfig.model})`
+        : JUDGE_MODEL
+  console.log(`Evaluating ${selected.length} ${splitArg} case(s) (golden=${goldenVersion}, contract=${contract}) × ${runs} run(s) with model=${modelDesc} (concurrency=${concurrency})...\n`)
 
   const allRunScores: NodeScore[][] = []
   for (let r = 0; r < runs; r++) {
     if (runs > 1) console.log(`--- Run ${r + 1}/${runs} ---`)
     const scores = await runPool(selected, concurrency, async (c) => {
-      const s = await evaluateNode(promptText, c)
+      const s = await evaluateNode(promptText, c, contract, atomicConfig)
+      const atomStr = s.facetsTotal > 0 ? `  atom=${s.facetsCovered}/${s.facetsTotal}(+${s.extraAtomicCount})` : ''
+      const sfStr = s.stmtFaithTotal > 0 ? `  stFth=${s.stmtFaithPassed}/${s.stmtFaithTotal}` : ''
+      const afStr = s.atomicFaithTotal > 0 ? `  atFth=${s.atomicFaithPassed}/${s.atomicFaithTotal}` : ''
       console.log(
-        `  ${s.term.padEnd(38)} F1=${s.f1.toFixed(2)} (P=${s.precision.toFixed(2)} R=${s.recall.toFixed(2)})  core=${s.candidateCoreCount}/${s.goldenCount}  ground=${s.groundingPassed}/${s.groundingTotal}  spl=${s.splits.length} mrg=${s.merges.length} ext=${s.trueExtra.length} mis=${s.trueMissed.length}`,
+        `  ${s.term.padEnd(38)} F1=${s.f1.toFixed(2)} (P=${s.precision.toFixed(2)} R=${s.recall.toFixed(2)})  core=${s.candidateCoreCount}/${s.goldenCount}${atomStr}${sfStr}${afStr}  ground=${s.groundingPassed}/${s.groundingTotal}  spl=${s.splits.length} mrg=${s.merges.length} ext=${s.trueExtra.length} mis=${s.trueMissed.length}`,
       )
       return s
     })
@@ -563,6 +1038,17 @@ async function main() {
   const totalMatched = flat.reduce((a, s) => a + s.matched, 0)
   const totalKindMatches = flat.reduce((a, s) => a + s.kindMatches, 0)
   const kindAccuracy = totalMatched > 0 ? totalKindMatches / totalMatched : 0
+  const totalFacetsAll = flat.reduce((a, s) => a + s.facetsTotal, 0)
+  const totalFacetsCov = flat.reduce((a, s) => a + s.facetsCovered, 0)
+  const totalExtraAtomic = flat.reduce((a, s) => a + s.extraAtomicCount, 0)
+  const facetRecall = totalFacetsAll > 0 ? totalFacetsCov / totalFacetsAll : undefined
+  const atomicPrecision = totalFacetsCov + totalExtraAtomic > 0 ? totalFacetsCov / (totalFacetsCov + totalExtraAtomic) : undefined
+  const totalStmtFaithAll = flat.reduce((a, s) => a + s.stmtFaithTotal, 0)
+  const totalStmtFaithPass = flat.reduce((a, s) => a + s.stmtFaithPassed, 0)
+  const stmtFaithfulness = totalStmtFaithAll > 0 ? totalStmtFaithPass / totalStmtFaithAll : undefined
+  const totalAtomFaithAll = flat.reduce((a, s) => a + s.atomicFaithTotal, 0)
+  const totalAtomFaithPass = flat.reduce((a, s) => a + s.atomicFaithPassed, 0)
+  const atomicFaithfulness = totalAtomFaithAll > 0 ? totalAtomFaithPass / totalAtomFaithAll : undefined
   const totalGroundPassed = flat.reduce((a, s) => a + s.groundingPassed, 0)
   const totalGroundAll = flat.reduce((a, s) => a + s.groundingTotal, 0)
   const groundingRate = totalGroundAll > 0 ? totalGroundPassed / totalGroundAll : 1
@@ -573,23 +1059,63 @@ async function main() {
 
   console.log('\n=== SUMMARY ===')
   console.log(
-    `Macro F1: ${macroF1.toFixed(3)}  |  Precision: ${macroP.toFixed(3)}  |  Recall: ${macroR.toFixed(3)}  |  Kind Acc: ${(kindAccuracy * 100).toFixed(1)}%  |  Grounding: ${(groundingRate * 100).toFixed(1)}%`,
+    `Golden: ${goldenVersion}  |  Contract: ${contract}  |  Macro F1: ${macroF1.toFixed(3)}  |  Precision: ${macroP.toFixed(3)}  |  Recall: ${macroR.toFixed(3)}  |  Kind Acc: ${(kindAccuracy * 100).toFixed(1)}%`,
+  )
+  const atomicRecStr = facetRecall !== undefined ? `${(facetRecall * 100).toFixed(1)}% (${totalFacetsCov}/${totalFacetsAll})` : 'n/a'
+  const atomicPrecStr = atomicPrecision !== undefined ? `${(atomicPrecision * 100).toFixed(1)}% (+${totalExtraAtomic} extra)` : 'n/a'
+  const stmtFaithStr = stmtFaithfulness !== undefined ? `${(stmtFaithfulness * 100).toFixed(1)}% (${totalStmtFaithPass}/${totalStmtFaithAll})` : 'n/a'
+  const atomFaithStr = atomicFaithfulness !== undefined ? `${(atomicFaithfulness * 100).toFixed(1)}% (${totalAtomFaithPass}/${totalAtomFaithAll})` : 'n/a'
+  console.log(
+    `Atomic Rec: ${atomicRecStr}  |  Atomic Prec: ${atomicPrecStr}  |  Stmt Faith: ${stmtFaithStr}  |  Atomic Faith: ${atomFaithStr}  |  Grounding: ${(groundingRate * 100).toFixed(1)}%`,
   )
   console.log(`Errors (across ${flat.length} node-runs): splits=${totalSplits}  merges=${totalMerges}  true_extra=${totalExtra}  true_missed=${totalMissed}`)
+  const avgS1Ms = avg(flat.map((s) => s.stage1Ms ?? 0))
+  const avgS1Cost = avg(flat.map((s) => s.stage1CostUsd ?? 0))
+  const avgS1In = avg(flat.map((s) => s.stage1InputTokens ?? 0))
+  const avgS1Out = avg(flat.map((s) => s.stage1OutputTokens ?? 0))
+  const s2Items = flat.filter((s) => s.stage2Ms !== undefined)
+  const avgS2Ms = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2Ms ?? 0)) : 0
+  const avgS2Cost = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2CostUsd ?? 0)) : 0
+  const avgS2In = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2InputTokens ?? 0)) : 0
+  const avgS2Out = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2OutputTokens ?? 0)) : 0
+  const avgTotalMs = avgS1Ms + avgS2Ms
+  const avgTotalCost = avgS1Cost + avgS2Cost
+  const avgTotalIn = avgS1In + avgS2In
+  const avgTotalOut = avgS1Out + avgS2Out
+  if (s2Items.length > 0) {
+    console.log(
+      `Cost/Latency avg per node: Total=${(avgTotalMs / 1000).toFixed(1)}s $${avgTotalCost.toFixed(4)} (${Math.round(avgTotalIn)} in / ${Math.round(avgTotalOut)} out)  |  Stage1=${(avgS1Ms / 1000).toFixed(1)}s $${avgS1Cost.toFixed(4)}  |  Stage2=${(avgS2Ms / 1000).toFixed(1)}s $${avgS2Cost.toFixed(4)}`,
+    )
+  } else {
+    console.log(
+      `Cost/Latency avg per node: ${(avgTotalMs / 1000).toFixed(1)}s  |  $${avgTotalCost.toFixed(4)} (${Math.round(avgTotalIn)} in / ${Math.round(avgTotalOut)} out)`,
+    )
+  }
 
   // Print detailed error diffs for the last run (only for dev or explicit --only, to keep holdout blind unless requested).
   if (splitArg !== 'holdout' || args.includes('--show-diffs')) {
     const last = allRunScores[allRunScores.length - 1]
     console.log('\n=== DIFFS ===')
     for (const s of last) {
-      if (s.splits.length === 0 && s.merges.length === 0 && s.trueExtra.length === 0 && s.trueMissed.length === 0) {
+      if (
+        s.splits.length === 0 &&
+        s.merges.length === 0 &&
+        s.trueExtra.length === 0 &&
+        s.trueMissed.length === 0 &&
+        s.missedFacets.length === 0 &&
+        s.extraAtomic.length === 0 &&
+        s.unfaithful.length === 0
+      ) {
         continue
       }
       console.log(`\n• ${s.term} (F1=${s.f1.toFixed(2)}, cand=${s.candidateCoreCount}, gold=${s.goldenCount}):`)
-      for (const sp of s.splits) console.log(`    [SPLIT]  golden "${sp.goldenLabel}" -> extra: ${sp.extraLabels.join(', ')} (${sp.note})`)
-      for (const mg of s.merges) console.log(`    [MERGE]  cand "${mg.candidateLabel}" absorbed golden: ${mg.extraGoldenLabels.join(', ')} (${mg.note})`)
-      for (const ex of s.trueExtra) console.log(`    [EXTRA]  (${ex.kind}) ${ex.label}: ${ex.statement}`)
-      for (const ms of s.trueMissed) console.log(`    [MISSED] (${ms.kind}) ${ms.label}: ${ms.statement}`)
+      for (const sp of s.splits) console.log(`    [SPLIT]    golden "${sp.goldenLabel}" -> extra: ${sp.extraLabels.join(', ')} (${sp.note})`)
+      for (const mg of s.merges) console.log(`    [MERGE]    cand "${mg.candidateLabel}" absorbed golden: ${mg.extraGoldenLabels.join(', ')} (${mg.note})`)
+      for (const ex of s.trueExtra) console.log(`    [EXTRA]    (${ex.kind}) ${ex.label}: ${ex.statement}`)
+      for (const ms of s.trueMissed) console.log(`    [MISSED]   (${ms.kind}) ${ms.label}: ${ms.statement}`)
+      for (const mf of s.missedFacets) console.log(`    [ATOMIC-]  "${mf.goldenLabel}" (cand "${mf.candidateLabel}") missed: ${mf.missing.join('; ')}`)
+      for (const ea of s.extraAtomic) console.log(`    [ATOMIC+]  "${ea.goldenLabel}" (cand "${ea.candidateLabel}") extra: ${ea.extra.join('; ')}`)
+      for (const uf of s.unfaithful) console.log(`    [DRIFT]    "${uf.label}": ${uf.note}`)
     }
   } else {
     console.log('\n(Holdout per-node diffs hidden to prevent overfitting. Pass --show-diffs only for final audit.)')
@@ -598,8 +1124,15 @@ async function main() {
   // Save full run JSON artifact under evals/components/runs/ (gitignored).
   mkdirSync(RUNS_DIR, { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const runFile = join(RUNS_DIR, `hillclimb-${basename(resolvedPrompt, '.txt')}-${splitArg}-${stamp}.json`)
-  writeFileSync(runFile, JSON.stringify({ promptPath: resolvedPrompt, split: splitArg, runs, macroF1, macroP, macroR, allRunScores }, null, 2))
+  const runFile = join(RUNS_DIR, `hillclimb-${goldenVersion}-${contract}-${basename(resolvedPrompt, '.txt')}-${splitArg}-${stamp}.json`)
+  writeFileSync(
+    runFile,
+    JSON.stringify(
+      { goldenVersion, contract, promptPath: resolvedPrompt, split: splitArg, runs, macroF1, macroP, macroR, facetRecall, atomicPrecision, stmtFaithfulness, atomicFaithfulness, allRunScores },
+      null,
+      2,
+    ),
+  )
   console.log(`\nSaved detailed run -> ${runFile}`)
 
   if (args.includes('--log')) {
@@ -609,11 +1142,13 @@ async function main() {
     }
     const entry: ExperimentEntry = {
       timestamp: new Date().toISOString(),
+      goldenVersion,
+      contract,
       version: getArg(args, '--version') ?? basename(resolvedPrompt, '.txt'),
       parent: getArg(args, '--parent'),
-      promptFile: promptPath,
-      promptWords: lint.words,
-      model: JUDGE_MODEL,
+      promptFile: promptPath ?? atomicPromptPath ?? '',
+      promptWords,
+      model: modelDesc,
       split: splitArg,
       runs,
       strategy: getArg(args, '--strategy'),
@@ -624,15 +1159,23 @@ async function main() {
       precision: Number(macroP.toFixed(3)),
       recall: Number(macroR.toFixed(3)),
       kindAccuracy: Number(kindAccuracy.toFixed(3)),
+      ...(facetRecall !== undefined ? { facetRecall: Number(facetRecall.toFixed(3)) } : {}),
+      ...(atomicPrecision !== undefined ? { atomicPrecision: Number(atomicPrecision.toFixed(3)) } : {}),
+      ...(stmtFaithfulness !== undefined ? { stmtFaithfulness: Number(stmtFaithfulness.toFixed(3)) } : {}),
+      ...(atomicFaithfulness !== undefined ? { atomicFaithfulness: Number(atomicFaithfulness.toFixed(3)) } : {}),
       groundingRate: Number(groundingRate.toFixed(3)),
       totalSplits,
       totalMerges,
       totalExtra,
       totalMissed,
+      avgLatencyMs: Math.round(avgTotalMs),
+      avgCostUsd: Number(avgTotalCost.toFixed(4)),
+      avgInputTokens: Math.round(avgTotalIn),
+      avgOutputTokens: Math.round(avgTotalOut),
       perNodeF1,
     }
     appendFileSync(EXPERIMENTS_PATH, `${JSON.stringify(entry)}\n`)
-    console.log(`Logged experiment "${entry.version}" -> ${EXPERIMENTS_PATH}`)
+    console.log(`Logged experiment "${entry.version}" (golden=${goldenVersion}) -> ${EXPERIMENTS_PATH}`)
   }
 }
 

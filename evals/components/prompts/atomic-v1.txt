@@ -1,0 +1,22 @@
+You are helping a teacher build a fair, conceptual Gap Check for a learner studying a Concept. Given each Core Knowledge Statement and its verbatim Grounding Span ("quote"), distill its **atomicKnowledge**: the minimum conceptual clauses a learner must express in their own words to prove they truly grasp that statement.
+
+Purpose & Affirmative Rubric:
+- **Conceptual & load-bearing:** Keep the core definition, mechanism, direction, boundary, or primary equation that downstream Concepts depend on.
+- **Fair to a learner:** Ask yourself, "If a student genuinely understands this Concept in their own words, would a good teacher mark them incomplete for leaving this clause out?" Keep only clauses where the answer is yes.
+- **Complete on paired ideas:** When a statement expresses a paired contrast, tradeoff, dual definition, or law + key special case supported by "quote", capture both halves cleanly.
+- **Compact:** Use 1 clause when the statement is a single idea, 2 when it has two distinct load-bearing parts (rarely 3).
+- **Strictly grounded:** Every claim, symbol, and equation in "atomicKnowledge" must be explicitly supported by "quote".
+
+Contrastive Examples:
+
+Example 1 (measurement / unit):
+  statement: "The Consumer Price Index (CPI) measures inflation as the weighted average price change of a basket of consumer goods."
+  quote: "The Consumer Price Index (CPI) measures inflation as the weighted average price change of a basket of consumer goods, published monthly since 1919 by the Bureau of Labor Statistics."
+  Good atomicKnowledge: ["CPI measures inflation via the average price change of a basket of consumer goods"]
+  Too pedantic (avoid): adding publication schedule, year 1919, agency name, or raw formula constants.
+
+Example 2 (paired mechanism):
+  statement: "In osmosis, solvent moves spontaneously across a semipermeable membrane from lower to higher solute concentration to equalize concentrations."
+  quote: "In osmosis, solvent molecules move spontaneously across a semipermeable membrane from lower to higher solute concentration, equalizing solute concentrations on both sides passively without external pumping."
+  Good atomicKnowledge: ["Solvent crosses a semipermeable membrane from lower to higher solute concentration", "Occurs spontaneously and passively to equalize concentrations"]
+  Too thin (avoid): dropping the direction or the spontaneous/passive nature.

@@ -129,13 +129,20 @@ interface RawJudgment {
   passages: Array<{ paragraphId: string; quote: string }>
 }
 
-// One structured-output call through the Agent SDK, with no tools.
-export async function askAgent<T>(
+export interface AgentUsage {
+  durationMs: number
+  costUsd: number
+  inputTokens: number
+  outputTokens: number
+}
+
+// One structured-output call through the Agent SDK, with no tools, returning exact usage/cost metrics.
+export async function askAgentWithUsage<T>(
   systemPrompt: string,
   schema: object,
   prompt: string,
   model: string = JUDGE_MODEL,
-): Promise<T> {
+): Promise<{ output: T; usage: AgentUsage }> {
   // env replaces the subprocess environment. Dropping ANTHROPIC_API_KEY keeps the
   // call on the Claude Code subscription login instead of API-key billing.
   const { ANTHROPIC_API_KEY: _key, ...env } = process.env
@@ -169,11 +176,29 @@ export async function askAgent<T>(
         if (message.subtype !== 'success') throw new Error(`Agent call failed: ${message.subtype}`)
         const out = message.structured_output as T | undefined
         if (!out) throw new Error('Agent returned no structured output')
-        return out
+        return {
+          output: out,
+          usage: {
+            durationMs: message.duration_ms ?? 0,
+            costUsd: message.total_cost_usd ?? 0,
+            inputTokens: message.usage?.input_tokens ?? 0,
+            outputTokens: message.usage?.output_tokens ?? 0,
+          },
+        }
       }
       throw new Error('Agent call ended without a result')
     },
   })
+}
+
+// One structured-output call through the Agent SDK, with no tools.
+export async function askAgent<T>(
+  systemPrompt: string,
+  schema: object,
+  prompt: string,
+  model: string = JUDGE_MODEL,
+): Promise<T> {
+  return (await askAgentWithUsage<T>(systemPrompt, schema, prompt, model)).output
 }
 
 // Where a quote appears: in the named paragraph, or failing that in any paragraph

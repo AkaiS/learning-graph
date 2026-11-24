@@ -1,0 +1,762 @@
+[
+  {
+    "term": "Force",
+    "articleTitle": "Force",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of force",
+        "statement": "A force is an influence or action that can change an object's velocity (motion) or shape.",
+        "kind": "identity",
+        "mustInclude": [
+          "influence/action that can change an object's velocity (motion) or shape"
+        ]
+      },
+      {
+        "label": "Vector nature (magnitude and direction)",
+        "statement": "Force is a vector quantity, meaning both its magnitude and direction matter.",
+        "kind": "identity",
+        "mustInclude": [
+          "vector quantity having both magnitude and direction"
+        ]
+      },
+      {
+        "label": "SI unit newton",
+        "statement": "The SI unit of force is the newton (N).",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is the newton (N)"
+        ]
+      },
+      {
+        "label": "Force changes motion, not sustains it",
+        "statement": "Force is needed to change an object's motion (accelerate it), not to maintain constant velocity.",
+        "kind": "boundary",
+        "mustInclude": [
+          "force changes motion (accelerates), rather than being needed to sustain constant velocity"
+        ]
+      },
+      {
+        "label": "Net force equals rate of change of momentum",
+        "statement": "The net force on an object equals the rate of change of its momentum (F = dp/dt), which reduces to F = ma for constant mass.",
+        "kind": "rule",
+        "mustInclude": [
+          "net force equals rate of change of momentum (F = dp/dt)",
+          "reduces to F = ma for constant mass"
+        ]
+      },
+      {
+        "label": "Forces add as vectors",
+        "statement": "Multiple forces acting on an object combine by vector addition into a single resultant (net) force.",
+        "kind": "rule",
+        "mustInclude": [
+          "multiple forces combine by vector addition into a single resultant (net) force"
+        ]
+      },
+      {
+        "label": "Forces are mutual interactions in equal-and-opposite pairs",
+        "statement": "Every force is an interaction between two bodies, occurring in equal-and-opposite pairs so no force acts on only one object.",
+        "kind": "identity",
+        "mustInclude": [
+          "interaction between two bodies",
+          "occurs in equal-and-opposite pairs"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Electric charge",
+    "articleTitle": "Electric charge",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition and symbol",
+        "statement": "Electric charge (symbol q or Q) is a physical property of matter that causes it to experience a force in an electromagnetic field.",
+        "kind": "identity",
+        "mustInclude": [
+          "physical property of matter that causes it to experience a force in an electromagnetic field"
+        ]
+      },
+      {
+        "label": "Two signs; like repel, unlike attract",
+        "statement": "Electric charge comes in positive and negative signs: like charges repel, unlike charges attract, and equal amounts yield a neutral object.",
+        "kind": "identity",
+        "mustInclude": [
+          "two signs: positive and negative",
+          "like charges repel and unlike charges attract"
+        ]
+      },
+      {
+        "label": "SI unit coulomb",
+        "statement": "The SI unit of electric charge is the coulomb (C).",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is the coulomb (C)"
+        ]
+      },
+      {
+        "label": "Quantization of charge",
+        "statement": "Free electric charge comes only in integer multiples of the elementary charge e.",
+        "kind": "rule",
+        "mustInclude": [
+          "quantized in integer multiples of the elementary charge e"
+        ]
+      },
+      {
+        "label": "Carriers and net charge in matter",
+        "statement": "In ordinary matter, electrons carry negative charge and protons carry positive charge, so an object's net charge depends on the balance of electrons and protons.",
+        "kind": "identity",
+        "mustInclude": [
+          "electrons carry negative charge and protons carry positive charge",
+          "net charge depends on the balance of protons and electrons"
+        ]
+      },
+      {
+        "label": "Conservation of charge",
+        "statement": "The total electric charge of an isolated system remains constant over time.",
+        "kind": "rule",
+        "mustInclude": [
+          "total electric charge of an isolated system is conserved (remains constant)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Electrostatic induction",
+    "articleTitle": "Electrostatic induction",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of electrostatic induction",
+        "statement": "Electrostatic induction is the redistribution of electric charge within an object caused by the influence of nearby electric charges.",
+        "kind": "identity",
+        "mustInclude": [
+          "redistribution of electric charge within an object",
+          "caused by nearby electric charges (without direct contact)"
+        ]
+      },
+      {
+        "label": "Mechanism of charge separation",
+        "statement": "A nearby charge pushes or pulls mobile charges in a conductor so that the near side acquires the opposite sign and the far side acquires the same sign.",
+        "kind": "identity",
+        "mustInclude": [
+          "mobile charges move so the near side gets the opposite sign and the far side gets the same sign"
+        ]
+      },
+      {
+        "label": "Net charge conserved and effect reversible",
+        "statement": "Induction only rearranges existing charge without changing the object's net charge, and the separation disappears when the inducing charge is removed.",
+        "kind": "rule",
+        "mustInclude": [
+          "does not change the object's net charge",
+          "reversible (disappears when the inducing charge is removed)"
+        ]
+      },
+      {
+        "label": "Induced charges cancel the interior field",
+        "statement": "Charges redistribute in a conductor until the induced charges cancel the external electric field inside it, bringing charge motion to a stop.",
+        "kind": "rule",
+        "mustInclude": [
+          "induced charges cancel the external electric field inside the conductor"
+        ]
+      },
+      {
+        "label": "Permanent charging by grounding",
+        "statement": "Briefly grounding a conductor while an inducing charge is nearby leaves it with a permanent net charge of the opposite sign.",
+        "kind": "rule",
+        "mustInclude": [
+          "grounding while the inducing charge is present leaves a permanent net charge of the opposite sign"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Electric field",
+    "articleTitle": "Electric field",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition and vector nature",
+        "statement": "The electric field is a vector field giving, at each point in space, the electric force per unit charge on a small stationary positive test charge.",
+        "kind": "identity",
+        "mustInclude": [
+          "vector field",
+          "electric force per unit charge on a positive test charge"
+        ]
+      },
+      {
+        "label": "SI unit (V/m or N/C)",
+        "statement": "The SI unit of the electric field is volts per meter (V/m), equivalently newtons per coulomb (N/C).",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is V/m or N/C"
+        ]
+      },
+      {
+        "label": "Force on a charge F = qE",
+        "statement": "A charge q placed in an electric field E experiences an electric force F = qE.",
+        "kind": "rule",
+        "mustInclude": [
+          "force on a charge q in field E is F = qE"
+        ]
+      },
+      {
+        "label": "Point-charge field direction and inverse-square falloff",
+        "statement": "The electric field of a point charge points away from positive charges and toward negative charges, with strength falling off as 1/r².",
+        "kind": "rule",
+        "mustInclude": [
+          "points away from positive charges and toward negative charges",
+          "strength falls off as 1/r² (inverse-square)"
+        ]
+      },
+      {
+        "label": "Superposition of electric fields",
+        "statement": "The total electric field from multiple charges is the vector sum of the electric fields produced by each charge individually.",
+        "kind": "rule",
+        "mustInclude": [
+          "total electric field is the vector sum of individual fields (superposition)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Electric potential",
+    "articleTitle": "Electric potential",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as potential energy (work) per unit charge",
+        "statement": "Electric potential (V or φ) is a scalar field giving the electric potential energy per unit charge at a point (U = qV), equal to the work per unit charge to bring a test charge from a reference point.",
+        "kind": "identity",
+        "mustInclude": [
+          "scalar field",
+          "electric potential energy (or work) per unit charge"
+        ]
+      },
+      {
+        "label": "SI unit volt (J/C)",
+        "statement": "Electric potential is measured in volts (V), equal to joules per coulomb (J/C).",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is the volt (V), equal to J/C"
+        ]
+      },
+      {
+        "label": "Arbitrary zero reference; only differences are physical",
+        "statement": "Electric potential is defined only up to an additive constant, so a zero reference (such as infinity or earth) is chosen arbitrarily and only potential differences are physically meaningful.",
+        "kind": "boundary",
+        "mustInclude": [
+          "zero reference point is arbitrary (defined up to an additive constant)",
+          "only potential differences are physically meaningful"
+        ]
+      },
+      {
+        "label": "Field points downhill from high to low potential",
+        "statement": "In electrostatics, the electric field equals the negative gradient of the electric potential (E = −∇V), pointing from higher to lower potential.",
+        "kind": "rule",
+        "mustInclude": [
+          "electric field is the negative gradient of potential (E = −∇V), pointing from high to low potential"
+        ]
+      },
+      {
+        "label": "Point-charge potential scales as 1/r",
+        "statement": "The electric potential of a point charge scales as 1/r (V = Q / 4πε₀r).",
+        "kind": "rule",
+        "mustInclude": [
+          "point-charge potential scales inversely with distance (1/r)"
+        ]
+      },
+      {
+        "label": "Superposition of potentials",
+        "statement": "The total electric potential of multiple charges is the scalar sum of their individual potentials.",
+        "kind": "rule",
+        "mustInclude": [
+          "total potential is the scalar sum of individual potentials"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Electric current",
+    "articleTitle": "Electric current",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as flow of charged particles",
+        "statement": "Electric current is a flow of charged particles through a conductor or space, defined as the net rate of flow of electric charge through a surface.",
+        "kind": "identity",
+        "mustInclude": [
+          "flow of charged particles",
+          "net rate of charge flow through a surface"
+        ]
+      },
+      {
+        "label": "Mathematical formula (I = dQ/dt)",
+        "statement": "Mathematically, electric current is the time derivative of electric charge passing a surface (I = dQ/dt, or I = Q/t for steady current).",
+        "kind": "rule",
+        "mustInclude": [
+          "I = dQ/dt (or I = Q/t for steady flow)"
+        ]
+      },
+      {
+        "label": "SI unit ampere",
+        "statement": "Electric current is an SI base quantity measured in amperes (A), where one ampere equals one coulomb per second.",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is the ampere (A), equal to one coulomb per second"
+        ]
+      },
+      {
+        "label": "Charge carriers depend on medium",
+        "statement": "The moving particles that constitute electric current (charge carriers) depend on the medium: electrons in metals, electrons or holes in semiconductors, and ions in electrolytes.",
+        "kind": "identity",
+        "mustInclude": [
+          "charge carriers depend on the medium (e.g. electrons in metals, ions in electrolytes, electrons/holes in semiconductors)"
+        ]
+      },
+      {
+        "label": "Conventional current direction vs. electron flow",
+        "statement": "By convention, current points in the direction positive charge would flow—opposite to the motion of electrons in metal wires—and positive charge flowing one way is equivalent to equal negative charge flowing the opposite way.",
+        "kind": "boundary",
+        "mustInclude": [
+          "conventional current is the direction positive charge would flow (opposite to electron motion in metals)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Electrical resistance and conductance",
+    "articleTitle": "Electrical resistance and conductance",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of resistance and conductance",
+        "statement": "Electrical resistance measures an object's opposition to electric current, and conductance (its reciprocal, G = 1/R) measures the ease with which current flows through it.",
+        "kind": "identity",
+        "mustInclude": [
+          "resistance measures opposition to current",
+          "conductance is its reciprocal (G = 1/R), measuring ease of current flow"
+        ]
+      },
+      {
+        "label": "SI units ohm and siemens",
+        "statement": "Resistance is measured in ohms (Ω) and conductance is measured in siemens (S).",
+        "kind": "identity",
+        "mustInclude": [
+          "resistance in ohms (Ω) and conductance in siemens (S)"
+        ]
+      },
+      {
+        "label": "Defining ratio R = V/I, G = I/V",
+        "statement": "Resistance is the ratio of voltage across an object to the current through it (R = V/I), and conductance is the reciprocal (G = I/V).",
+        "kind": "rule",
+        "mustInclude": [
+          "R = V/I (and G = I/V)"
+        ]
+      },
+      {
+        "label": "Extensive property depending on material and geometry",
+        "statement": "Resistance is an extensive property of an object that depends on both its material and its shape/size (longer, thinner objects have higher resistance).",
+        "kind": "identity",
+        "mustInclude": [
+          "depends on both material and geometry/dimensions (extensive property)"
+        ]
+      },
+      {
+        "label": "Constant for ohmic elements, variable for non-ohmic",
+        "statement": "While resistance is constant for ohmic elements, non-ohmic elements still have a defined resistance that varies with the operating voltage or current.",
+        "kind": "boundary",
+        "mustInclude": [
+          "constant for ohmic elements",
+          "varies with voltage/current for non-ohmic elements"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Dielectric",
+    "articleTitle": "Dielectric",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as polarizable electrical insulator",
+        "statement": "A dielectric is an electrical insulator that can be polarized by an applied electric field.",
+        "kind": "identity",
+        "mustInclude": [
+          "electrical insulator that can be polarized by an applied electric field"
+        ]
+      },
+      {
+        "label": "Bound charge shift instead of free current",
+        "statement": "Unlike a conductor, a dielectric has no free charges to flow as steady current; instead, its charges shift slightly from equilibrium to create an internal polarization that opposes the applied field.",
+        "kind": "identity",
+        "mustInclude": [
+          "charges do not flow freely as steady current; they shift slightly from equilibrium (polarization)",
+          "internal polarization opposes/reduces the applied electric field"
+        ]
+      },
+      {
+        "label": "Distinction between insulator and dielectric",
+        "statement": "While 'insulator' emphasizes obstructing current flow, 'dielectric' emphasizes a material's polarizability and ability to store electrical energy in an electric field.",
+        "kind": "boundary",
+        "mustInclude": [
+          "insulator emphasizes blocking current while dielectric emphasizes polarizability / energy storage"
+        ]
+      },
+      {
+        "label": "Quantified by electric susceptibility and relative permittivity",
+        "statement": "How easily a dielectric polarizes in an electric field is quantified by its electric susceptibility (χe) and relative permittivity (εr).",
+        "kind": "rule",
+        "mustInclude": [
+          "polarizability quantified by electric susceptibility and/or relative permittivity"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Vertebra",
+    "articleTitle": "Vertebra",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as building block of the spine",
+        "statement": "A vertebra is an irregular bone that stacks with other vertebrae to form the vertebral column (spine) of vertebrates.",
+        "kind": "identity",
+        "mustInclude": [
+          "irregular bone that stacks to form the vertebral column (spine)"
+        ]
+      },
+      {
+        "label": "Two main structural parts: body and arch",
+        "statement": "A typical vertebra consists of an anterior load-bearing vertebral body (centrum) and a posterior vertebral (neural) arch.",
+        "kind": "identity",
+        "mustInclude": [
+          "anterior vertebral body (load-bearing)",
+          "posterior vertebral (neural) arch"
+        ]
+      },
+      {
+        "label": "Articulation provides strength, flexibility, and movement bounds",
+        "statement": "Vertebrae articulate with one another to provide structural strength and flexibility while shaping and limiting the spine's range of motion.",
+        "kind": "identity",
+        "mustInclude": [
+          "articulate with one another to give structural strength and flexibility / shape range of motion"
+        ]
+      },
+      {
+        "label": "Regional variation in size and shape",
+        "statement": "Vertebrae vary in size and proportion along the length of the spine to match local mechanical load and mobility needs.",
+        "kind": "boundary",
+        "mustInclude": [
+          "vary in size and shape along the spine according to local load/mobility"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Fan-in",
+    "articleTitle": "Fan-in",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as number of gate inputs",
+        "statement": "Fan-in is the number of inputs that a logic gate can accept.",
+        "kind": "identity",
+        "mustInclude": [
+          "number of inputs a logic gate can accept"
+        ]
+      },
+      {
+        "label": "Speed vs. circuit-depth tradeoff",
+        "statement": "Physical gates with larger fan-in are slower due to higher input capacitance from more complex input circuitry, even though higher fan-in reduces overall circuit depth.",
+        "kind": "rule",
+        "mustInclude": [
+          "larger fan-in makes physical gates slower (higher input capacitance)",
+          "larger fan-in reduces overall circuit depth"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Test particle",
+    "articleTitle": "Test particle",
+    "domain": "Electromagnetism",
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of test particle",
+        "statement": "A test particle (test charge) is an idealized object whose properties are negligible except the one being studied, and that property is too small to alter the behaviour of the rest of the system.",
+        "kind": "identity",
+        "mustInclude": [
+          "idealized model/object whose properties are negligible except the one being studied",
+          "the studied property is too small to alter the behaviour of the rest of the system"
+        ]
+      },
+      {
+        "label": "Test charge in electric fields",
+        "statement": "In electric-field settings, a test particle's key properties are its electric charge and mass, and it is called a test charge.",
+        "kind": "identity",
+        "mustInclude": [
+          "key properties are electric charge and mass",
+          "referred to as a test charge"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Energy",
+    "articleTitle": "Energy",
+    "domain": "Electromagnetism",
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as capacity to do work or transfer heat",
+        "statement": "Energy is a quantitative property transferred to a body or physical system, recognizable in the capacity to perform work and in the form of heat and light.",
+        "kind": "identity",
+        "mustInclude": [
+          "quantitative property transferred to a system, manifested in work, heat, or light"
+        ]
+      },
+      {
+        "label": "SI unit joule",
+        "statement": "The SI unit of energy is the joule (J).",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is the joule (J)"
+        ]
+      },
+      {
+        "label": "Conservation of energy",
+        "statement": "Energy is a conserved quantity: the total energy of an isolated system remains constant over time, though it can convert between forms.",
+        "kind": "rule",
+        "mustInclude": [
+          "total energy of an isolated system is conserved (cannot be created or destroyed, only converted)"
+        ]
+      },
+      {
+        "label": "Fundamental forms: kinetic and potential",
+        "statement": "All forms of energy can be classified into kinetic energy (associated with motion), potential energy (stored by position in a field or configuration), or combinations of the two.",
+        "kind": "identity",
+        "mustInclude": [
+          "kinetic energy (motion) and potential energy (position/configuration)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Voltage",
+    "articleTitle": "Voltage",
+    "domain": "Electromagnetism",
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as electric potential difference between two points",
+        "statement": "Voltage (ΔV, V, or U) is the difference in electric potential between two points, corresponding in a static field to the work per unit charge needed to move a positive test charge from one point to the other.",
+        "kind": "identity",
+        "mustInclude": [
+          "difference in electric potential between two points",
+          "work per unit charge to move a test charge between those points"
+        ]
+      },
+      {
+        "label": "SI unit volt (J/C)",
+        "statement": "The SI unit of voltage is the volt (V), equal to one joule of work per coulomb of charge.",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit is the volt (V), equal to J/C"
+        ]
+      },
+      {
+        "label": "Always relative to two points (reference/ground)",
+        "statement": "Because voltage is a difference between two points, citing a single-point voltage implicitly uses a common reference point such as ground.",
+        "kind": "boundary",
+        "mustInclude": [
+          "always measured between two points (single-point voltage implies a reference such as ground)"
+        ]
+      },
+      {
+        "label": "Direction of force and conventional current",
+        "statement": "Positive charges are pulled toward lower voltage and negative charges toward higher voltage, so conventional current in a wire or resistor flows from higher to lower voltage.",
+        "kind": "rule",
+        "mustInclude": [
+          "positive charges / conventional current move from higher to lower voltage (negative charges toward higher)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Ion",
+    "articleTitle": "Ion",
+    "domain": "Electromagnetism",
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as charged atom or molecule",
+        "statement": "An ion is an atom or molecule with a nonzero net electric charge because its total number of electrons does not equal its total number of protons.",
+        "kind": "identity",
+        "mustInclude": [
+          "atom or molecule with a nonzero net electric charge",
+          "unequal numbers of electrons and protons"
+        ]
+      },
+      {
+        "label": "Cations vs. anions",
+        "statement": "A cation is a positively charged ion (fewer electrons than protons), while an anion is a negatively charged ion (more electrons than protons).",
+        "kind": "identity",
+        "mustInclude": [
+          "cation is positively charged (fewer electrons than protons)",
+          "anion is negatively charged (more electrons than protons)"
+        ]
+      },
+      {
+        "label": "Net charge equals protons minus electrons",
+        "statement": "An ion's net electric charge (in units of elementary charge) equals its number of protons minus its number of electrons.",
+        "kind": "rule",
+        "mustInclude": [
+          "net charge equals number of protons minus number of electrons"
+        ]
+      },
+      {
+        "label": "Electrostatic attraction/repulsion and field deflection",
+        "statement": "As charged particles, ions attract opposite charges, repel like charges, and have their motion deflected by electric and magnetic fields.",
+        "kind": "identity",
+        "mustInclude": [
+          "attract opposite charges and repel like charges (and/or are deflected by electric/magnetic fields)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Magnetism",
+    "articleTitle": "Magnetism",
+    "domain": "Electromagnetism",
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as attraction/repulsion via a magnetic field",
+        "statement": "Magnetism is the class of physical phenomena occurring through a magnetic field, enabling objects to attract or repel one another, and is one of the two aspects of electromagnetism.",
+        "kind": "identity",
+        "mustInclude": [
+          "physical phenomena mediated by a magnetic field causing attraction/repulsion"
+        ]
+      },
+      {
+        "label": "Physical sources: currents and particle magnetic moments",
+        "statement": "Magnetic fields arise from electric currents (moving charges) and from the intrinsic magnetic moments of elementary particles.",
+        "kind": "identity",
+        "mustInclude": [
+          "electric currents (moving charges)",
+          "intrinsic magnetic moments of elementary particles"
+        ]
+      },
+      {
+        "label": "All matter responds magnetically (types of magnetism)",
+        "statement": "Every substance exhibits some magnetic response—such as ferromagnetism (strong attraction, permanent magnets), paramagnetism (weak attraction), or diamagnetism (weak repulsion)—classified by magnetic susceptibility.",
+        "kind": "identity",
+        "mustInclude": [
+          "all matter responds magnetically (e.g. ferromagnetism, paramagnetism, diamagnetism)"
+        ]
+      },
+      {
+        "label": "Dipole nature: inseparable north and south poles",
+        "statement": "All known magnets are dipoles with inseparable north and south poles (cutting a magnet produces smaller magnets rather than isolated monopoles), where opposite poles attract.",
+        "kind": "identity",
+        "mustInclude": [
+          "dipoles with inseparable north and south poles (no isolated monopoles)",
+          "opposite poles attract (like poles repel)"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Logic gate",
+    "articleTitle": "Logic gate",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as device performing a Boolean function",
+        "statement": "A logic gate is a device that implements a Boolean function, taking one or more binary inputs and producing a single binary output.",
+        "kind": "identity",
+        "mustInclude": [
+          "implements a Boolean function",
+          "one or more binary inputs to a single binary output"
+        ]
+      },
+      {
+        "label": "Seven basic logic gates",
+        "statement": "The seven basic logic gates are NOT, AND, OR, NAND, NOR, XOR, and XNOR.",
+        "kind": "identity",
+        "mustInclude": [
+          "basic logic gates (NOT, AND, OR, NAND, NOR, XOR, XNOR)"
+        ]
+      },
+      {
+        "label": "Composability via cascading",
+        "statement": "Logic gates can be cascaded to compose arbitrary Boolean functions.",
+        "kind": "rule",
+        "mustInclude": [
+          "can be cascaded/combined to compose arbitrary Boolean functions"
+        ]
+      },
+      {
+        "label": "Ideal vs. physical non-ideal gates",
+        "statement": "An ideal logic gate assumes zero rise time and unlimited fan-out, whereas physical gates (typically built from transistors/switches) have real electrical limits.",
+        "kind": "boundary",
+        "mustInclude": [
+          "ideal gates assume zero rise time / unlimited fan-out, whereas physical gates have real electrical limits"
+        ]
+      }
+    ]
+  },
+  {
+    "term": "Kyphosis",
+    "articleTitle": "Kyphosis",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as excessive convex spinal curvature",
+        "statement": "Kyphosis is an abnormally excessive convex (outward) curvature of the spine, typically in the thoracic or sacral regions, producing a bowing or slouching of the back.",
+        "kind": "identity",
+        "mustInclude": [
+          "abnormally excessive convex (outward) curvature of the spine"
+        ]
+      },
+      {
+        "label": "Normal vs. pathological angle threshold",
+        "statement": "A normal thoracic spine has a slight kyphotic curve of 20° to 45°; curvature exceeding 45° is considered pathological kyphosis (hyperkyphosis).",
+        "kind": "boundary",
+        "mustInclude": [
+          "normal thoracic curvature is 20°–45°; exceeding 45° is pathological"
+        ]
+      },
+      {
+        "label": "Distinction from lordosis and scoliosis",
+        "statement": "Kyphosis (excessive outward/convex curve) is distinct from lordosis (inward/concave curve of cervical or lumbar spine) and scoliosis (sideways spinal curve).",
+        "kind": "boundary",
+        "mustInclude": [
+          "distinct from lordosis (inward/concave) and scoliosis (sideways)"
+        ]
+      },
+      {
+        "label": "Severity grading by Cobb angle",
+        "statement": "The severity of kyphosis is measured and graded using the Cobb angle on a lateral radiograph.",
+        "kind": "identity",
+        "mustInclude": [
+          "measured/graded using the Cobb angle"
+        ]
+      }
+    ]
+  }
+]

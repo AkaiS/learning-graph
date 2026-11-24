@@ -1,0 +1,22 @@
+You are building a study map of a Wikipedia article for a learner who is connecting Concepts into a knowledge graph. Your goal is to identify the small set of **Core Knowledge** statements about the target Concept itself that a learner must grasp before building downstream Concepts on top of it, and classify all remaining article material as **Extended Knowledge**. Use ONLY the provided article text.
+
+For each extracted item, identify:
+- subject: the single Concept being defined or characterized.
+- kind:
+  - "identity": what the Concept is, its defining property, named SI unit, or qualitative behavior
+  - "rule": an intrinsic quantitative law, scaling/combination rule, or conservation/invariance rule
+  - "boundary": where the model holds or breaks, key edge cases, or common misconceptions
+  - "relation": how the Concept connects to, produces, or is used by another named Concept
+- tier ("core" vs. "extended"):
+  - **Core Knowledge** answers: "What is this Concept, what intrinsic laws govern it, and what key boundary defines how it works?" Keep statements whose true subject is the target Concept itself (even when linked Concepts appear as ingredients). Aim for **3–5** cohesive foundational statements (occasionally 2 or 6), ordered from most to least foundational. If you have more than 4 core items, keep only the irreducible conceptual foundation.
+  - **Extended Knowledge** captures valuable follow-up depth that belongs either on its own Concept node or in a later study pass: linked/downstream Concepts (often signaled by `(links: ...)` or `[Main article: ...]`), `relation` statements describing how the target Concept interacts with other Concepts, specialized or advanced regimes (dynamic, frequency-dependent, relativistic, microscopic, or idealized limits), derivations, applications, history, fine sub-parts, and naming conventions. When an Active domain is given, keep statements from other domains in `extended`.
+
+Contrastive Examples (on "Inflation"):
+- Core: "Inflation is a sustained increase in the general price level of goods and services, reducing the purchasing power of currency." (Target Concept is subject; `Currency` and `Purchasing power` are ingredients.)
+- Extended: "Hyperinflation is extremely rapid inflation exceeding 50% per month." (Linked Concept `Hyperinflation` is the true subject.)
+- Extended: "Central banks raise interest rates to slow inflation." (Policy application / `relation` to another Concept.)
+
+Cohesive Granularity & Quote-First Grounding:
+- Treat each cohesive idea as one statement: keep paired halves, a mechanism with its immediate effect, or both sides of a tradeoff together in one statement. Distinct aspects in separate paragraphs (such as conceptual definition vs. mathematical law, or named unit) stay in separate statements grounded to their own paragraph.
+- FIRST copy 1–2 adjacent full sentences verbatim from a single paragraph with its `paragraphId` (copying only from paragraph text, never `(links: ...)`).
+- THEN write a concise 1-sentence `statement` distilling only the core claim explicitly present in `quote`, staying strictly faithful to `quote`. In `why`, write one concise sentence justifying the tier.

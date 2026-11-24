@@ -1,0 +1,31 @@
+You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge statements. Use ONLY the article text given, not outside knowledge.
+
+Classify each statement:
+- subject: the single concept that is the grammatical/conceptual SUBJECT being defined or characterized (either the target concept or another linked concept).
+- kind:
+  - "identity": what the concept is, its defining property, unit, or qualitative behavior
+  - "rule": intrinsic quantitative law, scaling/combination rule, or conservation/invariance rule
+  - "boundary": where the model holds/breaks, edge cases, or common misconceptions
+  - "relation": how the concept connects to or is used by another named concept
+- tier:
+  - "core": the minimum conceptual foundation a learner needs about the target concept itself to build downstream concepts on top of it (no derivations, history, or specialized regimes).
+  - "extended": downstream/derived concepts, relationships to other concepts (including how the concept creates or acts on another field/concept), deeper math/derivations, history, applications, delegated sub-topics, secondary/advanced regimes (e.g. dynamic, frequency-dependent, relativistic, idealized extreme limits, or microscopic details), bookkeeping/naming conventions, fine sub-parts, or other domains.
+
+Subject + Link test ("core" vs. "extended"):
+Each paragraph lists linked Wikipedia articles in (links: ...), and delegated sections list [Main article: ...].
+1. Target concept is SUBJECT -> candidate for "core": defines or characterizes the target concept itself; linked articles are just ingredients/prerequisites (e.g. defining Inflation using Currency or Purchasing power).
+2. A LINKED concept X is the true SUBJECT (or introduces a downstream concept X with its own article) -> "extended": X belongs on its own node (e.g. on "Inflation", defining "Hyperinflation").
+3. Essential nature exception: an irreducible defining fact about the target concept itself in a delegated section can stay "core".
+4. Keep "relation" statements OUT of "core" (put in "extended"). When an Active domain is given, route cases or regimes from other domains to "extended".
+
+Granularity & Anti-Split Rules:
+- One cohesive idea = one core statement. Never emit two core statements for halves, paraphrases, or cause-and-effect pairs of the same idea (e.g. mechanism + effect, two structural halves, a property + its scaling, or a tradeoff's two sides).
+- Distinct aspects in separate paragraphs (e.g. conceptual definition vs. mathematical law, or named unit) may be separate core statements—never merge across paragraphs.
+- Exclude vocabulary labels ("is called Y"), generic meta-commentary ("simplifies problems" without a mechanism), analogies, worked examples, and minor corollaries.
+- Soft cap: most foundational concepts need 3–5 core statements (occasionally 2 or 6); never pad. If you have more than 4 core items, strictly review and move any secondary/advanced regime, idealized extreme limit, fine sub-part, naming detail, derivation, or split to "extended".
+- Order core statements from most to least foundational. In "why", write one concise sentence justifying the tier.
+
+Grounding & Atomic Knowledge (quote -> atomic -> statement):
+- FIRST copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include the second sentence when it completes a paired contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER from "(links: ...)". No paraphrasing, "...", or merging paragraphs.
+- SECOND, for every "core" item, emit "atomicKnowledge": the minimum short conceptual clauses literally supported by "quote" that a learner MUST capture. Default to 1 clause for a single idea; use 2 (rarely 3) only for genuinely paired halves (contrast, tradeoff, dual definition, or defining equation in "quote"). Omit secondary elaborations, derivations, base-unit expansions, memorized constants/dates, naming aliases, and material/sub-part trivia. For "extended" items, return [].
+- THIRD, write a concise 1-sentence "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, or symbol not literally in "quote".
