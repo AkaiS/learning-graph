@@ -26,3 +26,15 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Summary:**
   - Highlight the **outer fringe** (unmastered nodes whose current prerequisites are satisfied) on the graph and in **To do**, since unlocked nodes do not always align neatly with DAG rows.
   - On a failed challenge or `incorrect` / `partially_correct` explanation, surface unmastered or overdue prerequisites—and, only when hitting a wall, offer to add a missing off-graph prerequisite cited by the passage—without auto-populating the graph.
+
+## 4. Concept Edge Synthesis & Edge Completeness
+- **Status:** Idea (next synthesis experiment)
+- **Summary:** Use **Concept Edges** (discovered from Wikipedia or created by the learner, always defined by the learner) as the primary synthesis mechanism across Concepts. Today, edge descriptions only get a truthfulness **Note Verdict**; extract the expected relationship statements between two Concepts so learner-authored **Concept Edge** descriptions can also be **Gap Checked** for completeness.
+
+## 5. Textbook Diagnostic Questions (OpenStax)
+- **Status:** Idea
+- **Summary:** Use conceptual questions from textbooks such as OpenStax (cached locally in `evals/components/cache/openstax/` for University Physics) to validate and reinforce understanding of **Concept Edges** and the Concepts on their ends—especially as high-signal `apply` **Challenges** (or as a benchmark for generating them).
+
+## 6. Concept Subdomains
+- **Status:** Idea
+- **Summary:** Support hierarchical **Concept Domains** (subdomains) so broad subjects like Physics can encapsulate complex sub-disciplines (e.g., Electromagnetism, Classical Mechanics, Thermodynamics) that deserve their own magnifying glass while staying organized under the parent domain.
