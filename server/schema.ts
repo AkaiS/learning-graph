@@ -11,6 +11,8 @@ export const nodes = sqliteTable('nodes', {
   // When the user said they understand this node. Practice offers the first challenge
   // only after this. Cleared when a challenge on the node fails.
   understandingClaimedAt: text('understanding_claimed_at'),
+  // Result of the last explicit Gap Check when gaps were found. Cleared on 0-gap pass or claim.
+  lastGapCheck: text('last_gap_check', { mode: 'json' }),
 })
 
 export const edges = sqliteTable('edges', {
@@ -242,6 +244,7 @@ export const components = sqliteTable('components', {
   kind: text('kind').notNull(), // 'identity' | 'rule' | 'boundary' | 'relation'
   label: text('label').notNull(),
   statement: text('statement').notNull(),
+  atomicKnowledge: text('atomic_knowledge', { mode: 'json' }).$type<string[] | null>(),
   why: text('why').notNull(),
   passage: text('passage', { mode: 'json' }).notNull(), // JudgedPassage
   model: text('model').notNull(),

@@ -9,6 +9,8 @@ export interface GraphNode {
   createdAt: string
   // Understanding claim: when the user said they understand this node. Null = no claim.
   understandingClaimedAt: string | null
+  // Latest incomplete Gap Check (gaps.length > 0) from clicking "I understand this". Null when none or cleared.
+  lastGapCheck: GapCheck | null
 }
 
 // A center node and its member nodes. name is the center's article title.
@@ -158,11 +160,11 @@ export interface PracticeItem {
 }
 
 // How far the user has got with a node, for coloring the graph:
-// unexplained: no explanation yet.
-// needs_work: explanations, none judged Correct, and no understanding claim.
-// explained: at least one explanation judged Correct, no understanding claim yet.
-// claimed: the user made an understanding claim.
-export type NodeStatus = 'unexplained' | 'needs_work' | 'explained' | 'claimed'
+// unexplained: no notes yet.
+// explained: has notes, no incomplete understanding check or claim yet (uncolored).
+// needs_work: last understanding check found gaps, and no understanding claim yet (yellow).
+// claimed: the user made an understanding claim (green).
+export type NodeStatus = 'unexplained' | 'explained' | 'needs_work' | 'claimed'
 
 export interface Practice {
   items: PracticeItem[]

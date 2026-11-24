@@ -295,7 +295,7 @@ export function GraphPane(props: Props) {
       onBeforeDelete={async ({ nodes: doomed }) => {
         if (doomed.length === 0) return true
         const names = doomed.map((n) => `"${String(n.data.term)}"`).join(', ')
-        return window.confirm(`Delete ${names}? Its explanations and edges are deleted too.`)
+        return window.confirm(`Delete ${names}? Its notes and edges are deleted too.`)
       }}
       onNodesDelete={(ns) => props.onDeleteNodes(ns.map((n) => n.id))}
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
@@ -392,22 +392,22 @@ export function GraphPane(props: Props) {
 // Node colors by NodeStatus. Claimed uses the same green as a Correct verdict.
 const STATUS: Record<NodeStatus, { label: string; hint: string; node: string; swatch: string }> = {
   unexplained: {
-    label: 'No explanation',
-    hint: 'You haven’t written an explanation yet',
+    label: 'No notes',
+    hint: 'You haven’t written a note yet',
     node: '!border-dashed !border-muted-foreground/60 !text-muted-foreground',
     swatch: 'border-dashed border-muted-foreground/60',
   },
-  needs_work: {
-    label: 'Needs work',
-    hint: 'None of your explanations is judged Correct yet',
-    node: '!border-amber-500 !bg-amber-100 !text-amber-950 dark:!bg-amber-950 dark:!text-amber-100',
-    swatch: 'border-amber-500 bg-amber-100',
-  },
   explained: {
-    label: 'Explained',
-    hint: 'At least one explanation is judged Correct. Claim you understand it when you’re ready',
+    label: 'Has notes',
+    hint: 'You’ve written notes. Click “I understand this” when you’re ready',
     node: '',
     swatch: 'border-foreground bg-background',
+  },
+  needs_work: {
+    label: 'Gaps found',
+    hint: 'Your last understanding check found uncovered parts. Fill them in or claim anyway',
+    node: '!border-amber-500 !bg-amber-100 !text-amber-950 dark:!bg-amber-950 dark:!text-amber-100',
+    swatch: 'border-amber-500 bg-amber-100',
   },
   claimed: {
     label: 'Understood',

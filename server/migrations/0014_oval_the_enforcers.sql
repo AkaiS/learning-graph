@@ -1,0 +1,1 @@
+ALTER TABLE `nodes` ADD `last_gap_check` text;

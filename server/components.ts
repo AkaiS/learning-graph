@@ -10,56 +10,54 @@ import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
 // Bumped when the extraction contract changes so cached rows refresh automatically.
-const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v6`
+const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v25`
 
 type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
 type ComponentTier = 'core' | 'extended'
 
 interface RawComponent {
+  paragraphId: string
+  quote: string
+  atomicKnowledge: string[]
   label: string
   statement: string
   subject: string
-  why: string
   kind: ComponentKind
   tier: ComponentTier
-  paragraphId: string
-  quote: string
+  why: string
 }
 
-const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge components. Use ONLY the article text given, not outside knowledge.
+const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge statements. Use ONLY the article text given, not outside knowledge.
 
-Classify each component:
+Classify each statement:
 - subject: the single concept that is the grammatical/conceptual SUBJECT being defined or characterized (either the target concept or another linked concept).
 - kind:
-  - "identity": what the concept is, its defining property, representation/unit, or qualitative behavior
+  - "identity": what the concept is, its defining property, unit, or qualitative behavior
   - "rule": intrinsic quantitative law, scaling/combination rule, or conservation/invariance rule
   - "boundary": where the model holds/breaks, edge cases, or common misconceptions
   - "relation": how the concept connects to or is used by another named concept
 - tier:
   - "core": the minimum conceptual foundation a learner needs about the target concept itself to build downstream concepts on top of it (no derivations, history, or specialized regimes).
-  - "extended": downstream/derived concepts, relationships to other concepts, deeper math, history, applications, delegated sub-topics, secondary/advanced regimes (e.g. dynamic, frequency-dependent, or microscopic details), bookkeeping conventions, fine-grained sub-parts, or other domains.
+  - "extended": downstream/derived concepts, relationships to other concepts (including how the concept creates or acts on another field/concept), deeper math/derivations, history, applications, delegated sub-topics, secondary/advanced regimes (e.g. dynamic, frequency-dependent, relativistic, idealized extreme limits, or microscopic details), bookkeeping/naming conventions, fine sub-parts, or other domains.
 
 Subject + Link test ("core" vs. "extended"):
 Each paragraph lists linked Wikipedia articles in (links: ...), and delegated sections list [Main article: ...].
 1. Target concept is SUBJECT -> candidate for "core": defines or characterizes the target concept itself; linked articles are just ingredients/prerequisites (e.g. defining Inflation using Currency or Purchasing power).
-2. A LINKED concept X is the true SUBJECT (or the claim introduces a downstream concept X with its own article) -> "extended": the target concept is acting as a prerequisite to build X, so X belongs on its own node (e.g. on "Inflation", defining "Hyperinflation" or "Stagflation").
-3. Essential nature exception: a claim in a delegated section stating an irreducible defining fact about the target concept itself (not introducing a new named object) can stay "core".
-4. Keep "relation" components OUT of "core" (put in "extended"): relationships between two concepts belong on graph edges.
+2. A LINKED concept X is the true SUBJECT (or introduces a downstream concept X with its own article) -> "extended": X belongs on its own node (e.g. on "Inflation", defining "Hyperinflation").
+3. Essential nature exception: an irreducible defining fact about the target concept itself in a delegated section can stay "core".
+4. Keep "relation" statements OUT of "core" (put in "extended"). When an Active domain is given, route cases or regimes from other domains to "extended".
 
 Granularity & Anti-Split Rules:
-- One cohesive idea = one component. Never split a single idea into two core items:
-  - Keep a concept's definition, representation/type (e.g. scalar/vector, symbol), and immediate defining formula in ONE component—do not emit both a qualitative definition and its equivalent formula or restatement.
-  - Keep both halves of a tradeoff, cause-and-effect mechanism, or primary structural breakdown in ONE component rather than splitting sub-parts or consequences.
-  - Exception: how a quantity is measured (its named unit) may stand as its own component when substantive.
-- Before finalizing, merge any two core items that are halves, paraphrases, or qualitative/quantitative versions of the same idea.
-- Exclude vocabulary labels ("the study of X is called Y"), analogies, worked examples, and minor corollaries.
-- Soft cap: most foundational concepts need 3–5 core components (occasionally 2 or 6); never pad. If you have more than 4 core items, double-check that none is a secondary regime, convention, sub-part, or split of another item.
-- Order core components from most to least foundational.
-- In "why", write one concise sentence justifying the tier under the Subject + Link test.
+- One cohesive idea = one core statement. Never emit two core statements for halves, paraphrases, or cause-and-effect pairs of the same idea (e.g. mechanism + effect, two structural halves, a property + its scaling, or a tradeoff's two sides).
+- Distinct aspects in separate paragraphs (e.g. conceptual definition vs. mathematical law, or named unit) may be separate core statements—never merge across paragraphs.
+- Exclude vocabulary labels ("is called Y"), generic meta-commentary ("simplifies problems" without a mechanism), analogies, worked examples, and minor corollaries.
+- Soft cap: most foundational concepts need 3–5 core statements (occasionally 2 or 6); never pad. If you have more than 4 core items, strictly review and move any secondary/advanced regime, idealized extreme limit, fine sub-part, naming detail, derivation, or split to "extended".
+- Order core statements from most to least foundational. In "why", write one concise sentence justifying the tier.
 
-Grounding rules:
-- Cite one exact verbatim quote (at least one full sentence) from a single paragraph with its paragraphId (e.g. "mwCw"). Copy ONLY from paragraph text, NEVER from "(links: ...)".
-- No paraphrasing, "...", or merging paragraphs. Keep statements concise (1 sentence) and non-overlapping.`
+Grounding & Atomic Knowledge (quote -> atomic -> statement):
+- FIRST copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include the second sentence when it completes a paired contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER from "(links: ...)". No paraphrasing, "...", or merging paragraphs.
+- SECOND, for every "core" item, emit "atomicKnowledge": the minimum short conceptual clauses literally supported by "quote" that a learner MUST capture. Default to 1 clause for a single idea; use 2 (rarely 3) only for genuinely paired halves (contrast, tradeoff, dual definition, or defining equation in "quote"). Omit secondary elaborations, derivations, base-unit expansions, memorized constants/dates, naming aliases, and material/sub-part trivia. For "extended" items, return [].
+- THIRD, write a concise 1-sentence "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, or symbol not literally in "quote".`
 
 const EXTRACT_SCHEMA = {
   type: 'object',
@@ -69,16 +67,27 @@ const EXTRACT_SCHEMA = {
       items: {
         type: 'object',
         properties: {
+          paragraphId: { type: 'string' },
+          quote: { type: 'string' },
+          atomicKnowledge: { type: 'array', items: { type: 'string' } },
           label: { type: 'string' },
           statement: { type: 'string' },
           subject: { type: 'string' },
-          why: { type: 'string' },
           kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
           tier: { type: 'string', enum: ['core', 'extended'] },
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
+          why: { type: 'string' },
         },
-        required: ['label', 'statement', 'subject', 'why', 'kind', 'tier', 'paragraphId', 'quote'],
+        required: [
+          'paragraphId',
+          'quote',
+          'atomicKnowledge',
+          'label',
+          'statement',
+          'subject',
+          'kind',
+          'tier',
+          'why',
+        ],
         additionalProperties: false,
       },
     },
@@ -92,14 +101,14 @@ const COVERAGE_SYSTEM = `You check whether a learner's explanations for a concep
 Evaluate the learner's explanations as a whole:
 - Explanations are append-only, so later explanations may refine or correct earlier mistakes. Judge the learner's current understanding across all their explanations, and do not penalize an earlier false start if a later explanation gets it right.
 - Explanations may be dictated through speech-to-text. Ignore filler words, homophones, and transcription slips when they do not change the meaning.
-- Do not require textbook wording—if the learner captures the idea accurately in their own words (including equivalent domain terms, e.g. "electrostatics" for "electric-field settings"), mark it "covered".
-- Grade strictly against what is stated in the component and its quoted source passage—never penalize the learner for omitting a detail that is not in the quoted passage.
+- Do not require textbook wording—if the learner captures an atomic item accurately in their own words (including equivalent domain terms, e.g. "electrostatics" for "electric-field settings"), count that item as covered.
+- Grade STRICTLY against each component's atomicKnowledge checklist. The summary statement and source quote are provided for disambiguation/context only—NEVER penalize the learner for omitting details not in the atomicKnowledge checklist (such as multi-digit constants, years/dates, prerequisite definitions, or parenthetical lists/examples).
 
 For EVERY component (by 0-based index), return:
-- "covered": the learner's explanations accurately state or clearly demonstrate this component.
-- "partial": the learner touches on the idea, but misses an essential part, qualifier, or gets part of it wrong.
-- "uncovered": the learner's explanations do not address this component.
-- "hint": ONLY when status is "partial", write ONE short non-spoiler question (max 18 words) addressed directly to the learner in second person ("you")—never say "the learner"—pointing at the missing aspect or qualifier without stating the answer (e.g. "What does that assumption prevent from happening to the rest of the system?"). For "covered" or "uncovered", return an empty string "".`
+- "covered": all atomic items in the component's checklist are accurately captured in the learner's own words.
+- "partial": some atomic items are covered (or an item is only partially right), and at least one atomic item is missing or wrong.
+- "uncovered": none of the atomic items in the checklist are addressed.
+- "hint": ONLY when status is "partial", write ONE short non-spoiler question (max 18 words) addressed directly to the learner in second person ("you")—never say "the learner"—targeting the specific missing atomic item without stating the answer (e.g. "What does that assumption prevent from happening to the rest of the system?"). For "covered" or "uncovered", return an empty string "".`
 
 const COVERAGE_SCHEMA = {
   type: 'object',
@@ -313,6 +322,7 @@ async function extractOrLoadComponents(
     kind: c.kind,
     label: c.label,
     statement: c.statement,
+    atomicKnowledge: c.atomicKnowledge ?? [],
     why: c.why,
     passage: c.passage,
     model: EXTRACT_MODEL_TAG,
@@ -338,7 +348,7 @@ export async function checkNodeGaps(nodeId: string, domainId: string | null): Pr
     .where(eq(explanations.nodeId, nodeId))
     .orderBy(asc(explanations.createdAt))
     .all()
-  if (own.length === 0) throw new Error('Write an explanation before checking for gaps')
+  if (own.length === 0) throw new Error('Write a note before checking for gaps')
 
   const scope = domainContext(domainId, node.id)
   const effectiveDomainId = scope ? domainId : null
@@ -358,7 +368,12 @@ export async function checkNodeGaps(nodeId: string, domainId: string | null): Pr
   const compList = core
     .map((c, i) => {
       const quote = (c.passage as JudgedPassage).quote
-      return `[${i}] (${c.kind}) ${c.label}: ${c.statement}\n    Source quote: "${quote}"`
+      const atoms = Array.isArray(c.atomicKnowledge)
+        ? c.atomicKnowledge.map((a) => a.trim()).filter(Boolean)
+        : []
+      const checklist = atoms.length > 0 ? atoms : [c.statement]
+      const checklistLines = checklist.map((item) => `      - ${item}`).join('\n')
+      return `[${i}] (${c.kind}) ${c.label}\n    atomicKnowledge checklist (grade STRICTLY against these):\n${checklistLines}\n    Context only (do not require details omitted from the checklist above):\n      Summary: ${c.statement}\n      Source quote: "${quote}"`
     })
     .join('\n')
   const expList = own.map((e, i) => `(${i + 1}) ${e.text}`).join('\n\n')

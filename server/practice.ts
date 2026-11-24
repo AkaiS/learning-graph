@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import type {
   Challenge,
   ChallengeMode,
+  GapCheck,
   JudgedPassage,
   Mastery,
   MasteryStage,
@@ -154,14 +155,14 @@ function buildPractice(now = new Date()): Practice {
   const nodeStatus: Record<string, NodeStatus> = {}
   for (const n of allNodes) {
     const own = explanationsOf.get(n.id) ?? []
-    nodeStatus[n.id] =
-      own.length === 0
-        ? 'unexplained'
-        : n.understandingClaimedAt
-          ? 'claimed'
-          : own.some((e) => isCorrect(`explanation:${e.id}`))
-            ? 'explained'
-            : 'needs_work'
+    const hasGaps = !!(n.lastGapCheck && (n.lastGapCheck as GapCheck).gaps?.length > 0)
+    nodeStatus[n.id] = n.understandingClaimedAt
+      ? 'claimed'
+      : hasGaps
+        ? 'needs_work'
+        : own.length === 0
+          ? 'unexplained'
+          : 'explained'
     // Challenges need at least one explanation and an understanding claim, every time:
     // a failed challenge clears the claim, so the node waits until it is claimed again.
     // Explanation verdicts are feedback only; they do not count here.

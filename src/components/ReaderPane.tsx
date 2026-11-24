@@ -309,7 +309,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
                 clearSelection()
               }}
             >
-              <LinkIcon /> Attach to explanation
+              <LinkIcon /> Attach to note
             </Button>
           </div>
         )}

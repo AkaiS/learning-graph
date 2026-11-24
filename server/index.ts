@@ -75,6 +75,7 @@ app.post('/nodes', async (c) => {
     y: body.y ?? 0,
     createdAt: now(),
     understandingClaimedAt: null,
+    lastGapCheck: null,
   }
   db.insert(nodes).values(row).run()
   // A node added while a domain is shown joins that domain.
@@ -87,7 +88,10 @@ app.patch('/nodes/:id', async (c) => {
   const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
   const set: Partial<typeof nodes.$inferInsert> = {}
   if (body.term?.trim()) set.term = body.term.trim()
-  if (body.articleTitle !== undefined) set.articleTitle = body.articleTitle?.trim() || null
+  if (body.articleTitle !== undefined) {
+    set.articleTitle = body.articleTitle?.trim() || null
+    set.lastGapCheck = null
+  }
   if (typeof body.x === 'number') set.x = body.x
   if (typeof body.y === 'number') set.y = body.y
   if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)
@@ -99,12 +103,17 @@ app.patch('/nodes/:id', async (c) => {
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
-// Understanding claim. A claim needs at least one explanation. Practice clears it when a challenge on the node fails.
+// Understanding claim. A claim needs at least one note. Practice clears it when a challenge on the node fails.
 app.put('/nodes/:id/claim', (c) => {
   const id = c.req.param('id')
   const own = db.select({ id: explanations.id }).from(explanations).where(eq(explanations.nodeId, id)).get()
-  if (!own) return c.json({ error: 'Write an explanation before claiming you understand this node' }, 400)
-  const row = db.update(nodes).set({ understandingClaimedAt: now() }).where(eq(nodes.id, id)).returning().get()
+  if (!own) return c.json({ error: 'Write a note before claiming you understand this node' }, 400)
+  const row = db
+    .update(nodes)
+    .set({ understandingClaimedAt: now(), lastGapCheck: null })
+    .where(eq(nodes.id, id))
+    .returning()
+    .get()
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
@@ -124,10 +133,15 @@ app.post('/nodes/:id/check-gaps', async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json<{ domainId?: string | null }>().catch(() => ({ domainId: null }))
   try {
-    return c.json(await checkNodeGaps(id, body.domainId ?? null))
+    const result = await checkNodeGaps(id, body.domainId ?? null)
+    db.update(nodes)
+      .set({ lastGapCheck: result.gaps.length > 0 ? result : null })
+      .where(eq(nodes.id, id))
+      .run()
+    return c.json(result)
   } catch (err) {
     const msg = (err as Error).message
-    const status = msg === 'Node not found' ? 404 : msg.startsWith('Write an explanation') ? 400 : 502
+    const status = msg === 'Node not found' ? 404 : msg.startsWith('Write a note') ? 400 : 502
     return c.json({ error: msg }, status)
   }
 })
@@ -399,12 +413,16 @@ function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect | typeof
 //   GET/POST /nodes/:id/explanations, DELETE /explanations/:id (and the same for questions)
 for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typeof explanations]>) {
   app.get(`/nodes/:id/${kind}`, (c) => {
+    const nodeId = c.req.param('id')
     const rows = db
       .select()
       .from(table)
-      .where(eq(table.nodeId, c.req.param('id')))
+      .where(eq(table.nodeId, nodeId))
       .orderBy(asc(table.createdAt))
       .all()
+    if (kind === 'explanations') {
+      prefetchComponents(nodeId, c.req.query('domainId') || null)
+    }
     return c.json(rows.map((r) => toEntry(kind, r)))
   })
 
@@ -438,7 +456,17 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
     db.delete(table).where(eq(table.id, id)).run()
     if (kind === 'explanations') {
       deleteJudgments('explanation', id)
-      if (existing) invalidateCoverage(existing.nodeId)
+      if (existing) {
+        invalidateCoverage(existing.nodeId)
+        const remaining = db
+          .select({ id: table.id })
+          .from(table)
+          .where(eq(table.nodeId, existing.nodeId))
+          .get()
+        if (!remaining) {
+          db.update(nodes).set({ lastGapCheck: null }).where(eq(nodes.id, existing.nodeId)).run()
+        }
+      }
     }
     return c.body(null, 204)
   })

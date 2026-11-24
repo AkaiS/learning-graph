@@ -96,7 +96,10 @@ export const api = {
     request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
   suggestEdges: () => request<{ edges: GraphEdge[]; nodes: GraphNode[] }>('/edges/suggest', { method: 'POST' }),
   deleteEdge: (id: string) => request<void>(`/edges/${id}`, { method: 'DELETE' }),
-  listEntries: (kind: EntryKind, nodeId: string) => request<NodeEntry[]>(`/nodes/${nodeId}/${kind}`),
+  listEntries: (kind: EntryKind, nodeId: string, domainId?: string | null) =>
+    request<NodeEntry[]>(
+      `/nodes/${nodeId}/${kind}${kind === 'explanations' && domainId ? `?domainId=${encodeURIComponent(domainId)}` : ''}`,
+    ),
   createEntry: (
     kind: EntryKind,
     nodeId: string,

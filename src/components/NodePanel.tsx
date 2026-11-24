@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils'
 const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
   {
     kind: 'explanations',
-    label: 'Explanations',
-    empty: 'No explanations yet. Write what you understand below.',
-    placeholder: (term) => `Explain ${term} in your own words…`,
+    label: 'Notes',
+    empty: 'No notes yet. Write what you understand below.',
+    placeholder: (term) => `Write what you understand about ${term} in your own words…`,
   },
   {
     kind: 'questions',
@@ -31,7 +31,9 @@ interface Props {
   onRename: (id: string, term: string) => void
   // Sets (true) or withdraws (false) the node's understanding claim.
   onClaim: (id: string, claimed: boolean) => void
-  // An explanation was saved, judged or deleted: the node's NodeStatus may have changed.
+  // A gap check completed for a node (null clears any stored gaps).
+  onGapChecked: (id: string, gapCheck: GapCheck | null) => void
+  // A note was saved, judged or deleted: the node's NodeStatus may have changed.
   onExplanationsChanged: () => void
   // Active domain id for scoping the completeness check at claim time.
   activeDomainId: string | null
@@ -53,6 +55,7 @@ export function NodePanel({
   onClearAnchor,
   onRename,
   onClaim,
+  onGapChecked,
   onExplanationsChanged,
   activeDomainId,
   readerTitle,
@@ -72,7 +75,7 @@ export function NodePanel({
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [gapCheck, setGapCheck] = useState<GapCheck | null>(null)
-  const [checkingGaps, setCheckingGaps] = useState(false)
+  const [checkingNodes, setCheckingNodes] = useState<Set<string>>(() => new Set())
   const [gapError, setGapError] = useState<string | null>(null)
   const [revealedHints, setRevealedHints] = useState<Set<string>>(() => new Set())
   // Declared before the early return below: hooks must run on every render.
@@ -80,6 +83,9 @@ export function NodePanel({
   const listRef = useRef<HTMLDivElement>(null)
   // The entry saved last, scrolled into view once it renders.
   const savedId = useRef<string | null>(null)
+  const activeNodeIdRef = useRef<string | null>(node?.id ?? null)
+  activeNodeIdRef.current = node?.id ?? null
+  const checkingGaps = !!(node && checkingNodes.has(node.id))
 
   useEffect(() => {
     if (!savedId.current) return
@@ -92,14 +98,13 @@ export function NodePanel({
   useEffect(() => {
     setName(node?.term ?? '')
     setError(null)
-    setGapCheck(null)
+    setGapCheck(node?.lastGapCheck ?? null)
     setGapError(null)
-    setCheckingGaps(false)
     setRevealedHints(new Set())
     setEntries({ explanations: [], questions: [] })
     if (!node) return
     let cancelled = false
-    Promise.all([api.listEntries('explanations', node.id), api.listEntries('questions', node.id)])
+    Promise.all([api.listEntries('explanations', node.id, activeDomainId), api.listEntries('questions', node.id)])
       .then(([explanations, questions]) => !cancelled && setEntries({ explanations, questions }))
       .catch((err: Error) => !cancelled && setError(err.message))
     return () => {
@@ -110,7 +115,7 @@ export function NodePanel({
   if (!node) {
     return (
       <div className="flex h-full flex-col p-4 text-sm text-muted-foreground">
-        <p>Select a node in the graph, or add one, to write explanations and questions for it.</p>
+        <p>Select a node in the graph, or add one, to write notes and questions for it.</p>
         {pendingAnchor && <AnchorChip anchor={pendingAnchor} onClear={onClearAnchor} />}
       </div>
     )
@@ -168,7 +173,7 @@ export function NodePanel({
   }
 
   async function remove(id: string) {
-    if (!window.confirm(`Delete this ${tab === 'questions' ? 'question' : 'explanation'}?`)) return
+    if (!window.confirm(`Delete this ${tab === 'questions' ? 'question' : 'note'}?`)) return
     await api.deleteEntry(tab, id)
     setEntries((e) => ({ ...e, [tab]: e[tab].filter((x) => x.id !== id) }))
     if (tab === 'explanations') onExplanationsChanged()
@@ -193,21 +198,34 @@ export function NodePanel({
 
   async function startClaim() {
     if (!node || checkingGaps) return
-    setCheckingGaps(true)
+    const targetId = node.id
+    setCheckingNodes((prev) => new Set(prev).add(targetId))
     setGapError(null)
     try {
-      const result = await api.checkGaps(node.id, activeDomainId)
-      setRevealedHints(new Set())
+      const result = await api.checkGaps(targetId, activeDomainId)
       if (result.gaps.length === 0) {
-        setGapCheck(null)
-        onClaim(node.id, true)
+        onGapChecked(targetId, null)
+        onClaim(targetId, true)
+        if (activeNodeIdRef.current === targetId) {
+          setRevealedHints(new Set())
+          setGapCheck(null)
+        }
       } else {
-        setGapCheck(result)
+        onGapChecked(targetId, result)
+        if (activeNodeIdRef.current === targetId) {
+          setRevealedHints(new Set())
+          setGapCheck(result)
+        }
       }
     } catch (err) {
-      setGapError((err as Error).message)
+      if (activeNodeIdRef.current === targetId) setGapError((err as Error).message)
     } finally {
-      setCheckingGaps(false)
+      setCheckingNodes((prev) => {
+        if (!prev.has(targetId)) return prev
+        const next = new Set(prev)
+        next.delete(targetId)
+        return next
+      })
     }
   }
 
@@ -332,8 +350,8 @@ export function NodePanel({
                 onClick={() => void startClaim()}
                 title={
                   entries.explanations.length === 0
-                    ? 'Write an explanation first.'
-                    : 'Claim it when your explanations add up. Challenges start after a claim.'
+                    ? 'Write a note first.'
+                    : 'Claim it when your notes add up. Challenges start after a claim.'
                 }
               >
                 {checkingGaps ? (
@@ -503,7 +521,8 @@ export function NodePanel({
                     {x.answer ? 'Re-answer' : 'Answer'}
                   </Button>
                 )}
-                {tab === 'explanations' && (
+                {/* Notes can't be edited, so a stored Note Verdict never goes stale: offer Check only when none exists. */}
+                {tab === 'explanations' && (!x.judgment || checks.busy.has(x.id)) && (
                   <CheckButton
                     busy={checks.busy.has(x.id)}
                     error={checks.errors[x.id]}

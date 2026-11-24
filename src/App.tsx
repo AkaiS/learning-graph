@@ -496,6 +496,10 @@ function Workspace() {
                         })
                       }
                       onExplanationsChanged={refreshPractice}
+                      onGapChecked={(id, gapCheck) => {
+                        setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastGapCheck: gapCheck } : n)))
+                        refreshPractice()
+                      }}
                       onClaim={(id, claimed) =>
                         void run(async () => {
                           const updated = await (claimed ? api.claimUnderstanding(id) : api.withdrawClaim(id))
