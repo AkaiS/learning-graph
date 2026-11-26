@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, isNull } from 'drizzle-orm'
+import { warning } from '@pydantic/logfire-node'
 import { parse } from 'node-html-parser'
+import { errorMessage } from '../shared/errorMessage.ts'
 import type { GapCheck, GapPassage, JudgedPassage } from '../shared/types.ts'
 import { normalize } from './articleText.ts'
 import { db } from './db.ts'
-import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage, type Source } from './judge.ts'
+import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
+import type { Source } from './judge.ts'
 import { components, domainMembers, domains, explanations, nodes } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
 // Bumped when the extraction contract changes so cached rows refresh automatically.
-const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v25`
+const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v31`
 
 type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
 type ComponentTier = 'core' | 'extended'
@@ -18,7 +21,7 @@ type ComponentTier = 'core' | 'extended'
 interface RawComponent {
   paragraphId: string
   quote: string
-  atomicKnowledge: string[]
+  atomicKnowledge: Array<string>
   label: string
   statement: string
   subject: string
@@ -27,37 +30,35 @@ interface RawComponent {
   why: string
 }
 
-const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge statements. Use ONLY the article text given, not outside knowledge.
+const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a target concept into discrete, load-bearing knowledge statements. Use ONLY the provided article text, never outside knowledge.
+
+Purpose of Core Knowledge ("Don't Need to Click the Link" test):
+Emit the smallest conceptual foundation a learner needs about the target concept itself so that when they encounter it in another article, they understand what it is, how it behaves, and when it applies—without pausing to click its link. Subtypes, deeper formalisms, derivations, applications, history, anatomy, and neighbor relations belong in "extended".
 
 Classify each statement:
-- subject: the single concept that is the grammatical/conceptual SUBJECT being defined or characterized (either the target concept or another linked concept).
+- subject: the single concept being defined or characterized (target or linked).
 - kind:
   - "identity": what the concept is, its defining property, unit, or qualitative behavior
-  - "rule": intrinsic quantitative law, scaling/combination rule, or conservation/invariance rule
-  - "boundary": where the model holds/breaks, edge cases, or common misconceptions
-  - "relation": how the concept connects to or is used by another named concept
-- tier:
-  - "core": the minimum conceptual foundation a learner needs about the target concept itself to build downstream concepts on top of it (no derivations, history, or specialized regimes).
-  - "extended": downstream/derived concepts, relationships to other concepts (including how the concept creates or acts on another field/concept), deeper math/derivations, history, applications, delegated sub-topics, secondary/advanced regimes (e.g. dynamic, frequency-dependent, relativistic, idealized extreme limits, or microscopic details), bookkeeping/naming conventions, fine sub-parts, or other domains.
+  - "rule": intrinsic quantitative law, mechanism, scaling/combination rule, or invariance rule
+  - "boundary": a scope limit, edge case, or misconception preventing misapplication (NOT a subtype taxonomy or neighbor comparison)
+  - "relation": how the concept connects to, causes, or is used by another named concept
+- tier ("core" vs. "extended"):
+  Paragraphs list linked articles in (links: ...) and delegated sections list [Main article: ...].
+  1. Target as subject, links as ingredients -> "core": characterizes the target at an introductory conceptual level, naming tightly coupled concepts only for their role without unpacking their anatomy or deeper theoretical formalisms (e.g., on "Vaccination", immune memory is core; T-cell receptor biochemistry is extended).
+  2. No circular dependencies -> "extended": if a sentence defines or classifies a linked concept Y that builds on the target (a named subtype, taxonomy branch, or specific case—often "A Y is a [target] that...", a [Main article: Y] hatnote, or its own subsection), put it in "extended" so Y lives on its own node (e.g., on "Vaccination", "mRNA vaccine" or "live vs. inactivated" is extended).
+  3. Essential nature exception: an irreducible defining fact about the target itself inside a delegated section may stay "core".
+  4. Keep "relation" statements out of "core". When an Active domain is given, put regimes from other domains in "extended".
 
-Subject + Link test ("core" vs. "extended"):
-Each paragraph lists linked Wikipedia articles in (links: ...), and delegated sections list [Main article: ...].
-1. Target concept is SUBJECT -> candidate for "core": defines or characterizes the target concept itself; linked articles are just ingredients/prerequisites (e.g. defining Inflation using Currency or Purchasing power).
-2. A LINKED concept X is the true SUBJECT (or introduces a downstream concept X with its own article) -> "extended": X belongs on its own node (e.g. on "Inflation", defining "Hyperinflation").
-3. Essential nature exception: an irreducible defining fact about the target concept itself in a delegated section can stay "core".
-4. Keep "relation" statements OUT of "core" (put in "extended"). When an Active domain is given, route cases or regimes from other domains to "extended".
+Granularity & Cohesion:
+- One cohesive idea = one core statement. Keep paired halves (mechanism + effect, two structural parts, a tradeoff's two sides) together—never split one idea across two core statements, and never repeat the same core claim across statements.
+- Separate distinct ideas in different paragraphs—never merge across paragraphs.
+- Start minimal: a narrow unit, ratio, or single-purpose concept needs only 2–3 core statements; most concepts need 3–4; emit 5+ only when every additional item is an irreducible core law or boundary that passes the click-link test. Never pad—move any secondary regime, subtype, deeper formalism, fine sub-part, alias, or split to "extended".
+- Order core statements from most to least foundational. In "why", give one concise sentence justifying the tier.
 
-Granularity & Anti-Split Rules:
-- One cohesive idea = one core statement. Never emit two core statements for halves, paraphrases, or cause-and-effect pairs of the same idea (e.g. mechanism + effect, two structural halves, a property + its scaling, or a tradeoff's two sides).
-- Distinct aspects in separate paragraphs (e.g. conceptual definition vs. mathematical law, or named unit) may be separate core statements—never merge across paragraphs.
-- Exclude vocabulary labels ("is called Y"), generic meta-commentary ("simplifies problems" without a mechanism), analogies, worked examples, and minor corollaries.
-- Soft cap: most foundational concepts need 3–5 core statements (occasionally 2 or 6); never pad. If you have more than 4 core items, strictly review and move any secondary/advanced regime, idealized extreme limit, fine sub-part, naming detail, derivation, or split to "extended".
-- Order core statements from most to least foundational. In "why", write one concise sentence justifying the tier.
-
-Grounding & Atomic Knowledge (quote -> atomic -> statement):
-- FIRST copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include the second sentence when it completes a paired contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER from "(links: ...)". No paraphrasing, "...", or merging paragraphs.
-- SECOND, for every "core" item, emit "atomicKnowledge": the minimum short conceptual clauses literally supported by "quote" that a learner MUST capture. Default to 1 clause for a single idea; use 2 (rarely 3) only for genuinely paired halves (contrast, tradeoff, dual definition, or defining equation in "quote"). Omit secondary elaborations, derivations, base-unit expansions, memorized constants/dates, naming aliases, and material/sub-part trivia. For "extended" items, return [].
-- THIRD, write a concise 1-sentence "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, or symbol not literally in "quote".`
+Grounding & True Atomic Knowledge (quote -> atomicKnowledge -> statement):
+- FIRST, copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include a second sentence when it completes a contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER "(links: ...)". No paraphrasing, "...", or merging paragraphs.
+- SECOND, for each "core" item, emit "atomicKnowledge": the minimum 1–2 (rarely 3) short, independent propositions (~5–12 words each) literally in "quote" that a learner MUST know to pass a gap check. Omit examples, analogies, historical origin, dates, memorized constants, aliases, base-unit expansions, and side remarks. For "extended", return [].
+- THIRD, write one concise "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, symbol, or generalization not literally in "quote", and preserve its exact scope qualifiers.`
 
 const EXTRACT_SCHEMA = {
   type: 'object',
@@ -133,12 +134,12 @@ const COVERAGE_SCHEMA = {
 
 type ComponentRow = typeof components.$inferSelect
 
-function domainContext(domainId: string | null, excludeNodeId: string): { name: string; siblings: string[] } | null {
-  if (!domainId) return null
+function domainContext(domainId: string | null, excludeNodeId: string): { name: string; siblings: Array<string> } | null {
+  if (!domainId) { return null }
   const domain = db.select().from(domains).where(eq(domains.id, domainId)).get()
-  if (!domain) return null
+  if (!domain) { return null }
   const center = db.select().from(nodes).where(eq(nodes.id, domain.centerNodeId)).get()
-  if (!center) return null
+  if (!center) { return null }
   const memberIds = db
     .select({ nodeId: domainMembers.nodeId })
     .from(domainMembers)
@@ -156,52 +157,49 @@ function domainContext(domainId: string | null, excludeNodeId: string): { name: 
 }
 
 // Map each section heading to its "Main article: ..." hatnotes and each paragraph id to its outgoing wikilinks.
-function parseArticleMetadata(
-  html: string,
-  articleTitle: string,
-): { hatnotes: Map<string, string[]>; paragraphLinks: Map<string, string[]> } {
+function parseArticleMetadata(html: string, articleTitle: string) {
   const root = parse(html)
-  const hatnotes = new Map<string, string[]>()
+  const hatnotes = new Map<string, Array<string>>()
   for (const sec of root.querySelectorAll('section')) {
     const heading = normalize(sec.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')?.textContent ?? '')
-    if (!heading) continue
+    if (!heading) { continue }
     const notes = sec
       .querySelectorAll(':scope > .hatnote, :scope > div.hatnote')
       .map((h) => normalize(h.textContent))
       .filter((t) => /^main articles?:/i.test(t))
-    if (notes.length > 0) hatnotes.set(heading, notes)
+    if (notes.length > 0) { hatnotes.set(heading, notes) }
   }
 
-  const selfNorm = articleTitle.replace(/_/g, ' ').toLowerCase()
-  const paragraphLinks = new Map<string, string[]>()
+  const selfNorm = articleTitle.replaceAll('_', ' ').toLowerCase()
+  const paragraphLinks = new Map<string, Array<string>>()
   for (const el of root.querySelectorAll('p[id], li[id]')) {
     const id = el.getAttribute('id')
-    if (!id) continue
+    if (!id) { continue }
     const seen = new Set<string>()
-    const titles: string[] = []
+    const titles: Array<string> = []
     for (const a of el.querySelectorAll('a[rel="mw:WikiLink"]')) {
-      if (a.closest('sup.reference, .mw-ref')) continue
+      if (a.closest('sup.reference, .mw-ref')) { continue }
       const href = a.getAttribute('href') ?? ''
-      if (!href.startsWith('./')) continue
-      const raw = decodeURIComponent(href.slice(2).split('#')[0]).replace(/_/g, ' ')
-      if (!raw || raw.includes(':') || raw.toLowerCase() === selfNorm) continue
+      if (!href.startsWith('./')) { continue }
+      const raw = decodeURIComponent(href.slice(2).split('#')[0]).replaceAll('_', ' ')
+      if (!raw || raw.includes(':') || raw.toLowerCase() === selfNorm) { continue }
       const key = raw.toLowerCase()
-      if (seen.has(key)) continue
+      if (seen.has(key)) { continue }
       seen.add(key)
       titles.push(raw)
     }
-    if (titles.length > 0) paragraphLinks.set(id, titles)
+    if (titles.length > 0) { paragraphLinks.set(id, titles) }
   }
   return { hatnotes, paragraphLinks }
 }
 
 function renderSourceWithLinks(
   s: Source,
-  hatnotes: Map<string, string[]>,
-  paragraphLinks: Map<string, string[]>,
+  hatnotes: Map<string, Array<string>>,
+  paragraphLinks: Map<string, Array<string>>,
 ): string {
   let section = ''
-  const lines: string[] = []
+  const lines: Array<string> = []
   for (const p of s.paragraphs) {
     if (p.section !== section) {
       section = p.section
@@ -219,7 +217,7 @@ function renderSourceWithLinks(
 
 // Deduplicate concurrent extractions and cache recent gap checks in memory so
 // background prefetching (on node creation / explanation save) makes "I understand this" instant.
-const inflightExtract = new Map<string, Promise<ComponentRow[]>>()
+const inflightExtract = new Map<string, Promise<Array<ComponentRow>>>()
 const coverageCache = new Map<string, { fingerprint: string; result: GapCheck }>()
 const inflightCoverage = new Map<string, { fingerprint: string; promise: Promise<GapCheck> }>()
 
@@ -227,7 +225,7 @@ function slotKey(nodeId: string, effectiveDomainId: string | null) {
   return `${nodeId}:${effectiveDomainId ?? ''}`
 }
 
-function coverageFingerprint(core: ComponentRow[], own: Array<{ id: string; text: string }>) {
+function coverageFingerprint(core: Array<ComponentRow>, own: Array<{ id: string; text: string }>) {
   const cKey = core.map((c) => c.id).join(',')
   const eKey = own.map((e) => `${e.id}:${e.text}`).join('\u0000')
   return `${cKey}::${eKey}`
@@ -235,20 +233,20 @@ function coverageFingerprint(core: ComponentRow[], own: Array<{ id: string; text
 
 export function invalidateCoverage(nodeId: string) {
   const prefix = `${nodeId}:`
-  for (const k of coverageCache.keys()) if (k.startsWith(prefix)) coverageCache.delete(k)
-  for (const k of inflightCoverage.keys()) if (k.startsWith(prefix)) inflightCoverage.delete(k)
+  for (const k of coverageCache.keys()) { if (k.startsWith(prefix)) { coverageCache.delete(k) } }
+  for (const k of inflightCoverage.keys()) { if (k.startsWith(prefix)) { inflightCoverage.delete(k) } }
 }
 
 // Load cached components for (node, domain, article revision), or extract and cache them.
 export async function ensureComponents(
   node: typeof nodes.$inferSelect,
   domainId: string | null,
-): Promise<ComponentRow[]> {
+): Promise<Array<ComponentRow>> {
   const scope = domainContext(domainId, node.id)
   const effectiveDomainId = scope ? domainId : null
   const key = slotKey(node.id, effectiveDomainId)
   const existing = inflightExtract.get(key)
-  if (existing) return existing
+  if (existing) { return existing }
 
   const run = extractOrLoadComponents(node, effectiveDomainId, scope).finally(() => {
     inflightExtract.delete(key)
@@ -260,13 +258,13 @@ export async function ensureComponents(
 async function extractOrLoadComponents(
   node: typeof nodes.$inferSelect,
   effectiveDomainId: string | null,
-  scope: { name: string; siblings: string[] } | null,
-): Promise<ComponentRow[]> {
+  scope: { name: string; siblings: Array<string> } | null,
+): Promise<Array<ComponentRow>> {
   const title = await nodeArticle(node)
-  if (!title) throw new Error('No Wikipedia article linked to this node')
+  if (!title) { throw new Error('No Wikipedia article linked to this node') }
   const sources = await loadSources([title])
   const source = sources[0]
-  if (!source) throw new Error('No source article to extract components from')
+  if (!source) { throw new Error('No source article to extract components from') }
 
   const domainMatch = effectiveDomainId ? eq(components.domainId, effectiveDomainId) : isNull(components.domainId)
 
@@ -289,7 +287,7 @@ async function extractOrLoadComponents(
   const rawArticle = await getArticle(source.title)
   const { hatnotes, paragraphLinks } = rawArticle
     ? parseArticleMetadata(rawArticle.html, source.title)
-    : { hatnotes: new Map<string, string[]>(), paragraphLinks: new Map<string, string[]>() }
+    : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
   const domainLine = scope
     ? `Active domain: ${scope.name}${scope.siblings.length ? `\nOther concepts in this domain: ${scope.siblings.join(', ')}` : ''}\n`
     : ''
@@ -298,20 +296,20 @@ async function extractOrLoadComponents(
   let feedback = ''
   let grounded: Array<RawComponent & { passage: JudgedPassage }> = []
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<{ components: RawComponent[] }>(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
+    const raw = await askAgent<{ components: Array<RawComponent> }>(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
     const checked = raw.components.map((c) => ({ ...c, passage: locatePassage(c.paragraphId, c.quote, sources) }))
     const bad = checked.filter((c) => !c.passage)
     grounded = checked.filter((c): c is RawComponent & { passage: JudgedPassage } => !!c.passage)
-    if (bad.length === 0) break
+    if (bad.length === 0) { break }
     feedback = `\n\nThese quotes were not found verbatim in the article:\n${bad
       .map((b) => `- [${b.paragraphId}] ${b.quote}`)
       .join('\n')}\nCopy each quote character for character from one paragraph.`
   }
 
-  if (grounded.length === 0) throw new Error('Could not extract grounded components from the article')
+  if (grounded.length === 0) { throw new Error('Could not extract grounded components from the article') }
 
   const createdAt = new Date().toISOString()
-  const rows: ComponentRow[] = grounded.map((c, rank) => ({
+  const rows: Array<ComponentRow> = grounded.map((c, rank) => ({
     id: randomUUID(),
     nodeId: node.id,
     domainId: effectiveDomainId,
@@ -331,7 +329,7 @@ async function extractOrLoadComponents(
 
   // Replace any stale cached rows for this (node, domain) pair.
   db.delete(components).where(and(eq(components.nodeId, node.id), domainMatch)).run()
-  for (const row of rows) db.insert(components).values(row).run()
+  for (const row of rows) { db.insert(components).values(row).run() }
   invalidateCoverage(node.id)
   return rows
 }
@@ -340,7 +338,7 @@ async function extractOrLoadComponents(
 // Returns passage pointers (and an on-demand non-spoiler hint for partial gaps).
 export async function checkNodeGaps(nodeId: string, domainId: string | null): Promise<GapCheck> {
   const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
-  if (!node) throw new Error('Node not found')
+  if (!node) { throw new Error('Node not found') }
 
   const own = db
     .select()
@@ -348,7 +346,7 @@ export async function checkNodeGaps(nodeId: string, domainId: string | null): Pr
     .where(eq(explanations.nodeId, nodeId))
     .orderBy(asc(explanations.createdAt))
     .all()
-  if (own.length === 0) throw new Error('Write a note before checking for gaps')
+  if (own.length === 0) { throw new Error('Write a note before checking for gaps') }
 
   const scope = domainContext(domainId, node.id)
   const effectiveDomainId = scope ? domainId : null
@@ -356,18 +354,18 @@ export async function checkNodeGaps(nodeId: string, domainId: string | null): Pr
 
   const all = await ensureComponents(node, effectiveDomainId)
   const core = all.filter((c) => c.tier === 'core')
-  if (core.length === 0) return { totalCore: 0, coveredCount: 0, gaps: [] }
+  if (core.length === 0) { return { totalCore: 0, coveredCount: 0, gaps: [] } }
 
   const fp = coverageFingerprint(core, own)
   const cached = coverageCache.get(key)
-  if (cached && cached.fingerprint === fp) return cached.result
+  if (cached && cached.fingerprint === fp) { return cached.result }
 
   const pending = inflightCoverage.get(key)
-  if (pending && pending.fingerprint === fp) return pending.promise
+  if (pending && pending.fingerprint === fp) { return pending.promise }
 
   const compList = core
     .map((c, i) => {
-      const quote = (c.passage as JudgedPassage).quote
+      const { quote } = c.passage
       const atoms = Array.isArray(c.atomicKnowledge)
         ? c.atomicKnowledge.map((a) => a.trim()).filter(Boolean)
         : []
@@ -394,7 +392,7 @@ ${expList}
 
     const resultByIndex = new Map(out.results.map((r) => [r.index, r]))
     let coveredCount = 0
-    const gaps: GapPassage[] = []
+    const gaps: Array<GapPassage> = []
     core.forEach((c, i) => {
       const entry = resultByIndex.get(i)
       const status = entry?.status ?? 'uncovered'
@@ -402,12 +400,9 @@ ${expList}
         coveredCount++
       } else {
         const hint = status === 'partial' && entry?.hint?.trim() ? entry.hint.trim() : undefined
-        gaps.push({
-          componentId: c.id,
-          status,
-          passage: c.passage as JudgedPassage,
-          ...(hint ? { hint } : {}),
-        })
+        const gap: GapPassage = { componentId: c.id, status, passage: c.passage }
+        if (hint) { gap.hint = hint }
+        gaps.push(gap)
       }
     })
 
@@ -415,7 +410,7 @@ ${expList}
     coverageCache.set(key, { fingerprint: fp, result })
     return result
   })().finally(() => {
-    if (inflightCoverage.get(key)?.fingerprint === fp) inflightCoverage.delete(key)
+    if (inflightCoverage.get(key)?.fingerprint === fp) { inflightCoverage.delete(key) }
   })
 
   inflightCoverage.set(key, { fingerprint: fp, promise: run })
@@ -425,15 +420,15 @@ ${expList}
 // Best-effort background extraction when a node gets an article.
 export function prefetchComponents(nodeId: string, domainId: string | null): void {
   const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
-  if (!node?.articleTitle) return
-  void ensureComponents(node, domainId).catch((err) => {
-    console.warn(`[components] background extract failed for "${node.term}":`, (err as Error).message)
+  if (!node?.articleTitle) { return }
+  void ensureComponents(node, domainId).catch((error: unknown) => {
+    warning('[components] background extract failed for "{term}": {error}', { term: node.term, error: errorMessage(error) })
   })
 }
 
 // Best-effort background coverage check when an explanation is added/changed.
 export function prefetchGapCheck(nodeId: string, domainId: string | null): void {
-  void checkNodeGaps(nodeId, domainId).catch((err) => {
-    console.warn(`[components] background gap check failed for ${nodeId}:`, (err as Error).message)
+  void checkNodeGaps(nodeId, domainId).catch((error: unknown) => {
+    warning('[components] background gap check failed for {nodeId}: {error}', { nodeId, error: errorMessage(error) })
   })
 }
