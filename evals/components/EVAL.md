@@ -1,13 +1,13 @@
 # Knowledge Statement Extraction Eval
 
-Evaluates prompt or model changes for `EXTRACT_SYSTEM` (`server/components.ts`) against a versioned, locked multi-domain **Golden Set** before any change is promoted to production. Terminology follows `GLOSSARY.md`.
+Evaluates prompt or model changes for `EXTRACT_SYSTEM` (`server/components.ts`) against a versioned, locked multi-domain **Golden Set** before any change is promoted to production. Terminology follows `GLOSSARY.md`; conceptual rules for both Golden Set curation and extraction prompts follow `docs/DECOMPOSITION_PRINCIPLES.md`.
 
 ## Assets
 
-- **Golden Sets (versioned):**
+- **Golden Sets (versioned, collaboratively evolved as domain understanding deepens — never silently mutate a locked version):**
   - `evals/components/golden/v1.json` — archived original 16-Concept Golden Set (10 `dev`, 6 `holdout`).
   - `evals/components/golden/v2.json` — 17-Concept Golden Set (11 `dev` including `Test particle`, 6 `holdout`) with tightened **Core Knowledge** statements and hand-authored `mustInclude` **Atomic Knowledge** clauses.
-  - `evals/components/golden/v3.json` — *(planned)* expanded ~36-Concept multi-domain Golden Set (`18 dev`, `18 holdout`) with verified `paragraphId` + `quote` on every Core Knowledge Statement so Stage 2 can run on fixed inputs.
+  - `evals/components/golden/v3.json` — locked 36-Concept multi-domain Golden Set (`18 dev`, `18 holdout`) curated under `docs/DECOMPOSITION_PRINCIPLES.md`, with complexity-matched Core Knowledge counts (2–7 items/Concept), crisp Atomic Knowledge clauses, and 100% verified `paragraphId` + `quote` spans so Stage 2 runs on fixed inputs.
 - **Prompt versions:** `evals/components/prompts/v*.txt` and `atomic-v*.txt` (monotonically versioned; never overwrite prior prompts).
 - **Experiment ledger:** `evals/components/experiments.jsonl` (append-only; records both `goldenVersion` and `contract` on every row so runs are never compared across different Golden Set versions or incompatible contracts).
 - **Harness:** `evals/components/hillclimb.ts` (`npm run eval:hillclimb`).
@@ -40,25 +40,39 @@ Never conflate two stages into a single blended metric or compare deltas across 
 
 ## Iteration Protocol
 
-1. **Check prior runs** for the active `goldenVersion` and `contract` so you don't repeat reverted strategies:
+1. **Check the Solution Space Map below and prior runs** for the active `goldenVersion` and `contract` so you don't repeat reverted strategies or oscillate on already-tested knobs:
    ```bash
    npm run eval:hillclimb -- --history --golden v3 --contract <stage1|stage2-atomic|e2e-atomic>
    ```
-2. **State a clear hypothesis** before editing: what failure mode you're targeting and what metric should improve without regressing other metrics.
+2. **Name the Design Axis & state a clear hypothesis** before editing: which axis in the Solution Space Map you are exploring, what failure mode you're targeting, and what metric should improve without regressing others. Never make silent policy changes (e.g. changing core-count caps) without explicitly calling them out as a deliberate axis experiment.
 3. **Pass the anti-overfitting lint gate** (≤ 600 words, zero Golden Set or Concept Domain terms; use unrelated-domain examples):
    ```bash
    npm run eval:hillclimb -- --prompt evals/components/prompts/v<N>.txt --golden v3 --lint-only
    ```
 4. **Evaluate on `dev`** and log to the ledger (`--log --contract <contract>`).
 5. **Evaluate on `holdout`** (per-Concept diffs stay hidden by default; only pass `--show-diffs` for a final audit). Holdout performance is the primary decision criterion for generalization.
-6. **Promote only after reporting both `dev` and `holdout` metrics** (including **Avg Latency** and **Avg Cost**) against the current **Champion** on the **same `goldenVersion` and `contract`**. Bump `EXTRACT_MODEL_TAG` in `server/components.ts` when promoting so cached rows auto-refresh.
-7. **When updating the Golden Set:** archive the old set (`golden/vN.json`), lock the new set (`golden/v(N+1).json`), and re-baseline the current **Champion** on the new Golden Set before hill-climbing.
+6. **Close the loop:** mark every completed run as `champion`, `kept`, or `reverted` (never leave completed experiments as `pending`/`candidate`) and update the **Solution Space Map** below with what was learned.
+7. **Promote only after reporting both `dev` and `holdout` metrics** (including **Avg Latency** and **Avg Cost**) against the current **Champion** on the **same `goldenVersion` and `contract`**. Bump `EXTRACT_MODEL_TAG` in `server/components.ts` when promoting so cached rows auto-refresh.
+8. **When updating the Golden Set:** archive the old set (`golden/vN.json`), lock the new set (`golden/v(N+1).json`), and re-baseline the current **Champion** on the new Golden Set before hill-climbing.
+
+## Solution Space Map
+
+Maintain this map as a living record of the orthogonal design axes we have traversed vs. left unexplored. Every iteration should either open an unexplored cell or run a deliberate, non-redundant follow-up on a promising axis—never reactive local patching on an already-exhausted knob.
+
+| Design Axis | Explored & Verdict | Unexplored / Next to Test on `v3` |
+|---|---|---|
+| **Scope & Count Guidance** *(how many `core` items)* | `2–5` (`v3`–`v4`) → `3–5` + `>4` prune (`v5`–`v13`, `v18`, `v24`–`v26`) vs `3–6` + `>5` prune (`v8`, `v16`, `v19`–`v23`). **Warning:** `3–5` / `>4` only looked good on `v2` because all 6 `v2` holdout Concepts had 4 items; on `v3` drafts it caused severe clustering at 5. | **No numeric cap** with explicit conceptual-scope classification (`narrow` / `medium` / `broad`) before extraction; testing whether scope-first removes clustering without hurting precision. |
+| **JSON Field / Generation Order** | Statement-first (`v3`–`v8`) → `quote → statement` (`v9`–`v13`, lifted Stmt Faith to ~93–97%) → `quote → atomicKnowledge → statement` (`v23`–`v25`, lifted dev Faith to 94–100% and holdout Atomic Prec to 96%). **Keep quote-first.** | `scope → quote → statement` (if Stage 1 is separated from Stage 2). |
+| **Grounding Span Length** | 1–2 adjacent sentences (`v9`, `v11`–`v21`, `v23`–`v26`, **kept**) vs 1–3 sentences (`v10`, `v22`, **reverted** — caused bloat and lower precision). | — *(settled unless `v3` reveals systematic 3-sentence recall misses)* |
+| **Prompt Framing & Budget** | Long negative ban lists ≥560w (`v3`, `v7`, `v10`, `v15`–`v25` — **reverted/diluted**, lost 0.04–0.06 holdout F1). Sweet spot was 510–535w (`v4`, `v6`, `v9`, `v13`). Lean affirmative 465w (`v26`) cut latency -30% / cost -27% on `v2` holdout. | Re-test lean affirmative rubric vs `v13`/`v25` on `v3` (18 holdout Concepts) where variance is lower; test contrastive examples per failure mode instead of ban lists. |
+| **Pipeline Architecture** | 1-stage (`v25` Opus: `46.9s`, `$0.22/concept`, high Atomic Prec) vs 2-stage (`v13`/`v26` Opus + `atomic-v1` Sonnet: `32.8–43.1s`, `$0.16–0.21/concept`, Stage 2 costs only `$0.01` & `3.1s`). | Clean Ceiling Analysis on `v3`: `stage1` vs `stage2-atomic` vs `e2e-atomic`; test `atomic-v2` (contrastive examples + explicit anti-trivia rubric) on fixed `v3` quotes. |
+| **Model Tier (Stage 1 & Stage 2)** | Stage 1 always Opus (`claude-opus-5-5`); Stage 2 tested only on Sonnet (`atomic-v1`). | Stage 1 on **Sonnet** (latency/cost vs F1 tradeoff on `v3`); Stage 2 on **Haiku** vs **Sonnet** vs **Opus** under `stage2-atomic`. |
 
 ## Required Report Format
 
 Every eval report presented to the user must include:
 
-1. **Golden Set version, contract, hypothesis & diff:** which `goldenVersion` and `contract` are evaluated, what changed vs. the parent prompt, and why.
+1. **Golden Set version, contract, design axis, hypothesis & diff:** which `goldenVersion`, `contract`, and **Design Axis** are evaluated, what changed vs. the parent prompt, and why.
 2. **Metrics table** comparing the candidate against the current **Champion** on the same `goldenVersion` and `contract` for both `dev` and `holdout` (with `Stmt Faith` and `Atomic Faith` separate, plus exact SDK-reported **Avg Latency** and **Avg Cost** per Concept):
 
 | Golden Set | Contract | Version | Split | F1 | Δ F1 | Prec | Rec | Atomic Rec | Atomic Prec | Stmt Faith | Atomic Faith | Kind Acc | Grounding | Avg Latency | Avg Cost | Spl/Mrg/Ext/Mis |

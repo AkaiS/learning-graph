@@ -10,9 +10,11 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Summary:** Decompose articles into discrete, passage-grounded components (`core` vs. `extended`) so the app can measure *completeness* (coverage), not only *truthfulness* (precision).
 - **Done (Phase 1):**
   - `components` table (`server/schema.ts`), lazy extraction + coverage check (`server/components.ts`), and `POST /api/nodes/:id/check-gaps` (`server/index.ts`).
-  - Clicking `I understand this` runs a soft gap check: 0 gaps claims immediately; uncovered/partial core components show clickable section links that highlight the exact passage in `ReaderPane` (no spoilers), with `Claim anyway` and `Re-check`.
+  - Clicking `I understand this` runs a soft **Gap Check** graded against **Atomic Knowledge** (`v25` + `components.atomic_knowledge`): 0 gaps claims immediately; uncovered/partial **Core Knowledge** items show clickable section links that highlight the exact **Grounding Span** in `ReaderPane` (no spoilers, opt-in **Hints**), with `Claim anyway` and `Re-check`.
+  - Persisted graph node state (`nodes.last_gap_check`): **Notes** never color nodes; yellow = explicit Gap Check found gaps, green = **Understanding Claim**, uncolored before Gap Check.
 - **Next (Phase 2+):**
-  - Target `recall` / `apply` challenges in `Practice` toward uncovered or weakly held components.
+  - Add a `Check gaps` action for already-claimed pre-`v13` Concepts (`Energy`, `Electric charge`, etc.) so learners can audit older claims against current Core Knowledge.
+  - Target `recall` / `apply` **Challenges** in `Practice` toward uncovered or weakly held Knowledge Statements.
   - Categorize `extended` components by direction (mathematical underpinnings, history of discovery, edge cases, applications) so learners can choose *how* they want to deepen a topic.
 
 ## 2. Close the Loop on Questions (Past-Question Boomerang)

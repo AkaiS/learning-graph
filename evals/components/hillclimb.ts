@@ -6,16 +6,16 @@
 // via 1-to-1 semantic matching, and logs structured iterations to evals/components/experiments.jsonl.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { basename, join, resolve } from 'node:path'
 import { parse } from 'node-html-parser'
 import { normalize } from '../../server/articleText.ts'
-import { askAgent, askAgentWithUsage, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage, type Source } from '../../server/judge.ts'
+import { askAgent, askAgentWithUsage, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from '../../server/judge.ts'
+import type { Source } from '../../server/judge.ts'
 import { getArticle } from '../../server/wikipedia.ts'
 
-const DIR = dirname(fileURLToPath(import.meta.url))
+const DIR = import.meta.dirname
 const GOLDEN_DIR = join(DIR, 'golden')
-const DEFAULT_GOLDEN = 'v2'
+const DEFAULT_GOLDEN = 'v3'
 const EXPERIMENTS_PATH = join(DIR, 'experiments.jsonl')
 const RUNS_DIR = join(DIR, 'runs')
 
@@ -47,13 +47,25 @@ const EXTRA_FORBIDDEN_TERMS = [
 type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
 type ComponentTier = 'core' | 'extended'
 type Split = 'dev' | 'holdout'
-type Contract = 'stage1' | 'stage2-atomic' | 'e2e-atomic'
+const CONTRACTS = ['stage1', 'stage2-atomic', 'e2e-atomic'] as const
+type Contract = (typeof CONTRACTS)[number]
+const SPLIT_ARGS = ['dev', 'holdout', 'all'] as const
+type SplitArg = (typeof SPLIT_ARGS)[number]
+const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-budget', 'pipeline', 'model-tier'] as const
+type Axis = (typeof AXES)[number]
+
+function oneOf<T extends string>(values: ReadonlyArray<T>, value: string | null, flag: string): T | null {
+  if (value === null) { return null }
+  const match = values.find((v) => v === value)
+  if (match === undefined) { throw new Error(`${flag} must be one of ${values.join(', ')}; got "${value}"`) }
+  return match
+}
 
 export interface GoldenComponent {
   label: string
   statement: string
   kind: ComponentKind
-  mustInclude?: string[]
+  mustInclude?: Array<string>
   paragraphId?: string
   quote?: string
 }
@@ -63,13 +75,13 @@ export interface GoldenCase {
   articleTitle: string
   domain: string | null
   split: Split
-  core: GoldenComponent[]
+  core: Array<GoldenComponent>
 }
 
 interface RawComponent {
   label: string
   statement: string
-  atomicKnowledge: string[]
+  atomicKnowledge: Array<string>
   subject: string
   why: string
   kind: ComponentKind
@@ -82,18 +94,18 @@ interface MatchOutput {
   pairs: Array<{
     goldenIndex: number
     candidateIndex: number
-    missedFacets: string[]
-    extraAtomic: string[]
+    missedFacets: Array<string>
+    extraAtomic: Array<string>
     note: string
   }>
   splits: Array<{
     goldenIndex: number
-    extraCandidateIndices: number[]
+    extraCandidateIndices: Array<number>
     note: string
   }>
   merges: Array<{
     candidateIndex: number
-    extraGoldenIndices: number[]
+    extraGoldenIndices: Array<number>
     note: string
   }>
 }
@@ -121,8 +133,8 @@ interface NodeScore {
   facetsTotal: number
   facetsCovered: number
   extraAtomicCount: number
-  missedFacets: Array<{ goldenLabel: string; candidateLabel: string; missing: string[] }>
-  extraAtomic: Array<{ goldenLabel: string; candidateLabel: string; extra: string[] }>
+  missedFacets: Array<{ goldenLabel: string; candidateLabel: string; missing: Array<string> }>
+  extraAtomic: Array<{ goldenLabel: string; candidateLabel: string; extra: Array<string> }>
   stmtFaithTotal: number
   stmtFaithPassed: number
   atomicFaithTotal: number
@@ -130,11 +142,11 @@ interface NodeScore {
   unfaithful: Array<{ label: string; statement: string; quote: string; note: string }>
   groundingTotal: number
   groundingPassed: number
-  splits: Array<{ goldenLabel: string; extraLabels: string[]; note: string }>
-  merges: Array<{ candidateLabel: string; extraGoldenLabels: string[]; note: string }>
+  splits: Array<{ goldenLabel: string; extraLabels: Array<string>; note: string }>
+  merges: Array<{ candidateLabel: string; extraGoldenLabels: Array<string>; note: string }>
   trueExtra: Array<{ label: string; kind: ComponentKind; statement: string }>
   trueMissed: Array<{ label: string; kind: ComponentKind; statement: string }>
-  candidateCore: RawComponent[]
+  candidateCore: Array<RawComponent>
   stage1Ms?: number
   stage2Ms?: number
   stage1CostUsd?: number
@@ -156,6 +168,7 @@ interface ExperimentEntry {
   model: string
   split: string
   runs: number
+  axis?: Axis | null
   strategy: string | null
   hypothesis: string | null
   decision: string | null
@@ -370,12 +383,18 @@ const ATOMIC_ONLY_JUDGE_SCHEMA = {
 }
 
 function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 }
 
-function lintPrompt(promptText: string, cases: GoldenCase[]): { ok: boolean; words: number; errors: string[] } {
+interface PromptLint {
+  ok: boolean
+  words: number
+  errors: Array<string>
+}
+
+function lintPrompt(promptText: string, cases: Array<GoldenCase>): PromptLint {
   const words = promptText.trim().split(/\s+/).filter(Boolean).length
-  const errors: string[] = []
+  const errors: Array<string> = []
   if (words > MAX_PROMPT_WORDS) {
     errors.push(`Word budget exceeded: ${words} words (max ${MAX_PROMPT_WORDS})`)
   }
@@ -384,11 +403,11 @@ function lintPrompt(promptText: string, cases: GoldenCase[]): { ok: boolean; wor
   for (const c of cases) {
     forbidden.add(c.term.toLowerCase())
     forbidden.add(c.articleTitle.toLowerCase())
-    if (c.domain) forbidden.add(c.domain.toLowerCase())
+    if (c.domain) { forbidden.add(c.domain.toLowerCase()) }
     // Also ban distinctive multi-char single words from node titles (skipping generic English words).
     const generic = new Set(['and', 'the', 'of', 'in', 'to', 'for', 'with', 'physics', 'field', 'gate', 'fan', 'test'])
     for (const tok of c.term.toLowerCase().split(/[^a-z0-9-]+/)) {
-      if (tok.length >= 4 && !generic.has(tok)) forbidden.add(tok)
+      if (tok.length >= 4 && !generic.has(tok)) { forbidden.add(tok) }
     }
   }
 
@@ -406,52 +425,57 @@ function lintPrompt(promptText: string, cases: GoldenCase[]): { ok: boolean; wor
   return { ok: errors.length === 0, words, errors }
 }
 
+interface ArticleMetadata {
+  hatnotes: Map<string, Array<string>>
+  paragraphLinks: Map<string, Array<string>>
+}
+
 function parseArticleMetadata(
   html: string,
   articleTitle: string,
-): { hatnotes: Map<string, string[]>; paragraphLinks: Map<string, string[]> } {
+): ArticleMetadata {
   const root = parse(html)
-  const hatnotes = new Map<string, string[]>()
+  const hatnotes = new Map<string, Array<string>>()
   for (const sec of root.querySelectorAll('section')) {
     const heading = normalize(sec.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')?.textContent ?? '')
-    if (!heading) continue
+    if (!heading) { continue }
     const notes = sec
       .querySelectorAll(':scope > .hatnote, :scope > div.hatnote')
       .map((h) => normalize(h.textContent))
       .filter((t) => /^main articles?:/i.test(t))
-    if (notes.length > 0) hatnotes.set(heading, notes)
+    if (notes.length > 0) { hatnotes.set(heading, notes) }
   }
 
-  const selfNorm = articleTitle.replace(/_/g, ' ').toLowerCase()
-  const paragraphLinks = new Map<string, string[]>()
+  const selfNorm = articleTitle.replaceAll('_', ' ').toLowerCase()
+  const paragraphLinks = new Map<string, Array<string>>()
   for (const el of root.querySelectorAll('p[id], li[id]')) {
     const id = el.getAttribute('id')
-    if (!id) continue
+    if (!id) { continue }
     const seen = new Set<string>()
-    const titles: string[] = []
+    const titles: Array<string> = []
     for (const a of el.querySelectorAll('a[rel="mw:WikiLink"]')) {
-      if (a.closest('sup.reference, .mw-ref')) continue
+      if (a.closest('sup.reference, .mw-ref')) { continue }
       const href = a.getAttribute('href') ?? ''
-      if (!href.startsWith('./')) continue
-      const raw = decodeURIComponent(href.slice(2).split('#')[0]).replace(/_/g, ' ')
-      if (!raw || raw.includes(':') || raw.toLowerCase() === selfNorm) continue
+      if (!href.startsWith('./')) { continue }
+      const raw = decodeURIComponent(href.slice(2).split('#')[0]).replaceAll('_', ' ')
+      if (!raw || raw.includes(':') || raw.toLowerCase() === selfNorm) { continue }
       const key = raw.toLowerCase()
-      if (seen.has(key)) continue
+      if (seen.has(key)) { continue }
       seen.add(key)
       titles.push(raw)
     }
-    if (titles.length > 0) paragraphLinks.set(id, titles)
+    if (titles.length > 0) { paragraphLinks.set(id, titles) }
   }
   return { hatnotes, paragraphLinks }
 }
 
 function renderSourceWithLinks(
   s: Source,
-  hatnotes: Map<string, string[]>,
-  paragraphLinks: Map<string, string[]>,
+  hatnotes: Map<string, Array<string>>,
+  paragraphLinks: Map<string, Array<string>>,
 ): string {
   let section = ''
-  const lines: string[] = []
+  const lines: Array<string> = []
   for (const p of s.paragraphs) {
     if (p.section !== section) {
       section = p.section
@@ -482,11 +506,11 @@ async function evaluateStage2Node(
     .map((g, i) => `[${i}] (${g.kind}) ${g.label}\n  statement: ${g.statement}\n  quote: "${g.quote}"`)
     .join('\n\n')}`
   const { output: s2Out, usage: s2Usage } = await askAgentWithUsage<{
-    items: Array<{ index: number; atomicKnowledge: string[] }>
+    items: Array<{ index: number; atomicKnowledge: Array<string> }>
   }>(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
 
   const byIdx = new Map(s2Out.items.map((it) => [it.index, it.atomicKnowledge]))
-  const candidateCore: RawComponent[] = c.core.map((g, i) => ({
+  const candidateCore: Array<RawComponent> = c.core.map((g, i) => ({
     label: g.label,
     statement: g.statement,
     atomicKnowledge: byIdx.get(i) ?? [],
@@ -513,7 +537,7 @@ async function evaluateStage2Node(
     .join('\n\n')
 
   const [judgeOut, faithOut] = await Promise.all([
-    askAgent<{ results: Array<{ index: number; missedFacets: string[]; extraAtomic: string[] }> }>(
+    askAgent<{ results: Array<{ index: number; missedFacets: Array<string>; extraAtomic: Array<string> }> }>(
       ATOMIC_ONLY_JUDGE_SYSTEM,
       ATOMIC_ONLY_JUDGE_SCHEMA,
       judgePrompt,
@@ -536,7 +560,7 @@ async function evaluateStage2Node(
       const missing = (r?.missedFacets ?? []).filter((m) => m.trim().length > 0).slice(0, req.length)
       facetsTotal += req.length
       facetsCovered += Math.max(0, req.length - missing.length)
-      if (missing.length > 0) missedFacets.push({ goldenLabel: g.label, candidateLabel: g.label, missing })
+      if (missing.length > 0) { missedFacets.push({ goldenLabel: g.label, candidateLabel: g.label, missing }) }
     }
     const extras = (r?.extraAtomic ?? []).filter((x) => x.trim().length > 0)
     if (extras.length > 0) {
@@ -604,23 +628,23 @@ async function evaluateNode(
   atomic?: { prompt: string; model: string },
 ): Promise<NodeScore> {
   if (contract === 'stage2-atomic') {
-    if (!atomic) throw new Error('--atomic-prompt is required for --contract stage2-atomic')
+    if (!atomic) { throw new Error('--atomic-prompt is required for --contract stage2-atomic') }
     return evaluateStage2Node(c, atomic)
   }
   const sources = await loadSources([c.articleTitle])
   const source = sources[0]
-  if (!source) throw new Error(`Article not found/cached for "${c.articleTitle}"`)
+  if (!source) { throw new Error(`Article not found/cached for "${c.articleTitle}"`) }
   const rawArticle = await getArticle(source.title)
   const { hatnotes, paragraphLinks } = rawArticle
     ? parseArticleMetadata(rawArticle.html, source.title)
-    : { hatnotes: new Map<string, string[]>(), paragraphLinks: new Map<string, string[]>() }
+    : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
 
   const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
   const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}`
 
   const schema = contract === 'stage1' || atomic ? EXTRACT_SCHEMA_STAGE1 : EXTRACT_SCHEMA
   let feedback = ''
-  let finalComponents: RawComponent[] = []
+  let finalComponents: Array<RawComponent> = []
   let groundingPassed = 0
   let stage1Ms = 0
   let stage1CostUsd = 0
@@ -628,7 +652,7 @@ async function evaluateNode(
   let stage1OutputTokens = 0
   for (let attempt = 0; attempt < 2; attempt++) {
     const userMsg = basePrompt + feedback
-    const { output: raw, usage } = await askAgentWithUsage<{ components: RawComponent[] }>(promptSystem, schema, userMsg)
+    const { output: raw, usage } = await askAgentWithUsage<{ components: Array<RawComponent> }>(promptSystem, schema, userMsg)
     stage1Ms += usage.durationMs
     stage1CostUsd += usage.costUsd
     stage1InputTokens += usage.inputTokens
@@ -636,7 +660,7 @@ async function evaluateNode(
     finalComponents = raw.components.map((comp) => ({ ...comp, atomicKnowledge: comp.atomicKnowledge ?? [] }))
     const bad = finalComponents.filter((comp) => !locatePassage(comp.paragraphId, comp.quote, sources))
     groundingPassed = finalComponents.length - bad.length
-    if (bad.length === 0) break
+    if (bad.length === 0) { break }
     feedback = `\n\nThese quotes were not found verbatim in the article:\n${bad
       .map((b) => `- [${b.paragraphId}] ${b.quote}`)
       .join('\n')}\nCopy each quote character for character from one paragraph.`
@@ -654,7 +678,7 @@ async function evaluateNode(
       .map((x, i) => `[${i}] (${x.kind}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`)
       .join('\n\n')}`
     const { output: s2Out, usage: s2Usage } = await askAgentWithUsage<{
-      items: Array<{ index: number; atomicKnowledge: string[] }>
+      items: Array<{ index: number; atomicKnowledge: Array<string> }>
     }>(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
     stage2Ms = s2Usage.durationMs
     stage2CostUsd = s2Usage.costUsd
@@ -708,7 +732,7 @@ ${candBlock || '(none)'}
   // Enforce strict 1-to-1 uniqueness deterministically.
   const usedGolden = new Set<number>()
   const usedCand = new Set<number>()
-  const validPairs: Array<{ goldenIndex: number; candidateIndex: number; missedFacets: string[]; extraAtomic: string[]; note: string }> = []
+  const validPairs: Array<{ goldenIndex: number; candidateIndex: number; missedFacets: Array<string>; extraAtomic: Array<string>; note: string }> = []
   for (const p of matchOut.pairs) {
     if (
       p.goldenIndex >= 0 &&
@@ -727,12 +751,12 @@ ${candBlock || '(none)'}
   const splitCandIndices = new Set<number>()
   const splits: NodeScore['splits'] = []
   for (const s of matchOut.splits) {
-    if (s.goldenIndex < 0 || s.goldenIndex >= c.core.length) continue
+    if (s.goldenIndex < 0 || s.goldenIndex >= c.core.length) { continue }
     const extras = s.extraCandidateIndices.filter(
       (idx) => idx >= 0 && idx < candidateCore.length && !usedCand.has(idx) && !splitCandIndices.has(idx),
     )
     if (extras.length > 0) {
-      for (const idx of extras) splitCandIndices.add(idx)
+      for (const idx of extras) { splitCandIndices.add(idx) }
       splits.push({
         goldenLabel: c.core[s.goldenIndex].label,
         extraLabels: extras.map((idx) => candidateCore[idx].label),
@@ -744,12 +768,12 @@ ${candBlock || '(none)'}
   const mergeGoldenIndices = new Set<number>()
   const merges: NodeScore['merges'] = []
   for (const m of matchOut.merges) {
-    if (m.candidateIndex < 0 || m.candidateIndex >= candidateCore.length) continue
+    if (m.candidateIndex < 0 || m.candidateIndex >= candidateCore.length) { continue }
     const extras = m.extraGoldenIndices.filter(
       (idx) => idx >= 0 && idx < c.core.length && !usedGolden.has(idx) && !mergeGoldenIndices.has(idx),
     )
     if (extras.length > 0) {
-      for (const idx of extras) mergeGoldenIndices.add(idx)
+      for (const idx of extras) { mergeGoldenIndices.add(idx) }
       merges.push({
         candidateLabel: candidateCore[m.candidateIndex].label,
         extraGoldenLabels: extras.map((idx) => c.core[idx].label),
@@ -805,8 +829,8 @@ ${candBlock || '(none)'}
     const r = faithByIdx.get(idx)
     const stmtOk = !r || r.stmtFaithful
     const atomOk = !checkAtomicFaith || !r || r.atomicFaithful
-    if (stmtOk) stmtFaithPassed++
-    if (checkAtomicFaith && atomOk) atomicFaithPassed++
+    if (stmtOk) { stmtFaithPassed++ }
+    if (checkAtomicFaith && atomOk) { atomicFaithPassed++ }
     if (!stmtOk || !atomOk) {
       unfaithful.push({
         label: x.label,
@@ -866,8 +890,8 @@ ${candBlock || '(none)'}
   }
 }
 
-async function runPool<T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length)
+async function runPool<T, R>(items: Array<T>, concurrency: number, fn: (item: T) => Promise<R>): Promise<Array<R>> {
+  const results: Array<R> = []
   let next = 0
   const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
     while (next < items.length) {
@@ -879,12 +903,12 @@ async function runPool<T, R>(items: T[], concurrency: number, fn: (item: T) => P
   return results
 }
 
-function getArg(args: string[], flag: string): string | null {
+function getArg(args: Array<string>, flag: string): string | null {
   const idx = args.indexOf(flag)
   return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : null
 }
 
-function printHistory(goldenFilter: string | null, contractFilter: string | null) {
+function printHistory(goldenFilter: string | null, contractFilter: string | null, axisFilter: string | null) {
   if (!existsSync(EXPERIMENTS_PATH)) {
     console.log('No experiments logged yet.')
     return
@@ -898,15 +922,18 @@ function printHistory(goldenFilter: string | null, contractFilter: string | null
     return
   }
   const entries = lines
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- experiments.jsonl is written only by this script, from ExperimentEntry values
     .map((l) => JSON.parse(l) as ExperimentEntry)
     .filter((e) => !goldenFilter || (e.goldenVersion ?? 'v1') === goldenFilter)
     .filter((e) => !contractFilter || (e.contract ?? 'legacy') === contractFilter)
+    .filter((e) => !axisFilter || e.axis === axisFilter)
 
-  console.log('\nGolden | Contract      | Version | Split   | F1    | Prec  | Rec   | AtomR | AtomP | StFth | AtFth | Ground | Lat   | Cost   | Spl/Mrg/Ext/Mis | Decision | Strategy & Hypothesis')
-  console.log('-------+---------------+---------+---------+-------+-------+-------+-------+-------+-------+-------+--------+-------+--------+-----------------+----------+----------------------')
+  console.log('\nGolden | Contract      | Axis           | Version | Split   | F1    | Prec  | Rec   | AtomR | AtomP | StFth | AtFth | Ground | Lat   | Cost   | Spl/Mrg/Ext/Mis | Decision | Strategy & Hypothesis')
+  console.log('-------+---------------+----------------+---------+---------+-------+-------+-------+-------+-------+-------+-------+--------+-------+--------+-----------------+----------+----------------------')
   for (const e of entries) {
     const gv = (e.goldenVersion ?? 'v1').padEnd(6)
     const ct = (e.contract ?? 'legacy').padEnd(13)
+    const ax = (e.axis ?? '-').padEnd(14)
     const ar = e.facetRecall !== undefined ? `${(e.facetRecall * 100).toFixed(0).padStart(4)}%` : '   - '
     const ap = e.atomicPrecision !== undefined ? `${(e.atomicPrecision * 100).toFixed(0).padStart(4)}%` : '   - '
     const sfVal = e.stmtFaithfulness ?? e.quoteFaithfulness
@@ -917,28 +944,33 @@ function printHistory(goldenFilter: string | null, contractFilter: string | null
     const counts = `${e.totalSplits}/${e.totalMerges}/${e.totalExtra}/${e.totalMissed}`
     const strat = [e.strategy ? `[${e.strategy}]` : '', e.hypothesis ?? ''].filter(Boolean).join(' ')
     console.log(
-      `${gv} | ${ct} | ${e.version.padEnd(7)} | ${e.split.padEnd(7)} | ${e.f1.toFixed(3)} | ${e.precision.toFixed(3)} | ${e.recall.toFixed(3)} | ${ar} | ${ap} | ${sf} | ${af} | ${(e.groundingRate * 100).toFixed(0).padStart(5)}% | ${lat} | ${cost} | ${counts.padEnd(15)} | ${(e.decision ?? '-').padEnd(8)} | ${strat}`,
+      `${gv} | ${ct} | ${ax} | ${e.version.padEnd(7)} | ${e.split.padEnd(7)} | ${e.f1.toFixed(3)} | ${e.precision.toFixed(3)} | ${e.recall.toFixed(3)} | ${ar} | ${ap} | ${sf} | ${af} | ${(e.groundingRate * 100).toFixed(0).padStart(5)}% | ${lat} | ${cost} | ${counts.padEnd(15)} | ${(e.decision ?? '-').padEnd(8)} | ${strat}`,
     )
-    if (e.note) console.log(`         └─ note: ${e.note}`)
+    if (e.note) { console.log(`         └─ note: ${e.note}`) }
   }
+}
+
+function avg(arr: Array<number>): number {
+  return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
 }
 
 async function main() {
   const args = process.argv.slice(2)
+  const axisArg = oneOf(AXES, getArg(args, '--axis'), '--axis')
   if (args.includes('--history')) {
-    printHistory(getArg(args, '--golden'), getArg(args, '--contract'))
+    printHistory(getArg(args, '--golden'), getArg(args, '--contract'), axisArg)
     return
   }
 
   const atomicPromptPath = getArg(args, '--atomic-prompt')
   const promptPath = getArg(args, '--prompt')
-  const contractArg = getArg(args, '--contract') as Contract | null
+  const contractArg = oneOf(CONTRACTS, getArg(args, '--contract'), '--contract')
   const contract: Contract = contractArg ?? (!promptPath && atomicPromptPath ? 'stage2-atomic' : 'e2e-atomic')
   if (contract !== 'stage2-atomic' && !promptPath) {
     console.error(
-      'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
+      'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--axis baseline|scope-count|field-order|span-length|framing-budget|pipeline|model-tier] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
     )
-    console.error('       npm run eval:hillclimb -- --history [--golden v2|v3] [--contract stage1|stage2-atomic|e2e-atomic]')
+    console.error('       npm run eval:hillclimb -- --history [--golden v2|v3] [--contract stage1|stage2-atomic|e2e-atomic] [--axis <axis>]')
     process.exit(1)
   }
   if (contract === 'stage2-atomic' && !atomicPromptPath) {
@@ -953,7 +985,8 @@ async function main() {
     process.exit(1)
   }
 
-  const cases = JSON.parse(readFileSync(goldenPath, 'utf8')) as GoldenCase[]
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- golden sets are checked-in files in the GoldenCase shape
+  const cases = JSON.parse(readFileSync(goldenPath, 'utf8')) as Array<GoldenCase>
   let promptText = ''
   let resolvedPrompt = ''
   let promptWords = 0
@@ -964,8 +997,8 @@ async function main() {
     promptWords = lint.words
     console.log(`Prompt lint (${basename(resolvedPrompt)}, golden=${goldenVersion}): ${lint.words}/${MAX_PROMPT_WORDS} words — ${lint.ok ? 'PASS' : 'FAIL'}`)
     if (!lint.ok) {
-      for (const err of lint.errors) console.error(`  ✗ ${err}`)
-      if (!args.includes('--no-lint')) process.exit(1)
+      for (const err of lint.errors) { console.error(`  ✗ ${err}`) }
+      if (!args.includes('--no-lint')) { process.exit(1) }
     }
   }
 
@@ -983,14 +1016,14 @@ async function main() {
       `Atomic lint (${basename(resolvedAtomic)}, golden=${goldenVersion}, model=${atomicModel}): ${atomicLint.words}/${MAX_PROMPT_WORDS} words — ${atomicLint.ok ? 'PASS' : 'FAIL'}`,
     )
     if (!atomicLint.ok) {
-      for (const err of atomicLint.errors) console.error(`  ✗ ${err}`)
-      if (!args.includes('--no-lint')) process.exit(1)
+      for (const err of atomicLint.errors) { console.error(`  ✗ ${err}`) }
+      if (!args.includes('--no-lint')) { process.exit(1) }
     }
     atomicConfig = { prompt: atomicText, model: atomicModel }
   }
-  if (args.includes('--lint-only')) return
+  if (args.includes('--lint-only')) { return }
 
-  const splitArg = (getArg(args, '--split') ?? 'dev') as 'dev' | 'holdout' | 'all'
+  const splitArg: SplitArg = oneOf(SPLIT_ARGS, getArg(args, '--split'), '--split') ?? 'dev'
   const onlyArg = getArg(args, '--only')
   const runs = Math.max(1, Number(getArg(args, '--runs') ?? '1'))
   const concurrency = Math.max(1, Number(getArg(args, '--concurrency') ?? '4'))
@@ -1013,9 +1046,9 @@ async function main() {
         : JUDGE_MODEL
   console.log(`Evaluating ${selected.length} ${splitArg} case(s) (golden=${goldenVersion}, contract=${contract}) × ${runs} run(s) with model=${modelDesc} (concurrency=${concurrency})...\n`)
 
-  const allRunScores: NodeScore[][] = []
+  const allRunScores: Array<Array<NodeScore>> = []
   for (let r = 0; r < runs; r++) {
-    if (runs > 1) console.log(`--- Run ${r + 1}/${runs} ---`)
+    if (runs > 1) { console.log(`--- Run ${r + 1}/${runs} ---`) }
     const scores = await runPool(selected, concurrency, async (c) => {
       const s = await evaluateNode(promptText, c, contract, atomicConfig)
       const atomStr = s.facetsTotal > 0 ? `  atom=${s.facetsCovered}/${s.facetsTotal}(+${s.extraAtomicCount})` : ''
@@ -1030,7 +1063,6 @@ async function main() {
   }
 
   const flat = allRunScores.flat()
-  const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0)
 
   const macroF1 = avg(flat.map((s) => s.f1))
   const macroP = avg(flat.map((s) => s.precision))
@@ -1094,7 +1126,7 @@ async function main() {
 
   // Print detailed error diffs for the last run (only for dev or explicit --only, to keep holdout blind unless requested).
   if (splitArg !== 'holdout' || args.includes('--show-diffs')) {
-    const last = allRunScores[allRunScores.length - 1]
+    const last = allRunScores.at(-1) ?? []
     console.log('\n=== DIFFS ===')
     for (const s of last) {
       if (
@@ -1109,13 +1141,13 @@ async function main() {
         continue
       }
       console.log(`\n• ${s.term} (F1=${s.f1.toFixed(2)}, cand=${s.candidateCoreCount}, gold=${s.goldenCount}):`)
-      for (const sp of s.splits) console.log(`    [SPLIT]    golden "${sp.goldenLabel}" -> extra: ${sp.extraLabels.join(', ')} (${sp.note})`)
-      for (const mg of s.merges) console.log(`    [MERGE]    cand "${mg.candidateLabel}" absorbed golden: ${mg.extraGoldenLabels.join(', ')} (${mg.note})`)
-      for (const ex of s.trueExtra) console.log(`    [EXTRA]    (${ex.kind}) ${ex.label}: ${ex.statement}`)
-      for (const ms of s.trueMissed) console.log(`    [MISSED]   (${ms.kind}) ${ms.label}: ${ms.statement}`)
-      for (const mf of s.missedFacets) console.log(`    [ATOMIC-]  "${mf.goldenLabel}" (cand "${mf.candidateLabel}") missed: ${mf.missing.join('; ')}`)
-      for (const ea of s.extraAtomic) console.log(`    [ATOMIC+]  "${ea.goldenLabel}" (cand "${ea.candidateLabel}") extra: ${ea.extra.join('; ')}`)
-      for (const uf of s.unfaithful) console.log(`    [DRIFT]    "${uf.label}": ${uf.note}`)
+      for (const sp of s.splits) { console.log(`    [SPLIT]    golden "${sp.goldenLabel}" -> extra: ${sp.extraLabels.join(', ')} (${sp.note})`) }
+      for (const mg of s.merges) { console.log(`    [MERGE]    cand "${mg.candidateLabel}" absorbed golden: ${mg.extraGoldenLabels.join(', ')} (${mg.note})`) }
+      for (const ex of s.trueExtra) { console.log(`    [EXTRA]    (${ex.kind}) ${ex.label}: ${ex.statement}`) }
+      for (const ms of s.trueMissed) { console.log(`    [MISSED]   (${ms.kind}) ${ms.label}: ${ms.statement}`) }
+      for (const mf of s.missedFacets) { console.log(`    [ATOMIC-]  "${mf.goldenLabel}" (cand "${mf.candidateLabel}") missed: ${mf.missing.join('; ')}`) }
+      for (const ea of s.extraAtomic) { console.log(`    [ATOMIC+]  "${ea.goldenLabel}" (cand "${ea.candidateLabel}") extra: ${ea.extra.join('; ')}`) }
+      for (const uf of s.unfaithful) { console.log(`    [DRIFT]    "${uf.label}": ${uf.note}`) }
     }
   } else {
     console.log('\n(Holdout per-node diffs hidden to prevent overfitting. Pass --show-diffs only for final audit.)')
@@ -1123,7 +1155,7 @@ async function main() {
 
   // Save full run JSON artifact under evals/components/runs/ (gitignored).
   mkdirSync(RUNS_DIR, { recursive: true })
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-')
   const runFile = join(RUNS_DIR, `hillclimb-${goldenVersion}-${contract}-${basename(resolvedPrompt, '.txt')}-${splitArg}-${stamp}.json`)
   writeFileSync(
     runFile,
@@ -1151,6 +1183,7 @@ async function main() {
       model: modelDesc,
       split: splitArg,
       runs,
+      axis: axisArg,
       strategy: getArg(args, '--strategy'),
       hypothesis: getArg(args, '--hypothesis'),
       decision: getArg(args, '--decision'),
@@ -1159,10 +1192,10 @@ async function main() {
       precision: Number(macroP.toFixed(3)),
       recall: Number(macroR.toFixed(3)),
       kindAccuracy: Number(kindAccuracy.toFixed(3)),
-      ...(facetRecall !== undefined ? { facetRecall: Number(facetRecall.toFixed(3)) } : {}),
-      ...(atomicPrecision !== undefined ? { atomicPrecision: Number(atomicPrecision.toFixed(3)) } : {}),
-      ...(stmtFaithfulness !== undefined ? { stmtFaithfulness: Number(stmtFaithfulness.toFixed(3)) } : {}),
-      ...(atomicFaithfulness !== undefined ? { atomicFaithfulness: Number(atomicFaithfulness.toFixed(3)) } : {}),
+      facetRecall: facetRecall === undefined ? undefined : Number(facetRecall.toFixed(3)),
+      atomicPrecision: atomicPrecision === undefined ? undefined : Number(atomicPrecision.toFixed(3)),
+      stmtFaithfulness: stmtFaithfulness === undefined ? undefined : Number(stmtFaithfulness.toFixed(3)),
+      atomicFaithfulness: atomicFaithfulness === undefined ? undefined : Number(atomicFaithfulness.toFixed(3)),
       groundingRate: Number(groundingRate.toFixed(3)),
       totalSplits,
       totalMerges,

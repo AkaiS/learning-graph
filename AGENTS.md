@@ -8,6 +8,7 @@
 ## Docs
 
 - `GLOSSARY.md` — shared domain vocabulary for the project.
+- `docs/DECOMPOSITION_PRINCIPLES.md` — canonical principles for **Core Knowledge**, **Atomic Knowledge**, `boundary` classification, and linked Concepts (used for both Golden Set curation and extraction prompts).
 - `docs/BACKLOG.md` — open learning-design threads and planned work.
 - `docs/plans/` — detailed design and implementation plans.
 - `evals/components/EVAL.md` — eval harness, dataset, commands, and required report format for concept component extraction (check the relevant subsystem's `EVAL.md` before iterating on any evaluated prompt or model).
