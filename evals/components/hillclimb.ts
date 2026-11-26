@@ -53,6 +53,8 @@ const SPLIT_ARGS = ['dev', 'holdout', 'all'] as const
 type SplitArg = (typeof SPLIT_ARGS)[number]
 const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-budget', 'pipeline', 'model-tier'] as const
 type Axis = (typeof AXES)[number]
+const DECISIONS = ['champion', 'kept', 'reverted', 'candidate'] as const
+type Decision = (typeof DECISIONS)[number]
 
 function oneOf<T extends string>(values: ReadonlyArray<T>, value: string | null, flag: string): T | null {
   if (value === null) { return null }
@@ -950,6 +952,53 @@ function printHistory(goldenFilter: string | null, contractFilter: string | null
   }
 }
 
+function applyDecision(
+  version: string,
+  decision: Decision,
+  goldenFilter: string | null,
+  contractFilter: string | null,
+  note: string | null,
+) {
+  if (!existsSync(EXPERIMENTS_PATH)) {
+    console.error('No experiments logged yet.')
+    process.exit(1)
+  }
+  const lines = readFileSync(EXPERIMENTS_PATH, 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- experiments.jsonl is written only by this script, from ExperimentEntry values
+  const entries = lines.map((l) => JSON.parse(l) as ExperimentEntry)
+  const targetGolden = goldenFilter ?? DEFAULT_GOLDEN
+  let updated = 0
+  let demoted = 0
+
+  for (const e of entries) {
+    const gv = e.goldenVersion ?? 'v1'
+    const ct = e.contract ?? 'legacy'
+    if (gv !== targetGolden) { continue }
+    if (contractFilter && ct !== contractFilter) { continue }
+    if (e.version === version) {
+      e.decision = decision
+      if (note !== null) { e.note = note }
+      updated++
+    } else if (decision === 'champion' && e.decision === 'champion') {
+      e.decision = 'kept'
+      demoted++
+    }
+  }
+
+  if (updated === 0) {
+    console.error(`No experiment rows matched version="${version}" (golden=${targetGolden}${contractFilter ? `, contract=${contractFilter}` : ''}).`)
+    process.exit(1)
+  }
+
+  writeFileSync(EXPERIMENTS_PATH, `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`)
+  console.log(
+    `Updated ${updated} row(s) for "${version}" -> decision="${decision}" (golden=${targetGolden}${contractFilter ? `, contract=${contractFilter}` : ''})${demoted > 0 ? `; demoted ${demoted} prior champion row(s) to "kept"` : ''}.`,
+  )
+}
+
 function avg(arr: Array<number>): number {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
 }
@@ -957,8 +1006,18 @@ function avg(arr: Array<number>): number {
 async function main() {
   const args = process.argv.slice(2)
   const axisArg = oneOf(AXES, getArg(args, '--axis'), '--axis')
+  const decisionArg = oneOf(DECISIONS, getArg(args, '--decision'), '--decision')
   if (args.includes('--history')) {
     printHistory(getArg(args, '--golden'), getArg(args, '--contract'), axisArg)
+    return
+  }
+  const decideVersion = getArg(args, '--decide')
+  if (decideVersion) {
+    if (!decisionArg) {
+      console.error('Usage: npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted [--golden v3] [--contract e2e-atomic] [--note "..."]')
+      process.exit(1)
+    }
+    applyDecision(decideVersion, decisionArg, getArg(args, '--golden'), oneOf(CONTRACTS, getArg(args, '--contract'), '--contract'), getArg(args, '--note'))
     return
   }
 
@@ -971,6 +1030,7 @@ async function main() {
       'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--axis baseline|scope-count|field-order|span-length|framing-budget|pipeline|model-tier] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
     )
     console.error('       npm run eval:hillclimb -- --history [--golden v2|v3] [--contract stage1|stage2-atomic|e2e-atomic] [--axis <axis>]')
+    console.error('       npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted [--golden v3] [--contract <contract>] [--note "..."]')
     process.exit(1)
   }
   if (contract === 'stage2-atomic' && !atomicPromptPath) {
@@ -1186,7 +1246,7 @@ async function main() {
       axis: axisArg,
       strategy: getArg(args, '--strategy'),
       hypothesis: getArg(args, '--hypothesis'),
-      decision: getArg(args, '--decision'),
+      decision: decisionArg,
       note: getArg(args, '--note'),
       f1: Number(macroF1.toFixed(3)),
       precision: Number(macroP.toFixed(3)),
