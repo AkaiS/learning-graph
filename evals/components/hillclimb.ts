@@ -18,6 +18,7 @@ const GOLDEN_DIR = join(DIR, 'golden')
 const DEFAULT_GOLDEN = 'v3'
 const EXPERIMENTS_PATH = join(DIR, 'experiments.jsonl')
 const RUNS_DIR = join(DIR, 'runs')
+const CACHE_DIR = join(DIR, 'cache')
 
 const MAX_PROMPT_WORDS = 600
 
@@ -55,6 +56,63 @@ const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-
 type Axis = (typeof AXES)[number]
 const DECISIONS = ['champion', 'kept', 'reverted', 'candidate'] as const
 type Decision = (typeof DECISIONS)[number]
+const LINK_CONTEXT_MODES = [
+  'none',
+  'outbound-s1',
+  'outbound-s1-tagged',
+  'outbound-p1',
+  'inbound',
+  'outbound-s1+inbound',
+  'outbound-s1-tagged+inbound',
+] as const
+type LinkContextMode = (typeof LINK_CONTEXT_MODES)[number]
+
+interface ConceptLinkContext {
+  term: string
+  articleTitle: string
+  outbound: Array<{
+    title: string
+    source: 'hatnote' | 'lead' | 'frequent'
+    firstSentence: string
+    firstParagraph: string
+    section0: string
+    buildsOnTarget: boolean
+  }>
+  inbound: Array<{ fromTitle: string; snippet: string }>
+}
+
+function loadLinkContextCache(goldenVersion: string): Record<string, ConceptLinkContext> | null {
+  const path = join(CACHE_DIR, `link-context-${goldenVersion}.json`)
+  if (!existsSync(path)) { return null }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cache written by cache_link_context.mts in ConceptLinkContext shape
+  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConceptLinkContext>
+}
+
+function renderLinkContextBlock(ctx: ConceptLinkContext | undefined, mode: LinkContextMode): string {
+  if (!ctx || mode === 'none') { return '' }
+  const sections: Array<string> = []
+  const wantOutbound = mode.startsWith('outbound-')
+  const wantInbound = mode === 'inbound' || mode.endsWith('+inbound')
+  const tagged = mode.includes('-tagged')
+  const useParagraph = mode === 'outbound-p1'
+
+  if (wantOutbound && ctx.outbound.length > 0) {
+    const items = ctx.outbound.slice(0, useParagraph ? 15 : 20).map((o) => {
+      const tag = tagged ? (o.buildsOnTarget ? ' [builds on target]' : ' [independent]') : ''
+      const body = useParagraph ? o.firstParagraph : o.firstSentence
+      return `- ${o.title}${tag}: ${body}`
+    })
+    sections.push(`<linked_concepts>\n${items.join('\n')}\n</linked_concepts>`)
+  }
+  if (wantInbound && ctx.inbound.length > 0) {
+    const items = ctx.inbound.slice(0, 8).map((ib) => `- (${ib.fromTitle}): ${ib.snippet}`)
+    sections.push(
+      `<inbound_usage>\nHow other Wikipedia articles mention "${ctx.term}" in passing (gauges what a learner needs to know without clicking through):\n${items.join('\n')}\n</inbound_usage>`,
+    )
+  }
+  if (sections.length === 0) { return '' }
+  return `\n\nReference context only (NEVER copy quotes or paragraphIds from below; every quote MUST come verbatim from <article> above):\n${sections.join('\n\n')}`
+}
 
 function oneOf<T extends string>(values: ReadonlyArray<T>, value: string | null, flag: string): T | null {
   if (value === null) { return null }
@@ -628,6 +686,7 @@ async function evaluateNode(
   c: GoldenCase,
   contract: Contract,
   atomic?: { prompt: string; model: string },
+  linkContextBlock = '',
 ): Promise<NodeScore> {
   if (contract === 'stage2-atomic') {
     if (!atomic) { throw new Error('--atomic-prompt is required for --contract stage2-atomic') }
@@ -642,7 +701,7 @@ async function evaluateNode(
     : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
 
   const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
-  const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}`
+  const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}${linkContextBlock}`
 
   const schema = contract === 'stage1' || atomic ? EXTRACT_SCHEMA_STAGE1 : EXTRACT_SCHEMA
   let feedback = ''
@@ -1084,6 +1143,12 @@ async function main() {
   if (args.includes('--lint-only')) { return }
 
   const splitArg: SplitArg = oneOf(SPLIT_ARGS, getArg(args, '--split'), '--split') ?? 'dev'
+  const linkContextMode: LinkContextMode = oneOf(LINK_CONTEXT_MODES, getArg(args, '--link-context'), '--link-context') ?? 'none'
+  const linkContextCache = linkContextMode !== 'none' ? loadLinkContextCache(goldenVersion) : null
+  if (linkContextMode !== 'none' && !linkContextCache) {
+    console.error(`Link context cache not found for golden="${goldenVersion}" at ${join(CACHE_DIR, `link-context-${goldenVersion}.json`)}`)
+    process.exit(1)
+  }
   const onlyArg = getArg(args, '--only')
   const runs = Math.max(1, Number(getArg(args, '--runs') ?? '1'))
   const concurrency = Math.max(1, Number(getArg(args, '--concurrency') ?? '4'))
@@ -1104,13 +1169,15 @@ async function main() {
       : atomicConfig
         ? `${JUDGE_MODEL} + Stage2(${atomicConfig.model})`
         : JUDGE_MODEL
-  console.log(`Evaluating ${selected.length} ${splitArg} case(s) (golden=${goldenVersion}, contract=${contract}) × ${runs} run(s) with model=${modelDesc} (concurrency=${concurrency})...\n`)
+  const ctxLabel = linkContextMode !== 'none' ? `, linkContext=${linkContextMode}` : ''
+  console.log(`Evaluating ${selected.length} ${splitArg} case(s) (golden=${goldenVersion}, contract=${contract}${ctxLabel}) × ${runs} run(s) with model=${modelDesc} (concurrency=${concurrency})...\n`)
 
   const allRunScores: Array<Array<NodeScore>> = []
   for (let r = 0; r < runs; r++) {
     if (runs > 1) { console.log(`--- Run ${r + 1}/${runs} ---`) }
     const scores = await runPool(selected, concurrency, async (c) => {
-      const s = await evaluateNode(promptText, c, contract, atomicConfig)
+      const ctxBlock = linkContextCache ? renderLinkContextBlock(linkContextCache[c.articleTitle], linkContextMode) : ''
+      const s = await evaluateNode(promptText, c, contract, atomicConfig, ctxBlock)
       const atomStr = s.facetsTotal > 0 ? `  atom=${s.facetsCovered}/${s.facetsTotal}(+${s.extraAtomicCount})` : ''
       const sfStr = s.stmtFaithTotal > 0 ? `  stFth=${s.stmtFaithPassed}/${s.stmtFaithTotal}` : ''
       const afStr = s.atomicFaithTotal > 0 ? `  atFth=${s.atomicFaithPassed}/${s.atomicFaithTotal}` : ''
