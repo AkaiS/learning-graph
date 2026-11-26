@@ -68,6 +68,8 @@ const LINK_CONTEXT_MODES = [
   'inbound',
   'outbound-s1+inbound',
   'outbound-s1-tagged+inbound',
+  'ctx-v2',
+  'ctx-v3',
 ] as const
 type LinkContextMode = (typeof LINK_CONTEXT_MODES)[number]
 
@@ -92,9 +94,68 @@ function loadLinkContextCache(goldenVersion: string): Record<string, ConceptLink
   return JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConceptLinkContext>
 }
 
+function isNoisyOutboundLink(title: string, firstSentence: string): boolean {
+  if (/^(orders of magnitude|list of|history of|glossary of|outline of)/i.test(title)) { return true }
+  if (/\b(people|language|linguistics|etymology|country|nation|city|century)\b/i.test(firstSentence.slice(0, 120))) { return true }
+  return false
+}
+
+function isBiographicalSnippet(snippet: string): boolean {
+  return /\(\d{1,2}\s+[A-Z][a-z]+\s+\d{4}\s*[–-]|\(\d{4}\s*[–-]\s*\d{4}\)/.test(snippet)
+}
+
 function renderLinkContextBlock(ctx: ConceptLinkContext | undefined, mode: LinkContextMode): string {
   if (!ctx || mode === 'none' || mode === 'agentic-peek') { return '' }
   const sections: Array<string> = []
+  if (mode === 'ctx-v3') {
+    const cleanOut = ctx.outbound.filter((o) => !isNoisyOutboundLink(o.title, o.firstSentence)).slice(0, 20)
+    const builds = cleanOut.filter((o) => o.buildsOnTarget)
+    const ind = cleanOut.filter((o) => !o.buildsOnTarget)
+    if (builds.length > 0 || ind.length > 0) {
+      const lines: Array<string> = []
+      if (builds.length > 0) {
+        lines.push('Downstream/circular links [builds on target -> extended]:')
+        for (const o of builds) { lines.push(`- ${o.title} [builds on target]: ${o.firstSentence}`) }
+      }
+      if (ind.length > 0) {
+        lines.push('Independent links [independent -> may be named as ingredients]:')
+        for (const o of ind) { lines.push(`- ${o.title} [independent]: ${o.firstSentence}`) }
+      }
+      sections.push(`<linked_concepts>\n${lines.join('\n')}\n</linked_concepts>`)
+    }
+    const cleanIn = ctx.inbound.filter((ib) => !isBiographicalSnippet(ib.snippet)).slice(0, 6)
+    if (cleanIn.length > 0) {
+      const items = cleanIn.map((ib) => `- (${ib.fromTitle}): ${ib.snippet}`)
+      sections.push(
+        `<inbound_usage>\nHow other Wikipedia articles mention "${ctx.term}" in passing:\n${items.join('\n')}\n</inbound_usage>`,
+      )
+    }
+    if (sections.length === 0) { return '' }
+    return `\n\nReference context only (NEVER copy quotes or paragraphIds from below; every quote MUST come verbatim from <article> above):\n${sections.join('\n\n')}`
+  }
+  if (mode === 'ctx-v2') {
+    const cleanOut = ctx.outbound.filter((o) => !isNoisyOutboundLink(o.title, o.firstSentence))
+    const builds = cleanOut.filter((o) => o.buildsOnTarget)
+    const hatInd = cleanOut.filter((o) => !o.buildsOnTarget && o.source === 'hatnote')
+    const leadInd = cleanOut.filter((o) => !o.buildsOnTarget && o.source === 'lead')
+    const picked = [...builds.slice(0, 6), ...hatInd.slice(0, 3), ...leadInd.slice(0, 4)].slice(0, 10)
+    if (picked.length > 0) {
+      const items = picked.map((o) => {
+        const tag = o.buildsOnTarget ? '[builds on target]' : '[independent]'
+        return `- ${o.title} ${tag}: ${o.firstSentence}`
+      })
+      sections.push(`<linked_concepts>\n${items.join('\n')}\n</linked_concepts>`)
+    }
+    const cleanIn = ctx.inbound.filter((ib) => !isBiographicalSnippet(ib.snippet)).slice(0, 4)
+    if (cleanIn.length > 0) {
+      const items = cleanIn.map((ib) => `- (${ib.fromTitle}): ${ib.snippet}`)
+      sections.push(
+        `<inbound_usage>\nHow other articles mention "${ctx.term}" in passing:\n${items.join('\n')}\n</inbound_usage>`,
+      )
+    }
+    if (sections.length === 0) { return '' }
+    return `\n\nReference context only (NEVER copy quotes or paragraphIds from below; every quote MUST come verbatim from <article> above):\n${sections.join('\n\n')}`
+  }
   if (mode === 'builds-only') {
     const downstream = ctx.outbound.filter((o) => o.buildsOnTarget)
     if (downstream.length === 0) { return '' }
@@ -319,6 +380,7 @@ interface ExperimentEntry {
   split: string
   runs: number
   axis?: Axis | null
+  linkContext?: LinkContextMode | null
   strategy: string | null
   hypothesis: string | null
   decision: string | null
@@ -1414,6 +1476,7 @@ async function main() {
       split: splitArg,
       runs,
       axis: axisArg,
+      linkContext: linkContextMode !== 'none' ? linkContextMode : null,
       strategy: getArg(args, '--strategy'),
       hypothesis: getArg(args, '--hypothesis'),
       decision: decisionArg,
