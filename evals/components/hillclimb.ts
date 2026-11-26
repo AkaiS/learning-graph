@@ -7,10 +7,12 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import { parse } from 'node-html-parser'
+import { z } from 'zod'
 import { normalize } from '../../server/articleText.ts'
 import { askAgent, askAgentWithUsage, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from '../../server/judge.ts'
-import type { Source } from '../../server/judge.ts'
+import type { AgentExtraOptions, Source } from '../../server/judge.ts'
 import { getArticle } from '../../server/wikipedia.ts'
 
 const DIR = import.meta.dirname
@@ -61,6 +63,8 @@ const LINK_CONTEXT_MODES = [
   'outbound-s1',
   'outbound-s1-tagged',
   'outbound-p1',
+  'builds-only',
+  'agentic-peek',
   'inbound',
   'outbound-s1+inbound',
   'outbound-s1-tagged+inbound',
@@ -89,8 +93,14 @@ function loadLinkContextCache(goldenVersion: string): Record<string, ConceptLink
 }
 
 function renderLinkContextBlock(ctx: ConceptLinkContext | undefined, mode: LinkContextMode): string {
-  if (!ctx || mode === 'none') { return '' }
+  if (!ctx || mode === 'none' || mode === 'agentic-peek') { return '' }
   const sections: Array<string> = []
+  if (mode === 'builds-only') {
+    const downstream = ctx.outbound.filter((o) => o.buildsOnTarget)
+    if (downstream.length === 0) { return '' }
+    const items = downstream.map((o) => `- ${o.title} [builds on target]: ${o.firstSentence}`)
+    return `\n\nReference context only (NEVER copy quotes or paragraphIds from below; every quote MUST come verbatim from <article> above):\n<downstream_links>\n${items.join('\n')}\n</downstream_links>`
+  }
   const wantOutbound = mode.startsWith('outbound-')
   const wantInbound = mode === 'inbound' || mode.endsWith('+inbound')
   const tagged = mode.includes('-tagged')
@@ -112,6 +122,86 @@ function renderLinkContextBlock(ctx: ConceptLinkContext | undefined, mode: LinkC
   }
   if (sections.length === 0) { return '' }
   return `\n\nReference context only (NEVER copy quotes or paragraphIds from below; every quote MUST come verbatim from <article> above):\n${sections.join('\n\n')}`
+}
+
+function buildPeekLinkOptions(
+  ctx: ConceptLinkContext | undefined,
+  globalCache: Record<string, ConceptLinkContext> | null,
+  targetTerm: string,
+) {
+  const byTitle = new Map<string, { title: string; firstSentence: string; firstParagraph: string; buildsOnTarget: boolean }>()
+  if (globalCache) {
+    for (const entry of Object.values(globalCache)) {
+      for (const o of entry.outbound) {
+        if (!byTitle.has(o.title.toLowerCase())) {
+          byTitle.set(o.title.toLowerCase(), {
+            title: o.title,
+            firstSentence: o.firstSentence,
+            firstParagraph: o.firstParagraph,
+            buildsOnTarget: false,
+          })
+        }
+      }
+    }
+  }
+  if (ctx) {
+    for (const o of ctx.outbound) {
+      byTitle.set(o.title.toLowerCase(), {
+        title: o.title,
+        firstSentence: o.firstSentence,
+        firstParagraph: o.firstParagraph,
+        buildsOnTarget: o.buildsOnTarget,
+      })
+    }
+  }
+
+  let calls = 0
+  const peekedTitles: Array<string> = []
+  const targetLower = targetTerm.toLowerCase().trim()
+
+  const peekTool = tool(
+    'peek_link',
+    'Inspect the Wikipedia lead summary of 1 to 6 linked concepts from the article to check whether each builds on the target concept (circular/downstream) or is an independent prerequisite.',
+    {
+      titles: z.array(z.string()).min(1).max(6).describe('Wikipedia article titles from (links: ...) or [Main article: ...] to inspect'),
+      depth: z.enum(['sentence', 'paragraph']).optional().describe('Return 1st sentence (default) or 1st paragraph'),
+    },
+    async ({ titles, depth }) => {
+      calls++
+      const lines: Array<string> = []
+      for (const rawTitle of titles.slice(0, 6)) {
+        const clean = rawTitle.replaceAll('_', ' ').trim()
+        peekedTitles.push(clean)
+        const hit = byTitle.get(clean.toLowerCase())
+        if (hit) {
+          const builds = hit.buildsOnTarget || hit.firstSentence.toLowerCase().includes(targetLower)
+          const tag = builds ? '[builds on target]' : '[independent]'
+          const body = depth === 'paragraph' ? hit.firstParagraph : hit.firstSentence
+          lines.push(`- ${hit.title} ${tag}: ${body}`)
+        } else {
+          lines.push(`- ${clean}: (not in local lead cache)`)
+        }
+      }
+      return { content: [{ type: 'text' as const, text: lines.join('\n') }] }
+    },
+    { alwaysLoad: true },
+  )
+
+  const server = createSdkMcpServer({
+    name: 'wiki',
+    version: '1.0.0',
+    alwaysLoad: true,
+    tools: [peekTool],
+  })
+
+  return {
+    extraOptions: {
+      mcpServers: { wiki: server },
+      allowedTools: ['mcp__wiki__peek_link'],
+      maxTurns: 10,
+    },
+    getStats: () => ({ calls, titles: peekedTitles }),
+  }
 }
 
 function oneOf<T extends string>(values: ReadonlyArray<T>, value: string | null, flag: string): T | null {
@@ -687,6 +777,7 @@ async function evaluateNode(
   contract: Contract,
   atomic?: { prompt: string; model: string },
   linkContextBlock = '',
+  extraOptions?: AgentExtraOptions,
 ): Promise<NodeScore> {
   if (contract === 'stage2-atomic') {
     if (!atomic) { throw new Error('--atomic-prompt is required for --contract stage2-atomic') }
@@ -713,7 +804,13 @@ async function evaluateNode(
   let stage1OutputTokens = 0
   for (let attempt = 0; attempt < 2; attempt++) {
     const userMsg = basePrompt + feedback
-    const { output: raw, usage } = await askAgentWithUsage<{ components: Array<RawComponent> }>(promptSystem, schema, userMsg)
+    const { output: raw, usage } = await askAgentWithUsage<{ components: Array<RawComponent> }>(
+      promptSystem,
+      schema,
+      userMsg,
+      JUDGE_MODEL,
+      attempt === 0 ? extraOptions : undefined,
+    )
     stage1Ms += usage.durationMs
     stage1CostUsd += usage.costUsd
     stage1InputTokens += usage.inputTokens
@@ -1177,12 +1274,18 @@ async function main() {
     if (runs > 1) { console.log(`--- Run ${r + 1}/${runs} ---`) }
     const scores = await runPool(selected, concurrency, async (c) => {
       const ctxBlock = linkContextCache ? renderLinkContextBlock(linkContextCache[c.articleTitle], linkContextMode) : ''
-      const s = await evaluateNode(promptText, c, contract, atomicConfig, ctxBlock)
+      const peek =
+        linkContextMode === 'agentic-peek'
+          ? buildPeekLinkOptions(linkContextCache?.[c.articleTitle], linkContextCache, c.term)
+          : null
+      const s = await evaluateNode(promptText, c, contract, atomicConfig, ctxBlock, peek?.extraOptions)
+      const peekStats = peek?.getStats()
+      const peekStr = peekStats ? `  peek=${peekStats.calls}(${peekStats.titles.length})` : ''
       const atomStr = s.facetsTotal > 0 ? `  atom=${s.facetsCovered}/${s.facetsTotal}(+${s.extraAtomicCount})` : ''
       const sfStr = s.stmtFaithTotal > 0 ? `  stFth=${s.stmtFaithPassed}/${s.stmtFaithTotal}` : ''
       const afStr = s.atomicFaithTotal > 0 ? `  atFth=${s.atomicFaithPassed}/${s.atomicFaithTotal}` : ''
       console.log(
-        `  ${s.term.padEnd(38)} F1=${s.f1.toFixed(2)} (P=${s.precision.toFixed(2)} R=${s.recall.toFixed(2)})  core=${s.candidateCoreCount}/${s.goldenCount}${atomStr}${sfStr}${afStr}  ground=${s.groundingPassed}/${s.groundingTotal}  spl=${s.splits.length} mrg=${s.merges.length} ext=${s.trueExtra.length} mis=${s.trueMissed.length}`,
+        `  ${s.term.padEnd(38)} F1=${s.f1.toFixed(2)} (P=${s.precision.toFixed(2)} R=${s.recall.toFixed(2)})  core=${s.candidateCoreCount}/${s.goldenCount}${atomStr}${sfStr}${afStr}  ground=${s.groundingPassed}/${s.groundingTotal}  spl=${s.splits.length} mrg=${s.merges.length} ext=${s.trueExtra.length} mis=${s.trueMissed.length}${peekStr}`,
       )
       return s
     })

@@ -1,7 +1,10 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import * as logfire from '@pydantic/logfire-node'
+import type { JsonSchemaOutputFormat, McpSdkServerConfigWithInstance, SDKAssistantMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Span } from '@opentelemetry/api'
+import { span as logfireSpan, warning } from '@pydantic/logfire-node'
 import type { JudgedPassage, Verdict } from '../shared/types.ts'
-import { articleParagraphs, normalize, type Paragraph } from './articleText.ts'
+import { articleParagraphs, normalize } from './articleText.ts'
+import type { Paragraph } from './articleText.ts'
 import { getArticle } from './wikipedia.ts'
 
 // Runs through the Claude Agent SDK on the local Claude Code login (see AGENTS.md).
@@ -53,20 +56,20 @@ const SCHEMA = {
 export interface Source {
   title: string
   revision: number | null
-  paragraphs: Paragraph[]
+  paragraphs: Array<Paragraph>
 }
 
 export interface JudgeResult {
   verdict: Verdict
-  passages: JudgedPassage[]
+  passages: Array<JudgedPassage>
   sources: Array<{ title: string; revision: number | null }>
   model: string
 }
 
 // statement: what the learner wrote. context: one line saying what it is about.
-export async function judge(statement: string, context: string, articleTitles: string[]): Promise<JudgeResult> {
+export async function judge(statement: string, context: string, articleTitles: Array<string>): Promise<JudgeResult> {
   const sources = await loadSources(articleTitles)
-  if (sources.length === 0) throw new Error('No source article to check against')
+  if (sources.length === 0) { throw new Error('No source article to check against') }
 
   const prompt = `${context}
 
@@ -97,12 +100,12 @@ ${sources.map(renderSource).join('\n\n')}`
   throw new Error('The judge did not return a passage that matches the article text')
 }
 
-export async function loadSources(titles: string[]): Promise<Source[]> {
-  const out: Source[] = []
+export async function loadSources(titles: Array<string>): Promise<Array<Source>> {
+  const out: Array<Source> = []
   const seen = new Set<string>()
   for (const t of titles) {
     const article = await getArticle(t)
-    if (!article || seen.has(article.title)) continue
+    if (!article || seen.has(article.title)) { continue }
     seen.add(article.title)
     let total = 0
     const paragraphs = articleParagraphs(article.html).filter((p) => (total += p.text.length) <= MAX_ARTICLE_CHARS)
@@ -113,7 +116,7 @@ export async function loadSources(titles: string[]): Promise<Source[]> {
 
 export function renderSource(s: Source): string {
   let section = ''
-  const lines: string[] = []
+  const lines: Array<string> = []
   for (const p of s.paragraphs) {
     if (p.section !== section) {
       section = p.section
@@ -129,6 +132,67 @@ interface RawJudgment {
   passages: Array<{ paragraphId: string; quote: string }>
 }
 
+// A structured-output call whose first StructuredOutput call validates takes 2 turns:
+// the tool call, then the closing turn. More turns mean the SDK rejected an output and asked again.
+const CLEAN_TURNS = 2
+// Attribute values are capped so one gap check with long notes cannot produce a huge span.
+const MAX_LOGGED_CHARS = 20_000
+
+type TranscriptEntry =
+  | { role: 'assistant'; kind: 'text'; text: string }
+  | { role: 'assistant'; kind: 'tool_use'; name: string; input: unknown }
+  | { role: 'user'; kind: 'tool_result'; isError: boolean; content: unknown }
+  | { role: 'user'; kind: 'text'; text: string }
+
+function clip(text: string): string {
+  return text.length > MAX_LOGGED_CHARS ? `${text.slice(0, MAX_LOGGED_CHARS)}… [${text.length - MAX_LOGGED_CHARS} chars cut]` : text
+}
+
+// Flattens one top-level SDK message into transcript entries. Thinking blocks are left out.
+function transcriptEntries(message: SDKAssistantMessage | SDKUserMessage): Array<TranscriptEntry> {
+  if (message.type === 'assistant') {
+    return message.message.content.flatMap((block): Array<TranscriptEntry> => {
+      if (block.type === 'text') { return [{ role: 'assistant', kind: 'text', text: block.text }] }
+      if (block.type === 'tool_use') { return [{ role: 'assistant', kind: 'tool_use', name: block.name, input: block.input }] }
+      return []
+    })
+  }
+  const content = message.message.content
+  if (typeof content === 'string') { return [{ role: 'user', kind: 'text', text: content }] }
+  return content.flatMap((block): Array<TranscriptEntry> => {
+    if (block.type === 'tool_result') {
+      return [{ role: 'user', kind: 'tool_result', isError: block.is_error ?? false, content: block.content }]
+    }
+    if (block.type === 'text') { return [{ role: 'user', kind: 'text', text: block.text }] }
+    return []
+  })
+}
+
+// Writes the prompt and transcript of a retried or failed call onto its askAgent span, and logs a
+// warning in the same trace so these calls can be found with `span_name = 'askAgent retried: {agent.result}'`.
+function recordRetry(
+  span: Span,
+  r: { model: string; subtype: string; numTurns: number; systemPrompt: string; prompt: string; transcript: Array<TranscriptEntry> },
+): void {
+  const transcriptJson = clip(JSON.stringify(r.transcript))
+  span.setAttributes({
+    'agent.prompt': clip(r.prompt),
+    'agent.system_prompt_head': r.systemPrompt.slice(0, 200),
+    'agent.transcript': transcriptJson,
+  })
+  warning('askAgent retried: {agent.result}', {
+    'agent.result': r.subtype,
+    'agent.num_turns': r.numTurns,
+    'gen_ai.request.model': r.model,
+    'agent.system_prompt_head': r.systemPrompt.slice(0, 200),
+    'agent.prompt': clip(r.prompt),
+    'agent.transcript': transcriptJson,
+  })
+}
+
+// JSON Schema for an agent call's structured output, as the Agent SDK takes it.
+export type OutputSchema = JsonSchemaOutputFormat['schema']
+
 export interface AgentUsage {
   durationMs: number
   costUsd: number
@@ -136,35 +200,50 @@ export interface AgentUsage {
   outputTokens: number
 }
 
-// One structured-output call through the Agent SDK, with no tools, returning exact usage/cost metrics.
+export interface AgentExtraOptions {
+  mcpServers?: Record<string, McpSdkServerConfigWithInstance>
+  allowedTools?: Array<string>
+  maxTurns?: number
+}
+
+// One structured-output call through the Agent SDK, optionally with in-process MCP tools, returning exact usage/cost metrics.
 export async function askAgentWithUsage<T>(
   systemPrompt: string,
-  schema: object,
+  schema: OutputSchema,
   prompt: string,
   model: string = JUDGE_MODEL,
+  extraOptions?: AgentExtraOptions,
 ): Promise<{ output: T; usage: AgentUsage }> {
   // env replaces the subprocess environment. Dropping ANTHROPIC_API_KEY keeps the
   // call on the Claude Code subscription login instead of API-key billing.
   const { ANTHROPIC_API_KEY: _key, ...env } = process.env
-  const run = query({
-    prompt,
-    options: {
-      model,
-      systemPrompt,
-      tools: [],
-      settingSources: [],
-      persistSession: false,
-      maxTurns: 3,
-      outputFormat: { type: 'json_schema', schema: schema as Record<string, unknown> },
-      env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
-    },
-  })
-  // The span records the model, turn count, token counts and cost. It does not record the prompt or the output.
-  return logfire.span('askAgent {gen_ai.request.model}', {
+  const options: Parameters<typeof query>[0]['options'] = {
+    model,
+    systemPrompt,
+    tools: [],
+    settingSources: [],
+    persistSession: false,
+    // A structured-output call takes 2 turns when the first StructuredOutput call validates.
+    // Sonnet sometimes needs a retry (4 turns), which failed at maxTurns 3.
+    maxTurns: extraOptions?.maxTurns ?? 6,
+    outputFormat: { type: 'json_schema', schema },
+    env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
+  }
+  if (extraOptions?.mcpServers) { options.mcpServers = extraOptions.mcpServers }
+  if (extraOptions?.allowedTools) { options.allowedTools = extraOptions.allowedTools }
+  const run = query({ prompt, options })
+  // The span records the model, turn count, token counts and cost. When a call needs more than
+  // CLEAN_TURNS turns or fails, it also records the prompt and the transcript (see recordRetry).
+  return logfireSpan('askAgent {gen_ai.request.model}', {
     attributes: { 'gen_ai.request.model': model, 'gen_ai.system': 'anthropic' },
     callback: async (span) => {
+      const transcript: Array<TranscriptEntry> = []
       for await (const message of run) {
-        if (message.type !== 'result') continue
+        if (message.type === 'assistant' || message.type === 'user') {
+          if (message.parent_tool_use_id === null) { transcript.push(...transcriptEntries(message)) }
+          continue
+        }
+        if (message.type !== 'result') { continue }
         span.setAttributes({
           'agent.result': message.subtype,
           'agent.num_turns': message.num_turns,
@@ -173,9 +252,13 @@ export async function askAgentWithUsage<T>(
           'gen_ai.usage.input_tokens': message.usage.input_tokens,
           'gen_ai.usage.output_tokens': message.usage.output_tokens,
         })
-        if (message.subtype !== 'success') throw new Error(`Agent call failed: ${message.subtype}`)
+        if (message.subtype !== 'success' || message.num_turns > CLEAN_TURNS) {
+          recordRetry(span, { model, subtype: message.subtype, numTurns: message.num_turns, systemPrompt, prompt, transcript })
+        }
+        if (message.subtype !== 'success') { throw new Error(`Agent call failed: ${message.subtype}`) }
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK validated structured_output against `schema`; callers pick T to match that schema
         const out = message.structured_output as T | undefined
-        if (!out) throw new Error('Agent returned no structured output')
+        if (!out) { throw new Error('Agent returned no structured output') }
         return {
           output: out,
           usage: {
@@ -194,7 +277,7 @@ export async function askAgentWithUsage<T>(
 // One structured-output call through the Agent SDK, with no tools.
 export async function askAgent<T>(
   systemPrompt: string,
-  schema: object,
+  schema: OutputSchema,
   prompt: string,
   model: string = JUDGE_MODEL,
 ): Promise<T> {
@@ -203,18 +286,18 @@ export async function askAgent<T>(
 
 // Where a quote appears: in the named paragraph, or failing that in any paragraph
 // of the sources. Matched with whitespace collapsed.
-export function locatePassage(paragraphId: string, rawQuote: string, sources: Source[]): JudgedPassage | null {
+export function locatePassage(paragraphId: string, rawQuote: string, sources: Array<Source>): JudgedPassage | null {
   const quote = normalize(rawQuote)
-  if (!quote) return null
+  if (!quote) { return null }
   let hit: { source: Source; paragraph: Paragraph } | undefined
   for (const source of sources) {
     const named = source.paragraphs.find((x) => x.id === paragraphId)
-    if (named?.text.includes(quote)) hit = { source, paragraph: named }
+    if (named?.text.includes(quote)) { hit = { source, paragraph: named } }
   }
   if (!hit) {
     for (const source of sources) {
       const any = source.paragraphs.find((x) => x.text.includes(quote))
-      if (any) hit = { source, paragraph: any }
+      if (any) { hit = { source, paragraph: any } }
     }
   }
   return hit
@@ -223,13 +306,13 @@ export function locatePassage(paragraphId: string, rawQuote: string, sources: So
 }
 
 // Keep passages that locatePassage finds in the sources.
-function checkPassages(passages: RawJudgment['passages'], sources: Source[]) {
-  const valid: JudgedPassage[] = []
+function checkPassages(passages: RawJudgment['passages'], sources: Array<Source>) {
+  const valid: Array<JudgedPassage> = []
   const invalid: RawJudgment['passages'] = []
   for (const p of passages) {
     const hit = locatePassage(p.paragraphId, p.quote, sources)
-    if (hit) valid.push(hit)
-    else invalid.push(p)
+    if (hit) { valid.push(hit) }
+    else { invalid.push(p) }
   }
   return { valid, invalid }
 }
