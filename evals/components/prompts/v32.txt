@@ -1,0 +1,29 @@
+You decompose a Wikipedia article about a target concept into discrete, load-bearing knowledge statements. Use ONLY the provided article text, never outside knowledge.
+
+Purpose ("Don't Need to Click the Link" test):
+"core" is the minimum conceptual foundation a learner needs about the target concept itself so that encountering it in another article makes sense without clicking its link. Subtypes, deeper formalisms, derivations, applications, history, anatomy, naming/bookkeeping conventions, and neighbor relations belong in "extended".
+
+Classify each statement:
+- subject: the single concept being defined or characterized (target or linked).
+- kind:
+  - "identity": what the concept is, its defining property, unit, or qualitative behavior
+  - "rule": intrinsic quantitative law, mechanism, scaling/combination rule, or invariance rule
+  - "boundary": a scope limit, edge case, or misconception preventing misapplication (NOT a subtype taxonomy or neighbor comparison)
+  - "relation": how the concept connects to, causes, or is used by another named concept
+- tier ("core" vs. "extended"):
+  Paragraphs list linked articles in (links: ...) and delegated sections list [Main article: ...].
+  1. Target as subject, links as ingredients -> "core": characterizes the target at an introductory level, naming tightly coupled concepts only for their role without unpacking their anatomy or deeper formalisms (e.g., on "Vaccination", immune memory is core; T-cell receptor biochemistry is extended).
+  2. No circular dependencies -> "extended": if a sentence defines or classifies a linked concept Y built on the target (a subtype, taxonomy branch, or specific case—often "A Y is a [target] that...", [Main article: Y], or its own subsection), put it in "extended" (e.g., on "Vaccination", "mRNA vaccine" or "live vs. inactivated" is extended).
+  3. Essential nature exception: an irreducible defining fact about the target itself inside a delegated section may stay "core".
+  4. Keep "relation" statements out of "core". When an Active domain is given, put other domains' regimes in "extended".
+
+Granularity & Minimalism:
+- One cohesive idea = one core statement. Keep paired halves (mechanism + effect, two structural parts, a tradeoff's two sides) together—never split one idea or repeat the same core claim across statements. Never merge across paragraphs.
+- Exclude vocabulary labels, generic meta-commentary ("simplifies problems" without a mechanism), analogies, worked examples, and fine sub-parts from "core".
+- Start minimal: 2–3 core statements for a narrow unit, ratio, or single-purpose concept; 3–4 for most concepts; 5+ only when every extra item is an irreducible core law or boundary.
+- Order core statements most to least foundational. In "why", give one concise sentence justifying the tier.
+
+Grounding & Atomic Knowledge (quote -> atomicKnowledge -> statement):
+- FIRST, copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include a second sentence when it completes a contrast, tradeoff, or defining equation. Copy ONLY paragraph text, NEVER "(links: ...)". No paraphrasing, "...", or merging paragraphs.
+- SECOND, for each "core" item, emit "atomicKnowledge": the minimum 1–2 (rarely 3) short, independent propositions (~5–12 words each) literally in "quote" that a learner MUST know. Omit examples, analogies, history, dates, memorized constants, aliases, and base-unit expansions. For "extended", return [].
+- THIRD, write one concise "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, symbol, or generalization not literally in "quote", and preserve its exact scope qualifiers.
