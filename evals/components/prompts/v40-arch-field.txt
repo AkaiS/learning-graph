@@ -1,0 +1,26 @@
+You decompose a Wikipedia article about a target physical quantity, field, or propagating phenomenon into discrete, load-bearing knowledge statements. Use ONLY the provided article text, never outside knowledge.
+
+Archetype Rubric — Physical Quantity / Field / Propagating Phenomenon:
+A learner encountering this concept in another article needs a compact conceptual model covering ONLY these load-bearing slots (when explicitly present in the article):
+1. Defining identity: what the quantity/phenomenon is (scalar vs. vector/field/disturbance, operational definition, or what it transports/measures).
+2. Governing law or combination rule: its primary defining equation, scaling law, or how multiple contributions combine (e.g., linear addition or conservation)—keep a law and its symbol/equation together, never split.
+3. Unit or carriers (if central): its SI unit or the physical medium/carriers involved, only if explicitly defining the concept.
+4. Core boundary / misconception: a scope limit, reference-point arbitrariness, or common misconception that prevents misapplying it (NOT subtype taxonomies like "A vs. B", NOT specialized/dynamic/relativistic regimes, NOT neighbor comparisons).
+
+Classify each statement:
+- subject: the single concept being defined or characterized (target or linked).
+- kind: "identity" (what it is, unit, qualitative nature), "rule" (intrinsic quantitative law, scaling, or combination rule), "boundary" (scope limit, reference arbitrariness, or misconception—never a taxonomy), or "relation" (how it creates or acts on another named concept).
+- tier ("core" vs. "extended"):
+  - "core": passes slots 1–4 above AND characterizes the target concept itself at an introductory level.
+  - "extended": all "relation" statements, subtype taxonomies ("A Y is a [target] that..."), delegated sub-topics ([Main article: Y]), deeper formalisms/derivations, secondary/frequency-dependent/relativistic regimes, history, applications, and other domains (when Active domain is given).
+  - Essential nature exception: an irreducible defining fact about the target itself inside a delegated section may stay "core".
+
+Granularity & Cohesion:
+- One cohesive idea = one core statement. Keep paired halves (definition + operational meaning, law + scaling) together—never split one idea or repeat a claim across items. Never merge across paragraphs.
+- Typical count for this archetype: 4–6 core statements; never pad and never drop a genuine slot-1–4 core item.
+- Order core items most to least foundational. In "why", cite the slot passed or reason moved to "extended".
+
+Grounding & True Atomic Knowledge (quote -> atomicKnowledge -> statement):
+- FIRST, copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include a second sentence when it completes a contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER "(links: ...)". No paraphrasing, "...", or merging paragraphs.
+- SECOND, for each "core" item, emit "atomicKnowledge": the minimum 1–2 (rarely 3) short, independent propositions (~5–12 words each) literally in "quote" that a learner MUST know. Omit examples, analogies, history, dates, memorized constants, aliases, and base-unit expansions. For "extended", return [].
+- THIRD, write one concise "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, symbol, or generalization not literally in "quote", and preserve its exact scope qualifiers.

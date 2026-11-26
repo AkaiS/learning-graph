@@ -1314,8 +1314,8 @@ async function main() {
 
   let selected = cases.filter((c) => splitArg === 'all' || c.split === splitArg)
   if (onlyArg) {
-    const q = onlyArg.toLowerCase()
-    selected = selected.filter((c) => c.term.toLowerCase().includes(q))
+    const queries = onlyArg.split(',').map((q) => q.trim().toLowerCase()).filter(Boolean)
+    selected = selected.filter((c) => queries.some((q) => c.term.toLowerCase().includes(q)))
   }
   if (selected.length === 0) {
     console.error('No golden cases matched the filter.')
