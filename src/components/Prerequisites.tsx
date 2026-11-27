@@ -1,18 +1,19 @@
 import { ArrowLeftRightIcon, Loader2Icon, XIcon } from 'lucide-react'
 import type { Prerequisite } from '@/api'
-import { PassageQuote, type PassageTarget } from '@/components/Judgment'
+import { PassageQuote } from '@/components/Judgment'
+import type { PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 
 // 'prerequisites': the node's confirmed prerequisites, and pairs learned together.
 // 'leadsTo': confirmed edges from this node. Implied edges are hidden on both tabs.
 export type PrerequisiteTab = 'prerequisites' | 'leadsTo'
 
-export function prerequisiteCount(rows: Prerequisite[], nodeId: string, tab: PrerequisiteTab): number {
+export function prerequisiteCount(rows: Array<Prerequisite>, nodeId: string, tab: PrerequisiteTab): number {
   const g = groups(rows, nodeId)
   return tab === 'leadsTo' ? g.leadsTo.length : g.buildsOn.length + g.together.length
 }
 
-function groups(rows: Prerequisite[], nodeId: string) {
+function groups(rows: Array<Prerequisite>, nodeId: string) {
   const mine = rows.filter((r) => touches(r, nodeId))
   return {
     buildsOn: mine.filter((r) => r.status === 'confirmed' && r.dependentId === nodeId),
@@ -28,7 +29,7 @@ function touches(r: Prerequisite, nodeId: string) {
 interface Props {
   tab: PrerequisiteTab
   nodeId: string
-  rows: Prerequisite[]
+  rows: Array<Prerequisite>
   busy: boolean
   error: string | null
   onSuggest: () => void
@@ -54,7 +55,7 @@ export function PrerequisitesView({
   const together = tab === 'prerequisites' ? g.together : []
   const waiting = rows.filter((r) => r.status === 'candidate' && !r.judgedAt).length
 
-  const section = (title: string, hint: string, items: Prerequisite[], other: (r: Prerequisite) => [string, string]) =>
+  const section = (title: string, hint: string, items: Array<Prerequisite>, other: (r: Prerequisite) => [string, string]) =>
     items.length > 0 && (
       <section className="space-y-2">
         <h3 className="text-xs font-medium text-muted-foreground" title={hint}>
@@ -65,7 +66,7 @@ export function PrerequisitesView({
           return (
             <div key={r.id} className="group space-y-1.5 rounded-md border p-2 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <button className="font-medium hover:underline" onClick={() => onSelectNode(id)}>
+                <button type="button" className="font-medium hover:underline" onClick={() => onSelectNode(id)}>
                   {term}
                 </button>
                 <span className="flex gap-0.5 opacity-0 group-hover:opacity-100">

@@ -17,15 +17,15 @@ export interface ArticleLink {
 const PARAGRAPH = /<p\b[^>]*>([\s\S]*?)<\/p>/g
 const WIKILINK = /<a\b([^>]*\brel="mw:WikiLink"[^>]*)>([\s\S]*?)<\/a>/g
 
-export function articleLinks(html: string): ArticleLink[] {
+export function articleLinks(html: string): Array<ArticleLink> {
   const found = new Map<string, ArticleLink>()
   for (const [, inner] of html.matchAll(PARAGRAPH)) {
     const text = plainText(inner)
     for (const [, attrs, label] of inner.matchAll(WIKILINK)) {
       const href = /\bhref="\.\/([^"#?]+)/.exec(attrs)?.[1]
-      if (!href) continue
+      if (!href) { continue }
       const target = displayTitle(decodeEntities(decodeURIComponent(href)))
-      if (target.includes(':') || found.has(target)) continue // Help:, File:, Category: ...
+      if (target.includes(':') || found.has(target)) { continue } // Help:, File:, Category: ...
       const redirect = /\bmw-redirect\b/.test(attrs)
       found.set(target, { target, quote: sentenceContaining(text, plainText(label)), redirect })
     }
@@ -39,7 +39,7 @@ export interface LinkStats {
   // Links in the first two sentences of the first Introduction paragraph, with the sentence.
   leadTargets: Map<string, string>
   // Those two sentences, for matching plain-text mentions.
-  leadSentences: string[]
+  leadSentences: Array<string>
 }
 
 // Link counts for prerequisite detection (docs/plans/prerequisite-edges.md, Step 2).
@@ -47,39 +47,40 @@ export interface LinkStats {
 export function linkStats(html: string): LinkStats {
   const counts: LinkStats['counts'] = new Map()
   const leadTargets = new Map<string, string>()
-  let leadSentences: string[] | null = null
+  let leadSentences: Array<string> | null = null
   for (const p of parse(html).querySelectorAll('p')) {
-    if (p.closest(SKIPPED_CONTAINERS)) continue
+    if (p.closest(SKIPPED_CONTAINERS)) { continue }
     const section = sectionTitle(p)
-    if (SKIPPED_SECTIONS.has(section.toLowerCase())) continue
+    if (SKIPPED_SECTIONS.has(section.toLowerCase())) { continue }
     const text = elementText(p)
-    const isLead = !leadSentences && section === 'Introduction' && text.length >= 20
-    if (isLead) leadSentences = splitSentences(text).slice(0, 2)
+    // The lead sentences when this paragraph is the lead, else null.
+    const lead: Array<string> | null = !leadSentences && section === 'Introduction' && text.length >= 20 ? splitSentences(text).slice(0, 2) : null
+    if (lead) { leadSentences = lead }
     for (const a of p.querySelectorAll('a[rel="mw:WikiLink"]')) {
       const href = /^\.\/([^#?]+)/.exec(a.getAttribute('href') ?? '')?.[1]
-      if (!href) continue
+      if (!href) { continue }
       const target = displayTitle(decodeEntities(decodeURIComponent(href)))
-      if (target.includes(':')) continue
+      if (target.includes(':')) { continue }
       const redirect = a.classList.contains('mw-redirect')
       const prev = counts.get(target)
       counts.set(target, { count: (prev?.count ?? 0) + 1, redirect: prev?.redirect || redirect })
-      if (isLead && !leadTargets.has(target)) {
+      if (lead && !leadTargets.has(target)) {
         const label = elementText(a)
-        const sentence = leadSentences!.find((s) => s.includes(label))
-        if (sentence) leadTargets.set(target, sentence)
+        const sentence = lead.find((s) => s.includes(label))
+        if (sentence) { leadTargets.set(target, sentence) }
       }
     }
   }
   return { counts, leadTargets, leadSentences: leadSentences ?? [] }
 }
 
-export function splitSentences(text: string): string[] {
+export function splitSentences(text: string): Array<string> {
   return text.split(/(?<=[.!?])\s+(?=[A-Z(])/)
 }
 
 // "electric_charge" -> "Electric charge"
 export function displayTitle(raw: string): string {
-  const t = raw.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = raw.replaceAll('_', ' ').replaceAll(/\s+/g, ' ').trim()
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
@@ -96,12 +97,12 @@ function sentenceContaining(text: string, label: string): string {
 
 function decodeEntities(s: string): string {
   return s
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
+    .replaceAll(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
+    .replaceAll(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&amp;', '&')
 }

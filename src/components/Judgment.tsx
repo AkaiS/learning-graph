@@ -4,6 +4,7 @@ import type { JudgedPassage, Judgment, Verdict } from '@/api'
 import { Button } from '@/components/ui/button'
 import { MathText } from '@/components/MathText'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '../../shared/errorMessage'
 
 // A passage to show in the reader: open its article, scroll to it, highlight the quote.
 export interface PassageTarget {
@@ -52,6 +53,7 @@ export function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOp
     <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground">
       “<MathText text={passage.quote} />”
       <button
+        type="button"
         className="mt-1 flex items-center gap-1 hover:text-foreground"
         onClick={() => onOpen(passage)}
         title="Show this passage in the reader"
@@ -73,8 +75,8 @@ export function useChecks() {
     setErrors(({ [id]: _old, ...rest }) => rest)
     try {
       onJudged(await run())
-    } catch (err) {
-      setErrors((e) => ({ ...e, [id]: (err as Error).message }))
+    } catch (error) {
+      setErrors((e) => ({ ...e, [id]: errorMessage(error) }))
     } finally {
       setBusy((b) => {
         const next = new Set(b)

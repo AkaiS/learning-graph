@@ -1,9 +1,20 @@
-import { ArrowLeftIcon, ArrowRightIcon, CircleDotIcon, ExternalLinkIcon, LinkIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CircleDotIcon,
+  ExternalLinkIcon,
+  LinkIcon,
+  Loader2Icon,
+  PlusIcon,
+  RefreshCwIcon,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type Article, type GraphNode, type SourceAnchor } from '@/api'
+import { api } from '@/api'
+import type { Article, GraphNode, SourceAnchor } from '@/api'
 import { TitleSearch } from '@/components/TitleSearch'
 import { Button } from '@/components/ui/button'
 import { cleanArticle } from '@/lib/cleanArticle'
+import { errorMessage } from '../../shared/errorMessage'
 
 const LAST_ARTICLE_KEY = 'lg:lastArticle'
 
@@ -11,7 +22,7 @@ interface Props {
   // Bumped by the parent to load an article (e.g. "open source" on an explanation),
   // optionally scrolling to and highlighting a quoted passage in it.
   openRequest: { title: string; nonce: number; highlight?: { quote: string; paragraphId?: string } } | null
-  nodes: GraphNode[]
+  nodes: Array<GraphNode>
   onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
   onSelectNode: (id: string) => void
   onAttach: (anchor: SourceAnchor) => void
@@ -37,10 +48,12 @@ interface SelectionState {
 
 export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAttach, onArticleChange }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
-  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [history, setHistory] = useState<Array<HistoryEntry>>([])
   const [index, setIndex] = useState(-1)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  // The title load() is fetching, shown in the search box and the article area until it arrives.
+  const [loadingTitle, setLoadingTitle] = useState<string | null>(null)
+  const loading = loadingTitle !== null
   const [selection, setSelection] = useState<SelectionState | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
@@ -48,10 +61,10 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
   const contentRef = useRef<HTMLDivElement>(null)
 
   async function load(title: string, nav: Navigation) {
-    if (!title.trim()) return
+    if (!title.trim()) { return }
     // Remember where we were in the current article before leaving it.
     const scrollTop = scrollRef.current?.scrollTop ?? 0
-    setLoading(true)
+    setLoadingTitle(title)
     setError(null)
     setSelection(null)
     clearPassageHighlight()
@@ -81,20 +94,20 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
       const highlight = nav.kind === 'push' ? nav.highlight : undefined
       requestAnimationFrame(() => {
         const target = fragment ? document.getElementById(fragment) : null
-        if (highlight && contentRef.current && showPassage(contentRef.current, highlight)) return
-        if (target) target.scrollIntoView()
-        else scrollRef.current?.scrollTo(0, restoreTop)
+        if (highlight && contentRef.current && showPassage(contentRef.current, highlight)) { return }
+        if (target) { target.scrollIntoView() }
+        else { scrollRef.current?.scrollTo(0, restoreTop) }
       })
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (error_) {
+      setError(errorMessage(error_))
     } finally {
-      setLoading(false)
+      setLoadingTitle(null)
     }
   }
 
   // Replace the cached copy with the current revision from Wikipedia, keeping the scroll position.
   async function refresh() {
-    if (!article) return
+    if (!article) { return }
     const before = article.revision
     setRefreshing(true)
     setRefreshNote(null)
@@ -106,18 +119,23 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
       setRefreshNote(
         a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
       )
-    } catch (err) {
-      setRefreshNote(`Refresh failed: ${(err as Error).message}`)
+    } catch (error_) {
+      setRefreshNote(`Refresh failed: ${errorMessage(error_)}`)
     } finally {
       setRefreshing(false)
     }
   }
 
-  useEffect(() => setRefreshNote(null), [article?.title])
+  // A different article clears the refresh note (adjusting state during render).
+  const [notedTitle, setNotedTitle] = useState(article?.title)
+  if (notedTitle !== article?.title) {
+    setNotedTitle(article?.title)
+    setRefreshNote(null)
+  }
 
   function go(delta: number) {
     const target = index + delta
-    if (history[target]) void load(history[target].title, { kind: 'jump', index: target })
+    if (history[target]) { void load(history[target].title, { kind: 'jump', index: target }) }
   }
 
   useEffect(() => {
@@ -127,17 +145,18 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
     } catch {
       /* storage unavailable */
     }
-    if (last) void load(last, { kind: 'replace' })
+    // oxlint-disable-next-line react/set-state-in-effect -- restores the last article once on mount; load() is the same async loader every navigation uses
+    if (last) { void load(last, { kind: 'replace' }) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    if (!openRequest) return
+    if (!openRequest) { return }
     const { title, highlight } = openRequest
     // Already showing this article: just move to the passage.
     if (highlight && article && article.title.toLowerCase() === title.toLowerCase() && contentRef.current) {
       clearPassageHighlight()
-      if (showPassage(contentRef.current, highlight)) return
+      if (showPassage(contentRef.current, highlight)) { return }
     }
     void load(title, { kind: 'push', highlight })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,15 +174,15 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
 
   // Wikipedia links are relative ("./Ohm's_law#History"). Load them in the reader.
   function handleClick(e: React.MouseEvent) {
-    const link = (e.target as HTMLElement).closest('a')
-    if (!link) return
+    const link = isElement(e.target) ? e.target.closest('a') : null
+    if (!link) { return }
     const href = link.getAttribute('href') ?? ''
     e.preventDefault()
     if (href.startsWith('./')) {
       const [path, fragment] = href.slice(2).split('#')
-      const title = decodeURIComponent(path).replace(/_/g, ' ')
+      const title = decodeURIComponent(path).replaceAll('_', ' ')
       if (article && title === article.title) {
-        if (fragment) document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth' })
+        if (fragment) { document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth' }) }
       } else {
         void load(title, { kind: 'push', fragment })
       }
@@ -182,7 +201,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
       return
     }
     const range = sel.getRangeAt(0)
-    if (!contentRef.current.contains(range.commonAncestorContainer)) return
+    if (!contentRef.current.contains(range.commonAncestorContainer)) { return }
     const rect = range.getBoundingClientRect()
     const box = scrollRef.current.getBoundingClientRect()
     setSelection({
@@ -217,7 +236,10 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
         >
           <ArrowRightIcon />
         </Button>
-        <TitleSearch currentTitle={article?.title ?? ''} onOpen={(t) => void load(t, { kind: 'push' })} />
+        <TitleSearch
+          currentTitle={loadingTitle ?? article?.title ?? ''}
+          loading={loading}
+          onOpen={(t) => void load(t, { kind: 'push' })} />
         {article &&
           (articleNode ? (
             <Button variant="outline" size="sm" onClick={() => onSelectNode(articleNode.id)} title="Select this node">
@@ -245,10 +267,23 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
 
       <div ref={scrollRef} className="relative flex-1 overflow-y-auto" onMouseDown={() => setSelection(null)}>
         {error && <p className="p-4 text-sm text-destructive">{error}</p>}
-        {!article && !error && (
+        {!article && !error && !loadingTitle && (
           <p className="p-4 text-sm text-muted-foreground">Search for a Wikipedia article to start reading.</p>
         )}
-        {article && (
+        {loadingTitle && (
+          <div className="mx-auto max-w-[72ch] px-6 py-4" role="status" aria-live="polite">
+            <h1 className="mb-1 text-3xl font-semibold text-muted-foreground">{loadingTitle}</h1>
+            <div className="mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2Icon className="size-3 animate-spin" /> Loading article…
+            </div>
+            <div className="space-y-3">
+              {[100, 95, 98, 80, 92, 60].map((w, i) => (
+                <div key={i} className="h-3 animate-pulse rounded bg-muted" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        {article && !loadingTitle && (
           <article className="reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert">
             <h1 className="mb-1">{article.title}</h1>
             <div className="not-prose mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -260,6 +295,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
                 Saved copy · {formatSaved(article.fetchedAt)}
               </span>
               <button
+                type="button"
                 className="flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
                 onClick={() => void refresh()}
                 disabled={refreshing}
@@ -318,9 +354,18 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
   )
 }
 
+// nodeType checks narrow like instanceof but without it (no-instanceof).
+function isElement(node: EventTarget | null): node is Element {
+  return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
+}
+
+function isText(node: Node): node is Text {
+  return node.nodeType === Node.TEXT_NODE
+}
+
 // Parsoid wraps each section in <section> whose first heading is the section title.
 function sectionTitleFor(node: Node): string {
-  const el = node instanceof Element ? node : node.parentElement
+  const el = isElement(node) ? node : node.parentElement
   const section = el?.closest('section')
   const heading = section?.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')
   return heading?.textContent?.trim() || 'Introduction'
@@ -339,16 +384,16 @@ function formatSaved(iso: string): string {
 // ("[1]") are skipped and whitespace is collapsed on both sides, matching how
 // the server extracted the quote. Returns false when the quote is not found.
 function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string; paragraphId?: string }): boolean {
-  const scopes: HTMLElement[] = []
+  const scopes: Array<HTMLElement> = []
   const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
-  if (para) scopes.push(para)
+  if (para) { scopes.push(para) }
   scopes.push(root)
-  const wanted = quote.replace(/\s+/g, ' ').trim()
+  const wanted = quote.replaceAll(/\s+/g, ' ').trim()
   for (const scope of scopes) {
     const range = findText(scope, wanted)
-    if (!range) continue
-    if ('highlights' in CSS) CSS.highlights.set('lg-passage', new Highlight(range))
-    const el = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
+    if (!range) { continue }
+    if ('highlights' in CSS) { CSS.highlights.set('lg-passage', new Highlight(range)) }
+    const el = isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement
     el?.scrollIntoView({ block: 'center' })
     return true
   }
@@ -358,7 +403,7 @@ function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string;
 }
 
 function clearPassageHighlight() {
-  if ('highlights' in CSS) CSS.highlights.delete('lg-passage')
+  if ('highlights' in CSS) { CSS.highlights.delete('lg-passage') }
 }
 
 // Finds a quote in the rendered article. The text is built the way the server
@@ -366,26 +411,27 @@ function clearPassageHighlight() {
 // dropped, whitespace collapsed, and each KaTeX formula read as its LaTeX in
 // \( ... \) or \[ ... \], so judge quotes that include math still match.
 function findText(scope: HTMLElement, wanted: string): Range | null {
-  if (!wanted) return null
+  if (!wanted) { return null }
   // Each character maps back to a text node offset, or to a whole formula element.
   let text = ''
   const map: Array<{ node: Text; offset: number } | { element: Element }> = []
   const push = (ch: string, at: (typeof map)[number]) => {
     const space = /\s/.test(ch)
-    if (space && (text.length === 0 || text.endsWith(' '))) return
+    if (space && (text.length === 0 || text.endsWith(' '))) { return }
     text += space ? ' ' : ch
     map.push(at)
   }
   const visit = (node: Node) => {
-    if (node instanceof Text) {
-      for (let i = 0; i < node.data.length; i++) push(node.data[i], { node, offset: i })
+    if (isText(node)) {
+      for (let i = 0; i < node.data.length; i++) { push(node.data[i], { node, offset: i }) }
       return
     }
-    if (!(node instanceof Element) || node.matches('sup.reference, .mw-ref')) return
+    if (!isElement(node) || node.matches('sup.reference, .mw-ref')) { return }
     if (node.matches('.lg-math')) {
-      const latex = (node as HTMLElement).dataset.latex ?? ''
-      const token = (node as HTMLElement).dataset.display ? ` \\[${latex}\\] ` : `\\(${latex}\\)`
-      for (const ch of token) push(ch, { element: node })
+      // data-latex and data-display, as dataset.latex and dataset.display read them.
+      const latex = node.getAttribute('data-latex') ?? ''
+      const token = node.getAttribute('data-display') ? ` \\[${latex}\\] ` : `\\(${latex}\\)`
+      for (const ch of token) { push(ch, { element: node }) }
       return
     }
     node.childNodes.forEach(visit)
@@ -393,13 +439,13 @@ function findText(scope: HTMLElement, wanted: string): Range | null {
   visit(scope)
 
   const start = text.indexOf(wanted)
-  if (start < 0) return null
+  if (start < 0) { return null }
   const first = map[start]
   const last = map[start + wanted.length - 1]
   const range = document.createRange()
-  if ('element' in first) range.setStartBefore(first.element)
-  else range.setStart(first.node, first.offset)
-  if ('element' in last) range.setEndAfter(last.element)
-  else range.setEnd(last.node, last.offset + 1)
+  if ('element' in first) { range.setStartBefore(first.element) }
+  else { range.setStart(first.node, first.offset) }
+  if ('element' in last) { range.setEndAfter(last.element) }
+  else { range.setEnd(last.node, last.offset + 1) }
   return range
 }

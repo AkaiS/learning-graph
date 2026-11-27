@@ -1,21 +1,7 @@
-import {
-  Background,
-  Controls,
-  MarkerType,
-  Panel,
-  ReactFlow,
-  applyEdgeChanges,
-  applyNodeChanges,
-  useReactFlow,
-  useStore,
-  type Connection,
-  type Edge,
-  type EdgeChange,
-  type Node,
-  type NodeChange,
-} from '@xyflow/react'
+import { Background, Controls, MarkerType, Panel, ReactFlow, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore } from '@xyflow/react'
+import type { Connection, Edge, EdgeChange, Node, NodeChange } from '@xyflow/react'
 import { SparklesIcon } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
@@ -28,16 +14,16 @@ import { cn } from '@/lib/utils'
 
 interface Props {
   // The domain's members (or every node when domain is null) and the edges between them.
-  nodes: GraphNode[]
+  nodes: Array<GraphNode>
   // The domain shown. Its center is marked, its boundary nodes name their other
   // series, and Tidy arranges the nodes in rings around the center.
   domain: Domain | null
   // Center this node at the current zoom once it is drawn (after a domain switch, say).
   centerRequest: { id: string; nonce: number } | null
-  edges: GraphEdge[]
+  edges: Array<GraphEdge>
   // Prerequisite edges. Confirmed ones set the layout's rows and are drawn as faint
   // arrows where the user has no edge between the pair.
-  prerequisites: Prerequisite[]
+  prerequisites: Array<Prerequisite>
   // NodeStatus by node id, shown as the node's colors.
   status: Record<string, NodeStatus>
   // MasteryStage by node or edge id. Nodes show it as a badge under the name.
@@ -51,8 +37,8 @@ interface Props {
   onMoveNode: (id: string, x: number, y: number) => void
   onMoveNodes: (positions: Array<{ id: string; x: number; y: number }>) => void
   onConnect: (sourceId: string, targetId: string) => void
-  onDeleteNodes: (ids: string[]) => void
-  onDeleteEdges: (ids: string[]) => void
+  onDeleteNodes: (ids: Array<string>) => void
+  onDeleteEdges: (ids: Array<string>) => void
   // Told when the user switches between the 'edges' and 'prerequisites' views.
   onViewChange?: (view: 'edges' | 'prerequisites') => void
 }
@@ -64,10 +50,19 @@ const INCIDENT_EDGE_COLOR = 'rgb(59 130 246)'
 // The selected edge: a darker blue, drawn thicker and with a halo (see the edge effect below).
 const SELECTED_EDGE_COLOR = 'rgb(29 78 216)'
 
+// index.css scales the node-focus ring by this custom property.
+declare module 'react' {
+  interface CSSProperties {
+    '--focus-scale'?: number
+  }
+}
+
+const pair = (p: Prerequisite) => ({ source: p.prerequisiteId, target: p.dependentId })
+
 export function GraphPane(props: Props) {
   const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
-  const [rfNodes, setRfNodes] = useState<Node[]>([])
-  const [rfEdges, setRfEdges] = useState<Edge[]>([])
+  const [rfNodes, setRfNodes] = useState<Array<Node>>([])
+  const [rfEdges, setRfEdges] = useState<Array<Edge>>([])
   const [term, setTerm] = useState('')
   const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
   const paneWidth = useStore((s) => s.width)
@@ -91,7 +86,6 @@ export function GraphPane(props: Props) {
 
   const confirmed = prerequisites.filter((p) => p.status === 'confirmed')
   const together = prerequisites.filter((p) => p.verdict === 'mutual' && p.status === 'rejected')
-  const pair = (p: Prerequisite) => ({ source: p.prerequisiteId, target: p.dependentId })
   const prerequisiteKey = [
     ...confirmed.map((p) => `${p.prerequisiteId}>${p.dependentId}`),
     ...together.map((p) => p.id),
@@ -135,10 +129,12 @@ export function GraphPane(props: Props) {
         edges.map((e) => ({ source: e.sourceId, target: e.targetId })),
       )
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- React Flow owns rfNodes (drags and measurements change them), so props are copied in when they change
     setRfNodes(
       nodes.map((n) => ({
         id: n.id,
-        position: positions.get(n.id)!,
+        // Both maps hold every node, so the fallback never applies.
+        position: positions.get(n.id) ?? { x: n.x, y: n.y },
         data: {
           term: n.term,
           label:
@@ -175,11 +171,11 @@ export function GraphPane(props: Props) {
   const centered = useRef<number | null>(null)
   useEffect(() => {
     const request = props.centerRequest
-    if (!request || centered.current === request.nonce) return
-    if (!rfNodes.some((n) => n.id === request.id)) return
+    if (!request || centered.current === request.nonce) { return }
+    if (!rfNodes.some((n) => n.id === request.id)) { return }
     const id = requestAnimationFrame(() => {
       const n = getNode(request.id)
-      if (!n) return
+      if (!n) { return }
       centered.current = request.nonce
       const w = n.measured?.width ?? 150
       const h = n.measured?.height ?? 40
@@ -192,17 +188,17 @@ export function GraphPane(props: Props) {
   // When the selected node is outside the visible area (it was picked from To do or
   // a prerequisite list), pan to it at the current zoom.
   useEffect(() => {
-    if (!selectedId) return
+    if (!selectedId) { return }
     const id = requestAnimationFrame(() => {
       const n = getNode(selectedId)
-      if (!n) return
+      if (!n) { return }
       const { x, y, zoom } = getViewport()
       const w = n.measured?.width ?? 150
       const h = n.measured?.height ?? 40
       const left = n.position.x * zoom + x
       const top = n.position.y * zoom + y
       const inView = left >= 0 && top >= 0 && left + w * zoom <= paneWidth && top + h * zoom <= paneHeight
-      if (!inView) void setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom, duration: 400 })
+      if (!inView) { void setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom, duration: 400 }) }
     })
     return () => cancelAnimationFrame(id)
     // Only a change of selection pans; the pane size is read as it is then.
@@ -218,6 +214,7 @@ export function GraphPane(props: Props) {
   useEffect(() => {
     if (view === 'prerequisites') {
       const fixed = { type: 'floating', selectable: false, deletable: false, focusable: false, interactionWidth: 0 }
+      // oxlint-disable-next-line react/set-state-in-effect -- React Flow owns rfEdges (selection changes them), so props are copied in when they change
       setRfEdges([
         ...confirmed.map((p) => ({
           ...fixed,
@@ -257,7 +254,7 @@ export function GraphPane(props: Props) {
           target: e.targetId,
           selected: chosen,
           zIndex: chosen ? 6 : incident ? 5 : 0,
-          label: defined && !faded ? truncate(e.description!, 40) : undefined,
+          label: e.description && !faded ? truncate(e.description, 40) : undefined,
           labelStyle: { fontSize: 11 },
           labelBgPadding: [4, 2] as [number, number],
           markerEnd: { type: MarkerType.ArrowClosed, color },
@@ -280,8 +277,8 @@ export function GraphPane(props: Props) {
     <ReactFlow
       nodes={rfNodes}
       edges={rfEdges}
-      onNodesChange={(changes: NodeChange[]) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
-      onEdgesChange={(changes: EdgeChange[]) => setRfEdges((es) => applyEdgeChanges(changes, es))}
+      onNodesChange={(changes: Array<NodeChange>) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
+      onEdgesChange={(changes: Array<EdgeChange>) => setRfEdges((es) => applyEdgeChanges(changes, es))}
       onNodeClick={(_, node) => props.onSelect(node.id)}
       onEdgeClick={(_, edge) => !edge.id.startsWith('prerequisite:') && props.onSelectEdge(edge.id)}
       onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
@@ -293,7 +290,7 @@ export function GraphPane(props: Props) {
       onConnect={(c: Connection) => props.onConnect(c.source, c.target)}
       deleteKeyCode={view === 'edges' ? ['Backspace', 'Delete'] : null}
       onBeforeDelete={async ({ nodes: doomed }) => {
-        if (doomed.length === 0) return true
+        if (doomed.length === 0) { return true }
         const names = doomed.map((n) => `"${String(n.data.term)}"`).join(', ')
         return window.confirm(`Delete ${names}? Its notes and edges are deleted too.`)
       }}
@@ -302,7 +299,7 @@ export function GraphPane(props: Props) {
       edgeTypes={edgeTypes}
       fitView
       minZoom={0.2}
-      style={{ '--focus-scale': Math.max(1, 1 / zoom) } as CSSProperties}
+      style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
       proOptions={{ hideAttribution: true }}
     >
       <Background />
@@ -312,7 +309,7 @@ export function GraphPane(props: Props) {
           className="flex gap-2 rounded-md border bg-background p-1 shadow-sm"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!term.trim()) return
+            if (!term.trim()) { return }
             props.onAddNode(term)
             setTerm('')
           }}
@@ -346,10 +343,10 @@ export function GraphPane(props: Props) {
       </Panel>
       <Panel position="bottom-right">
         <div className="flex flex-wrap gap-2 rounded-md border bg-background px-2 py-1 text-[11px] shadow-sm">
-          {(Object.keys(STATUS) as NodeStatus[]).map((k) => (
-            <span key={k} className="flex items-center gap-1" title={STATUS[k].hint}>
-              <span className={cn('inline-block size-2.5 rounded-sm border', STATUS[k].swatch)} />
-              {STATUS[k].label}
+          {Object.entries(STATUS).map(([k, s]) => (
+            <span key={k} className="flex items-center gap-1" title={s.hint}>
+              <span className={cn('inline-block size-2.5 rounded-sm border', s.swatch)} />
+              {s.label}
             </span>
           ))}
         </div>
@@ -367,6 +364,7 @@ export function GraphPane(props: Props) {
             ] as const
           ).map(([key, label, hint]) => (
             <button
+              type="button"
               key={key}
               role="tab"
               aria-selected={view === key}

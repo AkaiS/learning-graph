@@ -1,21 +1,14 @@
 import { ArrowLeftIcon, ChevronRightIcon, LoaderIcon, TargetIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import {
-  api,
-  type Challenge,
-  type ChallengeMode,
-  type Mastery,
-  type MasteryStage,
-  type Practice,
-  type PracticeItem,
-  type PracticeKind,
-  type PracticeTargetKind,
-} from '@/api'
-import { PassageQuote, VERDICTS, type PassageTarget } from '@/components/Judgment'
+import { api } from '@/api'
+import type { Challenge, ChallengeMode, Mastery, MasteryStage, Practice, PracticeItem, PracticeKind, PracticeTargetKind } from '@/api'
+import { PassageQuote, VERDICTS } from '@/components/Judgment'
+import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '../../shared/errorMessage'
 
 export const STAGE_LABEL: Record<MasteryStage, string> = {
   untested: 'Untested',
@@ -31,8 +24,8 @@ const MODE_LABEL: Record<ChallengeMode, string> = {
 }
 
 // Challenges go on the Practice tab; the work left to do goes on the To do tab.
-export const PRACTICE_KINDS: PracticeKind[] = ['due', 'ready']
-export const TODO_KINDS: PracticeKind[] = ['define_edge', 'deepen_node', 'revise_edge']
+export const PRACTICE_KINDS: Array<PracticeKind> = ['due', 'ready']
+export const TODO_KINDS: Array<PracticeKind> = ['define_edge', 'deepen_node', 'revise_edge']
 
 const SECTIONS: Array<{ kind: PracticeKind; title: string }> = [
   { kind: 'due', title: 'Due for review' },
@@ -46,7 +39,7 @@ const SECTION_LIMIT = 5
 
 // The stage a node or edge has reached. Dashed until it is held (passed on two days).
 export function StageBadge({ mastery, className }: { mastery?: Mastery; className?: string }) {
-  if (!mastery || mastery.stage === 'untested') return null
+  if (!mastery || mastery.stage === 'untested') { return null }
   return (
     <span
       className={cn(
@@ -74,7 +67,7 @@ interface Target {
 interface Props {
   practice: Practice | null
   // Which sections to show: PRACTICE_KINDS or TODO_KINDS.
-  kinds: PracticeKind[]
+  kinds: Array<PracticeKind>
   onRefresh: () => void
   onSelectNode: (id: string) => void
   onSelectEdge: (id: string) => void
@@ -111,7 +104,7 @@ export function PracticePanel({
     )
   }
 
-  if (!practice) return <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+  if (!practice) { return <p className="p-3 text-sm text-muted-foreground">Loading…</p> }
   if (!practice.items.some((i) => kinds.includes(i.kind))) {
     return (
       <p className="p-3 text-sm text-muted-foreground">
@@ -123,16 +116,16 @@ export function PracticePanel({
   }
 
   function open(item: PracticeItem) {
-    if (item.kind === 'due' || item.kind === 'ready') setActive(item)
-    else if (item.targetKind === 'edge') onSelectEdge(item.targetId)
-    else onSelectNode(item.targetId)
+    if (item.kind === 'due' || item.kind === 'ready') { setActive(item) }
+    else if (item.targetKind === 'edge') { onSelectEdge(item.targetId) }
+    else { onSelectNode(item.targetId) }
   }
 
   return (
     <div className="h-full space-y-4 overflow-y-auto p-3 text-sm">
-      {SECTIONS.filter((x) => kinds.includes(x.kind)).map(({ kind, title }) => {
-        const items = practice.items.filter((i) => i.kind === kind)
-        if (items.length === 0) return null
+      {SECTIONS.map(({ kind, title }) => {
+        const items = kinds.includes(kind) ? practice.items.filter((i) => i.kind === kind) : []
+        if (items.length === 0) { return null }
         const shown = expanded.has(kind) ? items : items.slice(0, SECTION_LIMIT)
         const challenge = kind === 'due' || kind === 'ready'
         return (
@@ -144,6 +137,7 @@ export function PracticePanel({
               {shown.map((item) => (
                 <li key={`${item.targetKind}:${item.targetId}`}>
                   <button
+                    type="button"
                     className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-muted"
                     onClick={() => open(item)}
                   >
@@ -162,12 +156,13 @@ export function PracticePanel({
             </ul>
             {items.length > SECTION_LIMIT && (
               <button
+                type="button"
                 className="mt-1 text-xs text-muted-foreground hover:text-foreground"
                 onClick={() =>
                   setExpanded((s) => {
                     const next = new Set(s)
-                    if (next.has(kind)) next.delete(kind)
-                    else next.add(kind)
+                    if (next.has(kind)) { next.delete(kind) }
+                    else { next.add(kind) }
                     return next
                   })
                 }
@@ -204,11 +199,11 @@ function ChallengeView({
     api
       .startChallenge(target.targetKind, target.targetId)
       .then((c) => {
-        if (cancelled) return
+        if (cancelled) { return }
         setChallenge(c)
-        if (c.result) onChallengeOpen(false)
+        if (c.result) { onChallengeOpen(false) }
       })
-      .catch((err) => !cancelled && setError((err as Error).message))
+      .catch((error_: unknown) => !cancelled && setError(errorMessage(error_)))
     return () => {
       cancelled = true
       onChallengeOpen(false)
@@ -216,15 +211,15 @@ function ChallengeView({
   }, [target.targetKind, target.targetId, onChallengeOpen])
 
   async function submit() {
-    if (!challenge || !answer.trim() || grading) return
+    if (!challenge || !answer.trim() || grading) { return }
     setGrading(true)
     setError(null)
     try {
       const graded = await api.answerChallenge(challenge.id, answer.trim())
       setChallenge(graded)
       onChallengeOpen(false)
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (error_) {
+      setError(errorMessage(error_))
     } finally {
       setGrading(false)
     }
@@ -363,8 +358,8 @@ function ChallengeView({
 function stageLine(before: MasteryStage, after: MasteryStage, passed: boolean, dueAt: string | null): string {
   const change =
     before === after ? `Stage: ${STAGE_LABEL[after]}` : `Stage: ${STAGE_LABEL[before]} → ${STAGE_LABEL[after]}`
-  if (!passed) return `${change}. You can try again now.`
-  if (!dueAt) return `${change}.`
+  if (!passed) { return `${change}. You can try again now.` }
+  if (!dueAt) { return `${change}.` }
   const days = Math.max(1, Math.round((new Date(dueAt).getTime() - Date.now()) / 86_400_000))
   return `${change}. Next review in ${days} day${days === 1 ? '' : 's'}.`
 }

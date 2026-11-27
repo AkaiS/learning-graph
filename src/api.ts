@@ -65,24 +65,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
   })
   if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw new Error(body?.error ?? `Request failed: ${res.status}`)
+    const body: unknown = await res.json().catch(() => null)
+    throw new Error(hasErrorField(body) ? body.error : `Request failed: ${res.status}`)
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typed client boundary: our own server's routes return T
   return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+function hasErrorField(body: unknown): body is { error: string } {
+  return typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
 
 export const api = {
-  getGraph: () => request<{ nodes: GraphNode[]; edges: GraphEdge[]; domains: Domain[] }>('/graph'),
+  getGraph: () => request<{ nodes: Array<GraphNode>; edges: Array<GraphEdge>; domains: Array<Domain> }>('/graph'),
   createNode: (term: string, x: number, y: number, articleTitle: string | null, domainId: string | null) =>
     request<GraphNode>('/nodes', json('POST', { term, x, y, articleTitle, domainId })),
   createDomain: (centerId: string) => request<Domain>('/domains', json('POST', { centerId })),
   deleteDomain: (id: string) => request<void>(`/domains/${id}`, { method: 'DELETE' }),
   addDomainMember: (id: string, nodeId: string) =>
-    request<Domain[]>(`/domains/${id}/members/${nodeId}`, { method: 'PUT' }),
+    request<Array<Domain>>(`/domains/${id}/members/${nodeId}`, { method: 'PUT' }),
   removeDomainMember: (id: string, nodeId: string) =>
-    request<Domain[]>(`/domains/${id}/members/${nodeId}`, { method: 'DELETE' }),
+    request<Array<Domain>>(`/domains/${id}/members/${nodeId}`, { method: 'DELETE' }),
   updateNode: (id: string, patch: Partial<Pick<GraphNode, 'term' | 'articleTitle' | 'x' | 'y'>>) =>
     request<GraphNode>(`/nodes/${id}`, json('PATCH', patch)),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: 'DELETE' }),
@@ -94,10 +99,10 @@ export const api = {
     request<GapCheck>(`/nodes/${id}/check-gaps`, json('POST', { domainId })),
   updateEdge: (id: string, patch: { description?: string | null; reverse?: boolean }) =>
     request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
-  suggestEdges: () => request<{ edges: GraphEdge[]; nodes: GraphNode[] }>('/edges/suggest', { method: 'POST' }),
+  suggestEdges: () => request<{ edges: Array<GraphEdge>; nodes: Array<GraphNode> }>('/edges/suggest', { method: 'POST' }),
   deleteEdge: (id: string) => request<void>(`/edges/${id}`, { method: 'DELETE' }),
   listEntries: (kind: EntryKind, nodeId: string, domainId?: string | null) =>
-    request<NodeEntry[]>(
+    request<Array<NodeEntry>>(
       `/nodes/${nodeId}/${kind}${kind === 'explanations' && domainId ? `?domainId=${encodeURIComponent(domainId)}` : ''}`,
     ),
   createEntry: (
@@ -108,16 +113,16 @@ export const api = {
     domainId?: string | null,
   ) => request<NodeEntry>(`/nodes/${nodeId}/${kind}`, json('POST', { text, anchor, domainId })),
   deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
-  listPrerequisites: () => request<Prerequisite[]>('/prerequisites'),
+  listPrerequisites: () => request<Array<Prerequisite>>('/prerequisites'),
   suggestPrerequisites: () =>
-    request<{ judged: number; rows: Prerequisite[] }>('/prerequisites/suggest', { method: 'POST' }),
+    request<{ judged: number; rows: Array<Prerequisite> }>('/prerequisites/suggest', { method: 'POST' }),
   labelPrerequisite: (id: string, action: 'dismiss' | 'flip') =>
-    request<Prerequisite[]>(`/prerequisites/${id}`, json('PATCH', { action })),
+    request<Array<Prerequisite>>(`/prerequisites/${id}`, json('PATCH', { action })),
   answerQuestion: (id: string) => request<QuestionAnswer>(`/questions/${id}/answer`, { method: 'POST' }),
   judgeExplanation: (id: string) => request<Judgment>(`/explanations/${id}/judge`, { method: 'POST' }),
   judgeEdge: (id: string) => request<Judgment>(`/edges/${id}/judge`, { method: 'POST' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
-    request<TitleSuggestion[]>(`/search?q=${encodeURIComponent(q)}`, { signal }),
+    request<Array<TitleSuggestion>>(`/search?q=${encodeURIComponent(q)}`, { signal }),
   getPractice: () => request<Practice>('/practice'),
   startChallenge: (targetKind: PracticeTargetKind, targetId: string) =>
     request<Challenge>('/challenges', json('POST', { targetKind, targetId })),
@@ -125,7 +130,7 @@ export const api = {
     request<Challenge>(`/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>
     request<Article>(`/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
-  listFeedback: () => request<FeedbackIssue[]>('/feedback'),
+  listFeedback: () => request<Array<FeedbackIssue>>('/feedback'),
   saveFeedback: (text: string, context: FeedbackContext) =>
     request<FeedbackIssue>('/feedback', json('POST', { text, context })),
 }

@@ -3,11 +3,13 @@ import type { Article } from '../shared/types.ts'
 import { db } from './db.ts'
 import { articles, redirects } from './schema.ts'
 
-const USER_AGENT = 'LearningGraph/0.1 (personal local study tool)'
+// Wikimedia's User-Agent policy asks for contact details; clients without them
+// are rate-limited more strictly.
+const USER_AGENT = 'LearningGraph/0.1 (personal local study tool; akai.senghor@gmail.com)'
 
 // "ohm's law" -> "Ohm's_law", matching Wikipedia's title form.
 export function normalizeTitle(raw: string): string {
-  const t = raw.trim().replace(/\s+/g, '_')
+  const t = raw.trim().replaceAll(/\s+/g, '_')
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
@@ -16,14 +18,14 @@ export function normalizeTitle(raw: string): string {
 export async function getArticle(rawTitle: string, { refresh = false } = {}): Promise<Article | null> {
   const title = normalizeTitle(rawTitle)
   const cached = refresh ? undefined : db.select().from(articles).where(eq(articles.title, title)).get()
-  if (cached) return toArticle(cached)
+  if (cached) { return toArticle(cached) }
 
   const res = await fetch(
     `https://en.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(title)}?redirect=true`,
     { headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' } },
   )
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(`Wikipedia returned ${res.status} for ${title}`)
+  if (res.status === 404) { return null }
+  if (!res.ok) { throw new Error(`Wikipedia returned ${res.status} for ${title}`) }
 
   const doc = await res.text()
   // After a redirect the response is for the target article. Its title is in
@@ -47,7 +49,7 @@ export async function getArticle(rawTitle: string, { refresh = false } = {}): Pr
 
 function toArticle(row: typeof articles.$inferSelect): Article {
   return {
-    title: row.title.replace(/_/g, ' '),
+    title: row.title.replaceAll('_', ' '),
     html: row.html,
     canonicalUrl: row.canonicalUrl,
     fetchedAt: row.fetchedAt,
@@ -60,9 +62,40 @@ export interface TitleSuggestion {
   description: string | null
 }
 
+// Thrown when Wikipedia answers 429. retryAfter is in seconds, from the
+// Retry-After header, or null when Wikipedia sent none.
+export class WikipediaRateLimitError extends Error {
+  constructor(public retryAfter: number | null) {
+    super(
+      retryAfter
+        ? `Wikipedia is rate-limiting this app's searches. Try again in ${retryAfter} s.`
+        : "Wikipedia is rate-limiting this app's searches. Try again in a few seconds.",
+    )
+  }
+}
+
+// Search results by lowercased query. Wikipedia's search ignores case, so
+// "Wave" and "wave" share one entry. Entries expire after SEARCH_TTL_MS; the
+// cache keeps at most SEARCH_CACHE_MAX queries, dropping the oldest first.
+const SEARCH_TTL_MS = 24 * 60 * 60 * 1000
+const SEARCH_CACHE_MAX = 1000
+const searchCache = new Map<string, { at: number; rows: Array<TitleSuggestion> }>()
+
 // Title search for the reader's search box. The "fuzzy" profile tolerates
 // typos and missing punctuation ("ohms la" finds "Ohm's law").
-export async function searchTitles(q: string): Promise<TitleSuggestion[]> {
+export async function searchTitles(q: string): Promise<Array<TitleSuggestion>> {
+  const key = q.trim().replaceAll(/\s+/g, ' ').toLowerCase()
+  const hit = searchCache.get(key)
+  if (hit && Date.now() - hit.at < SEARCH_TTL_MS) { return hit.rows }
+  const rows = await fetchTitles(q.trim())
+  searchCache.delete(key)
+  searchCache.set(key, { at: Date.now(), rows })
+  const oldest = searchCache.keys().next().value
+  if (searchCache.size > SEARCH_CACHE_MAX && oldest !== undefined) { searchCache.delete(oldest) }
+  return rows
+}
+
+async function fetchTitles(q: string): Promise<Array<TitleSuggestion>> {
   const params = new URLSearchParams({
     action: 'query',
     format: 'json',
@@ -77,7 +110,12 @@ export async function searchTitles(q: string): Promise<TitleSuggestion[]> {
   const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, {
     headers: { 'User-Agent': USER_AGENT },
   })
-  if (!res.ok) throw new Error(`Wikipedia search returned ${res.status}`)
+  if (res.status === 429) {
+    const seconds = Number(res.headers.get('Retry-After'))
+    throw new WikipediaRateLimitError(Number.isFinite(seconds) && seconds > 0 ? seconds : null)
+  }
+  if (!res.ok) { throw new Error(`Wikipedia search returned ${res.status}`) }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Wikipedia action API response (formatversion=2); query is optional and read with ?? defaults
   const body = (await res.json()) as {
     query?: { pages: Array<{ title: string; index: number; description?: string }> }
   }
@@ -92,12 +130,12 @@ export async function searchTitles(q: string): Promise<TitleSuggestion[]> {
 // use spaces ("Displacement (vector)" -> "Displacement (geometry)"). Answers are
 // stored in the redirects table, so each title is asked about once. Wikipedia's
 // action API takes up to 50 titles per request.
-export async function resolveRedirects(titles: string[]): Promise<Map<string, string>> {
+export async function resolveRedirects(titles: Array<string>): Promise<Map<string, string>> {
   const wanted = [...new Set(titles)]
   const out = new Map<string, string>()
   for (let i = 0; i < wanted.length; i += 500) {
     const rows = db.select().from(redirects).where(inArray(redirects.fromTitle, wanted.slice(i, i + 500))).all()
-    for (const r of rows) out.set(r.fromTitle, r.toTitle)
+    for (const r of rows) { out.set(r.fromTitle, r.toTitle) }
   }
   const missing = wanted.filter((t) => !out.has(t))
   for (let i = 0; i < missing.length; i += 50) {
@@ -110,17 +148,22 @@ export async function resolveRedirects(titles: string[]): Promise<Map<string, st
       titles: batch.join('|'),
     })
     const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, { headers: { 'User-Agent': USER_AGENT } })
-    if (!res.ok) throw new Error(`Wikipedia redirect lookup returned ${res.status}`)
+    if (!res.ok) { throw new Error(`Wikipedia redirect lookup returned ${res.status}`) }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Wikipedia action API response (formatversion=2); every field is optional and read with ?? defaults
     const body = (await res.json()) as {
       query?: { normalized?: Array<{ from: string; to: string }>; redirects?: Array<{ from: string; to: string }> }
     }
     const step = new Map<string, string>()
-    for (const n of body.query?.normalized ?? []) step.set(n.from, n.to)
-    for (const r of body.query?.redirects ?? []) step.set(r.from, r.to)
+    for (const n of body.query?.normalized ?? []) { step.set(n.from, n.to) }
+    for (const r of body.query?.redirects ?? []) { step.set(r.from, r.to) }
     const resolvedAt = new Date().toISOString()
     for (const from of batch) {
       let to = from
-      for (let hops = 0; hops < 5 && step.has(to); hops++) to = step.get(to)!
+      for (let hops = 0; hops < 5; hops++) {
+        const next = step.get(to)
+        if (next === undefined) { break }
+        to = next
+      }
       out.set(from, to)
       db.insert(redirects)
         .values({ fromTitle: from, toTitle: to, resolvedAt })

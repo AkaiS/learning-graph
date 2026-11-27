@@ -40,7 +40,9 @@ export function cleanArticle(rawHtml: string): string {
     ADD_ATTR: ['about'],
   })
   const doc = new DOMParser().parseFromString(`<div id="root">${clean}</div>`, 'text/html')
-  const root = doc.getElementById('root')!
+  const root = doc.getElementById('root')
+  // The template above always contains #root.
+  if (!root) { return clean }
 
   root.querySelectorAll(REMOVE.join(',')).forEach((el) => el.remove())
 
@@ -58,14 +60,14 @@ export function cleanArticle(rawHtml: string): string {
   root.querySelectorAll('section').forEach((section) => {
     const heading = section.querySelector(':scope > h2')
     const name = heading?.textContent?.trim().toLowerCase()
-    if (!heading || !name || !FOLD_SECTIONS.has(name)) return
+    if (!heading || !name || !FOLD_SECTIONS.has(name)) { return }
     const details = doc.createElement('details')
     details.className = 'lg-folded'
     const summary = doc.createElement('summary')
-    summary.textContent = heading.textContent!.trim()
+    summary.textContent = heading.textContent.trim()
     details.append(summary)
     heading.remove()
-    while (section.firstChild) details.append(section.firstChild)
+    while (section.firstChild) { details.append(section.firstChild) }
     section.append(details)
   })
 
@@ -84,13 +86,13 @@ export function cleanArticle(rawHtml: string): string {
 function renderMath(root: HTMLElement) {
   root.querySelectorAll('math').forEach((el) => {
     const latex = mathSource(el)
-    if (!latex) return
+    if (!latex) { return }
     const display = el.getAttribute('display') === 'block' || el.classList.contains('mwe-math-element-block')
     const span = el.ownerDocument.createElement('span')
     span.className = display ? 'lg-math lg-math-display' : 'lg-math'
     span.dataset.latex = latex
-    if (display) span.dataset.display = 'block'
-    if (el.id) span.id = el.id
+    if (display) { span.dataset.display = 'block' }
+    if (el.id) { span.id = el.id }
     try {
       span.innerHTML = katex.renderToString(latex, { displayMode: display, throwOnError: true })
       el.replaceWith(span)
@@ -110,10 +112,15 @@ function mathSource(el: Element): string | null {
       ? el.ownerDocument.querySelector(`[about="${CSS.escape(about)}"][data-mw]`)
       : el
   try {
-    const data = JSON.parse(holder?.getAttribute('data-mw') ?? '')
-    const src = data?.name === 'math' ? data.body?.extsrc : null
-    return typeof src === 'string' && src.trim() ? src.replace(/\s+/g, ' ').trim() : null
+    const data: unknown = JSON.parse(holder?.getAttribute('data-mw') ?? '')
+    const src = isMathData(data) ? data.body?.extsrc : null
+    return typeof src === 'string' && src.trim() ? src.replaceAll(/\s+/g, ' ').trim() : null
   } catch {
     return null
   }
+}
+
+// data-mw of a <math> extension: { name: 'math', body: { extsrc: '<LaTeX>' } }.
+function isMathData(data: unknown): data is { name: 'math'; body?: { extsrc?: unknown } } {
+  return typeof data === 'object' && data !== null && 'name' in data && data.name === 'math'
 }

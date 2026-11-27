@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type FeedbackContext, type FeedbackIssue } from '@/api'
+import { api } from '@/api'
+import type { FeedbackContext, FeedbackIssue } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { errorMessage } from '../../shared/errorMessage'
 
 // The header's Feedback button. It opens a box to describe an issue; Save issue stores
 // the text with what the app shows (getContext) and closes the box. Nothing else in the
@@ -12,18 +14,18 @@ export function FeedbackButton({ getContext }: { getContext: () => FeedbackConte
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const [issues, setIssues] = useState<FeedbackIssue[] | null>(null)
+  const [issues, setIssues] = useState<Array<FeedbackIssue> | null>(null)
   const [showList, setShowList] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) { return }
     api.listFeedback().then(setIssues, () => setIssues(null))
     const onDown = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false)
+      if (boxRef.current && !e.composedPath().includes(boxRef.current)) { setOpen(false) }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') { setOpen(false) }
     }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
@@ -34,13 +36,13 @@ export function FeedbackButton({ getContext }: { getContext: () => FeedbackConte
   }, [open])
 
   useEffect(() => {
-    if (!saved) return
+    if (!saved) { return }
     const t = setTimeout(() => setSaved(false), 2500)
     return () => clearTimeout(t)
   }, [saved])
 
   async function save() {
-    if (!text.trim() || saving) return
+    if (!text.trim() || saving) { return }
     setSaving(true)
     try {
       await api.saveFeedback(text, getContext())
@@ -48,8 +50,8 @@ export function FeedbackButton({ getContext }: { getContext: () => FeedbackConte
       setError(null)
       setOpen(false)
       setSaved(true)
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (error_) {
+      setError(errorMessage(error_))
     } finally {
       setSaving(false)
     }
@@ -70,11 +72,12 @@ export function FeedbackButton({ getContext }: { getContext: () => FeedbackConte
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save()
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { void save() }
             }}
           />
           <div className="flex items-center justify-between gap-2">
             <button
+              type="button"
               className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setShowList((s) => !s)}
             >

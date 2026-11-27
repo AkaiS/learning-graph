@@ -20,8 +20,8 @@ export interface Domain {
   id: string
   centerId: string
   name: string
-  memberIds: string[]
-  boundary: Record<string, string[]>
+  memberIds: Array<string>
+  boundary: Record<string, Array<string>>
 }
 
 export interface GraphEdge {
@@ -40,7 +40,7 @@ export interface GraphEdge {
 // does not answer the question.
 export interface QuestionAnswer {
   text: string | null
-  passages: JudgedPassage[]
+  passages: Array<JudgedPassage>
   answeredAt: string
 }
 
@@ -93,7 +93,7 @@ export interface JudgedPassage {
 export interface Judgment {
   id: string
   verdict: Verdict
-  passages: JudgedPassage[]
+  passages: Array<JudgedPassage>
   // The text that was judged. When it differs from the current text, the judgment is out of date.
   claim: string
   createdAt: string
@@ -123,7 +123,7 @@ export interface Challenge {
   targetId: string
   mode: ChallengeMode
   prompt: string
-  bannedWords: string[]
+  bannedWords: Array<string>
   result: ChallengeResult | null
   createdAt: string
 }
@@ -131,9 +131,9 @@ export interface Challenge {
 export interface ChallengeResult {
   answer: string
   verdict: Verdict
-  passages: JudgedPassage[]
+  passages: Array<JudgedPassage>
   // Banned words found in the answer. Any banned word fails the challenge.
-  usedBannedWords: string[]
+  usedBannedWords: Array<string>
   passed: boolean
   // For apply challenges: the passage the scenario was written from.
   sourcePassage: JudgedPassage | null
@@ -167,7 +167,7 @@ export interface PracticeItem {
 export type NodeStatus = 'unexplained' | 'explained' | 'needs_work' | 'claimed'
 
 export interface Practice {
-  items: PracticeItem[]
+  items: Array<PracticeItem>
   // MasteryStage of every node and edge that has one, by node or edge id.
   mastery: Record<string, Mastery>
   nodeStatus: Record<string, NodeStatus>
@@ -188,7 +188,7 @@ export interface Prerequisite {
   refsAToB: number
   definitionQuote: string | null
   verdict: PrerequisiteVerdict | null
-  passages: JudgedPassage[]
+  passages: Array<JudgedPassage>
   status: PrerequisiteStatus
   userLabel: 'dismissed' | 'flipped' | null
   judgedAt: string | null
@@ -230,5 +230,5 @@ export interface GapPassage {
 export interface GapCheck {
   totalCore: number
   coveredCount: number
-  gaps: GapPassage[]
+  gaps: Array<GapPassage>
 }

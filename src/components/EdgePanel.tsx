@@ -1,7 +1,9 @@
 import { ArrowLeftRightIcon, BookOpenIcon, Trash2Icon } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { api, type GraphEdge, type GraphNode, type Judgment } from '@/api'
-import { CheckButton, JudgmentView, useChecks, type PassageTarget } from '@/components/Judgment'
+import { useState } from 'react'
+import { api } from '@/api'
+import type { GraphEdge, GraphNode, Judgment } from '@/api'
+import { CheckButton, JudgmentView, useChecks } from '@/components/Judgment'
+import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -31,7 +33,13 @@ export function EdgePanel({
   onSelectNode,
 }: Props) {
   const [draft, setDraft] = useState(edge.description ?? '')
-  useEffect(() => setDraft(edge.description ?? ''), [edge.id, edge.description])
+  // Reset the draft when the edge or its saved description changes (adjusting state during render).
+  const [synced, setSynced] = useState({ id: edge.id, description: edge.description })
+  if (synced.id !== edge.id || synced.description !== edge.description) {
+    setSynced({ id: edge.id, description: edge.description })
+    setDraft(edge.description ?? '')
+  }
+  const evidenceArticle = edge.origin === 'wikipedia' ? edge.evidenceArticle : null
 
   const dirty = draft.trim() !== (edge.description ?? '')
   const checks = useChecks()
@@ -40,17 +48,17 @@ export function EdgePanel({
   // Saving a description checks it against the sources right away.
   async function save() {
     const saved = await onDefine(draft.trim() || null)
-    if (saved?.description) void checks.check(saved.id, () => api.judgeEdge(saved.id), onJudged)
+    if (saved?.description) { void checks.check(saved.id, () => api.judgeEdge(saved.id), onJudged) }
   }
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1 border-b p-2 text-base font-semibold">
-        <button className="hover:underline" onClick={() => onSelectNode(source.id)}>
+        <button type="button" className="hover:underline" onClick={() => onSelectNode(source.id)}>
           {source.term}
         </button>
         <span className="text-muted-foreground">→</span>
-        <button className="hover:underline" onClick={() => onSelectNode(target.id)}>
+        <button type="button" className="hover:underline" onClick={() => onSelectNode(target.id)}>
           {target.term}
         </button>
         <span
@@ -73,7 +81,7 @@ export function EdgePanel({
             title={edge.origin === 'wikipedia' ? 'Dismiss this suggestion' : 'Delete edge'}
             onClick={() => {
               const what = edge.origin === 'wikipedia' ? 'Dismiss this suggested edge? It will not be suggested again.' : 'Delete this edge?'
-              if (window.confirm(what)) onDelete()
+              if (window.confirm(what)) { onDelete() }
             }}
           >
             <Trash2Icon />
@@ -82,19 +90,20 @@ export function EdgePanel({
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">
-        {edge.origin === 'wikipedia' && edge.evidenceArticle ? (
+        {evidenceArticle ? (
           <div>
             <p className="text-xs text-muted-foreground">
-              Suggested because the {edge.evidenceArticle} article links to {target.term}:
+              Suggested because the {evidenceArticle} article links to {target.term}:
             </p>
             <blockquote className="mt-1 border-l-2 pl-2 text-xs text-muted-foreground">
               “<MathText text={edge.evidenceQuote ?? ''} />”
               <button
+                type="button"
                 className="mt-1 flex items-center gap-1 hover:text-foreground"
-                onClick={() => onOpenPassage({ articleTitle: edge.evidenceArticle!, quote: edge.evidenceQuote ?? '' })}
+                onClick={() => onOpenPassage({ articleTitle: evidenceArticle, quote: edge.evidenceQuote ?? '' })}
               >
                 <BookOpenIcon className="size-3" />
-                {edge.evidenceArticle}
+                {evidenceArticle}
               </button>
             </blockquote>
           </div>
@@ -121,7 +130,7 @@ export function EdgePanel({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (dirty) void save()
+              if (dirty) { void save() }
             }
           }}
           placeholder={`How does ${source.term} relate to ${target.term}?`}

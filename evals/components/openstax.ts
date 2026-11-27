@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { HTMLElement, type Node, parse, TextNode } from 'node-html-parser'
+import { NodeType, parse } from 'node-html-parser'
+import type { HTMLElement, Node, TextNode } from 'node-html-parser'
 import { normalize } from '../../server/articleText.ts'
 
-const DIR = dirname(fileURLToPath(import.meta.url))
+const DIR = import.meta.dirname
 const CACHE_DIR = join(DIR, 'cache', 'openstax')
 
 export const DEFAULT_BOOK = {
@@ -38,7 +38,7 @@ export interface OpenStaxSection {
   title: string
   chapterTitle: string
   sourceUrl: string
-  paragraphs: OpenStaxParagraph[]
+  paragraphs: Array<OpenStaxParagraph>
 }
 
 function rawUrl(book: OpenStaxBook, path: string): string {
@@ -52,7 +52,7 @@ async function fetchCached(book: OpenStaxBook, relPath: string, refresh = false)
   }
   const url = rawUrl(book, relPath)
   const res = await fetch(url, { headers: { 'User-Agent': 'learning-graph-eval/0.1' } })
-  if (!res.ok) throw new Error(`OpenStax fetch failed (${res.status}) for ${url}`)
+  if (!res.ok) { throw new Error(`OpenStax fetch failed (${res.status}) for ${url}`) }
   const body = await res.text()
   mkdirSync(dirname(cachePath), { recursive: true })
   writeFileSync(cachePath, body, 'utf8')
@@ -60,26 +60,26 @@ async function fetchCached(book: OpenStaxBook, relPath: string, refresh = false)
 }
 
 // Parse a CNXML collection file into chapter/section -> moduleId entries.
-export async function loadToc(book: OpenStaxBook = DEFAULT_BOOK, refresh = false): Promise<OpenStaxTocEntry[]> {
+export async function loadToc(book: OpenStaxBook = DEFAULT_BOOK, refresh = false): Promise<Array<OpenStaxTocEntry>> {
   const xml = await fetchCached(book, `collections/${book.collection}`, refresh)
   const root = parse(xml)
-  const out: OpenStaxTocEntry[] = []
+  const out: Array<OpenStaxTocEntry> = []
 
   // Leaf subcollections (those with modules directly inside, not unit wrappers) are chapters.
-  const subcollections = root.querySelectorAll('col\\:subcollection, subcollection')
+  const subcollections = root.querySelectorAll(String.raw`col\:subcollection, subcollection`)
   let chapterNumber = 0
   for (const ch of subcollections) {
-    if (ch.querySelector('col\\:subcollection, subcollection')) continue
-    const titleEl = ch.querySelector(':scope > md\\:title, :scope > title')
+    if (ch.querySelector(String.raw`col\:subcollection, subcollection`)) { continue }
+    const titleEl = ch.querySelector(String.raw`:scope > md\:title, :scope > title`)
     const chapterTitle = normalize(titleEl?.textContent ?? '')
-    const modules = ch.querySelectorAll('col\\:module, module')
-    if (modules.length === 0) continue
+    const modules = ch.querySelectorAll(String.raw`col\:module, module`)
+    if (modules.length === 0) { continue }
     chapterNumber++
     // In OpenStax collections, the first module of a chapter is the chapter opener (X.0),
     // followed by 1..N numbered sections, then chapter review/key terms.
     modules.forEach((mod, idx) => {
       const moduleId = mod.getAttribute('document')
-      if (!moduleId) return
+      if (!moduleId) { return }
       out.push({
         chapterNumber,
         chapterTitle,
@@ -116,17 +116,22 @@ export async function loadSection(
 }
 
 // Extract readable prose paragraphs from CNXML, skipping worked examples, exercises, and figures.
-export function parseCnxml(cnxml: string): { title: string; paragraphs: OpenStaxParagraph[] } {
+export interface ParsedCnxml {
+  title: string
+  paragraphs: Array<OpenStaxParagraph>
+}
+
+export function parseCnxml(cnxml: string): ParsedCnxml {
   const root = parse(cnxml)
   const title = normalize(root.querySelector('document > title, title')?.textContent ?? '')
   const content = root.querySelector('content')
-  if (!content) return { title, paragraphs: [] }
+  if (!content) { return { title, paragraphs: [] } }
 
-  const paragraphs: OpenStaxParagraph[] = []
+  const paragraphs: Array<OpenStaxParagraph> = []
   let idx = 0
 
   for (const el of content.querySelectorAll('para, item, equation')) {
-    if (el.closest('example, exercise, problem, solution, figure, media, table, footnote')) continue
+    if (el.closest('example, exercise, problem, solution, figure, media, table, footnote')) { continue }
     // Skip interactive/check-your-understanding callout notes.
     const note = el.closest('note')
     if (note) {
@@ -135,13 +140,13 @@ export function parseCnxml(cnxml: string): { title: string; paragraphs: OpenStax
         continue
       }
     }
-    if (el.tagName === 'ITEM' && el.querySelector('list')) continue
-    if (el.tagName === 'EQUATION' && el.closest('para')) continue
+    if (el.tagName === 'ITEM' && el.querySelector('list')) { continue }
+    if (el.tagName === 'EQUATION' && el.closest('para')) { continue }
 
     const section = sectionHeading(el)
     const text = normalize(cnxmlText(el))
     const minLen = el.tagName === 'EQUATION' ? 3 : 20
-    if (text.length < minLen) continue
+    if (text.length < minLen) { continue }
     const id = el.getAttribute('id') || `p${++idx}`
     paragraphs.push({ id, section, text })
   }
@@ -154,12 +159,20 @@ function sectionHeading(el: HTMLElement): string {
   return normalize(heading?.textContent ?? '') || 'Introduction'
 }
 
+function isText(node: Node): node is TextNode {
+  return node.nodeType === NodeType.TEXT_NODE
+}
+
+function isElement(node: Node): node is HTMLElement {
+  return node.nodeType === NodeType.ELEMENT_NODE
+}
+
 // Flatten CNXML inline markup (including MathML) into clean readable text.
 function cnxmlText(node: Node): string {
-  if (node instanceof TextNode) return node.text
-  if (!(node instanceof HTMLElement)) return ''
+  if (isText(node)) { return node.text }
+  if (!isElement(node)) { return '' }
   const tag = node.tagName.toLowerCase()
-  if (tag === 'media' || tag === 'image' || tag === 'caption' || tag === 'footnote') return ''
+  if (tag === 'media' || tag === 'image' || tag === 'caption' || tag === 'footnote') { return '' }
   if (tag === 'm:math' || tag === 'math') {
     return ` ${normalize(node.textContent)} `
   }
@@ -169,9 +182,9 @@ function cnxmlText(node: Node): string {
 export function renderOpenStaxSection(s: OpenStaxSection, maxChars = 40_000): string {
   let section = ''
   let total = 0
-  const lines: string[] = []
+  const lines: Array<string> = []
   for (const p of s.paragraphs) {
-    if ((total += p.text.length) > maxChars) break
+    if ((total += p.text.length) > maxChars) { break }
     if (p.section !== section) {
       section = p.section
       lines.push(`\n## ${section}`)
@@ -182,7 +195,7 @@ export function renderOpenStaxSection(s: OpenStaxSection, maxChars = 40_000): st
 }
 
 // CLI: npx tsx evals/components/openstax.ts [--list | 5.1] [--refresh]
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && import.meta.filename === process.argv[1]) {
   const args = process.argv.slice(2)
   const refresh = args.includes('--refresh')
   const target = args.find((a) => !a.startsWith('--'))
@@ -195,6 +208,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const sec = await loadSection(target, DEFAULT_BOOK, refresh)
     console.log(`${sec.sectionNumber} ${sec.title} (${sec.moduleId}) — ${sec.paragraphs.length} paragraphs`)
     console.log(`Source: ${sec.sourceUrl}\n`)
-    console.log(renderOpenStaxSection(sec, 4_000))
+    console.log(renderOpenStaxSection(sec, 4000))
   }
 }

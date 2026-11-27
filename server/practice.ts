@@ -4,7 +4,6 @@ import { Hono } from 'hono'
 import type {
   Challenge,
   ChallengeMode,
-  GapCheck,
   JudgedPassage,
   Mastery,
   MasteryStage,
@@ -14,16 +13,18 @@ import type {
   PracticeTargetKind,
   Verdict,
 } from '../shared/types.ts'
+import { errorMessage } from '../shared/errorMessage.ts'
 import { displayTitle } from './articleLinks.ts'
-import { type ChallengeSubject, gradeAnswer, writeChallenge } from './challenge.ts'
+import { gradeAnswer, writeChallenge } from './challenge.ts'
+import type { ChallengeSubject } from './challenge.ts'
 import { db } from './db.ts'
 import { prerequisiteDepth } from './prerequisite.ts'
 import { articleOpens, challenges, edges, explanations, judgments, mastery, nodes } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 
 // Passing MODES[i] reaches STAGES[i + 1].
-const STAGES: MasteryStage[] = ['untested', 'recalled', 'articulated', 'applied']
-const MODES: ChallengeMode[] = ['recall', 'articulate', 'apply']
+const STAGES: Array<MasteryStage> = ['untested', 'recalled', 'articulated', 'applied']
+const MODES: Array<ChallengeMode> = ['recall', 'articulate', 'apply']
 // Days until the next review, by how many days in a row the stage has passed.
 const INTERVALS = [1, 3, 7, 21]
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -39,7 +40,7 @@ const MODE_LABEL: Record<ChallengeMode, string> = {
 type MasteryRow = typeof mastery.$inferSelect
 
 function toMastery(row: MasteryRow): Mastery {
-  return { stage: row.stage as MasteryStage, held: row.streak >= 2, dueAt: row.dueAt }
+  return { stage: row.stage, held: row.streak >= 2, dueAt: row.dueAt }
 }
 
 // The challenge to offer next, and whether it is a due review.
@@ -48,12 +49,12 @@ function toMastery(row: MasteryRow): Mastery {
 //   Stage held (passed on two days): the next stage's mode, available now.
 //   Otherwise: nothing until the review date.
 export function nextChallenge(row: MasteryRow | undefined, now = new Date()): { mode: ChallengeMode; due: boolean } | null {
-  if (!row) return { mode: 'recall', due: false }
-  const i = STAGES.indexOf(row.stage as MasteryStage)
+  if (!row) { return { mode: 'recall', due: false } }
+  const i = STAGES.indexOf(row.stage)
   const due = new Date(row.dueAt) <= now
-  if (i === 0) return { mode: 'recall', due }
-  if (due) return { mode: MODES[i - 1], due: true }
-  if (row.streak >= 2 && i < STAGES.length - 1) return { mode: MODES[i], due: false }
+  if (i === 0) { return { mode: 'recall', due } }
+  if (due) { return { mode: MODES[i - 1], due: true } }
+  if (row.streak >= 2 && i < STAGES.length - 1) { return { mode: MODES[i], due: false } }
   return null
 }
 
@@ -70,7 +71,7 @@ export function applyResult(
   now = new Date(),
 ): MasteryRow {
   const target = MODES.indexOf(mode) + 1
-  const current = row ? STAGES.indexOf(row.stage as MasteryStage) : 0
+  const current = row ? STAGES.indexOf(row.stage) : 0
   const base: MasteryRow = row ?? {
     targetKind: kind,
     targetId: id,
@@ -105,10 +106,10 @@ export function applyResult(
 }
 
 // Latest verdict for every judged explanation and edge, keyed "explanation:id" / "edge:id".
-function latestVerdicts(): Map<string, { verdict: Verdict; passages: JudgedPassage[] }> {
-  const out = new Map<string, { verdict: Verdict; passages: JudgedPassage[] }>()
+function latestVerdicts(): Map<string, { verdict: Verdict; passages: Array<JudgedPassage> }> {
+  const out = new Map<string, { verdict: Verdict; passages: Array<JudgedPassage> }>()
   for (const j of db.select().from(judgments).orderBy(asc(judgments.createdAt)).all()) {
-    out.set(`${j.targetKind}:${j.targetId}`, { verdict: j.verdict as Verdict, passages: j.passages as JudgedPassage[] })
+    out.set(`${j.targetKind}:${j.targetId}`, { verdict: j.verdict, passages: j.passages })
   }
   return out
 }
@@ -127,27 +128,27 @@ function buildPractice(now = new Date()): Practice {
   const term = new Map(allNodes.map((n) => [n.id, n.term]))
 
   const explanationsOf = new Map<string, typeof allExplanations>()
-  for (const e of allExplanations) explanationsOf.set(e.nodeId, [...(explanationsOf.get(e.nodeId) ?? []), e])
+  for (const e of allExplanations) { explanationsOf.set(e.nodeId, [...(explanationsOf.get(e.nodeId) ?? []), e]) }
   const isCorrect = (key: string) => verdicts.get(key)?.verdict === 'correct'
   // The user has worked on a node if they wrote about it or opened its article.
   const worked = (n: (typeof allNodes)[number]) =>
     (explanationsOf.get(n.id)?.length ?? 0) > 0 || (!!n.articleTitle && opened.has(displayTitle(n.articleTitle)))
 
-  const due: PracticeItem[] = []
-  const ready: PracticeItem[] = []
-  const defineEdge: PracticeItem[] = []
-  const deepen: PracticeItem[] = []
-  const revise: PracticeItem[] = []
+  const due: Array<PracticeItem> = []
+  const ready: Array<PracticeItem> = []
+  const defineEdge: Array<PracticeItem> = []
+  const deepen: Array<PracticeItem> = []
+  const revise: Array<PracticeItem> = []
 
   // Puts a challengeable item in due or ready. Returns false when it has no mastery row and is not ready yet.
   const offer = (kind: PracticeTargetKind, id: string, title: string, readyWithoutRow: boolean) => {
     const row = rows.get(`${kind}:${id}`)
-    if (!row && !readyWithoutRow) return false
+    if (!row && !readyWithoutRow) { return false }
     const next = nextChallenge(row, now)
     if (next) {
       const item = { kind: next.due ? 'due' : 'ready', targetKind: kind, targetId: id, title, mode: next.mode } as const
-      if (next.due) due.push({ ...item, detail: `${MODE_LABEL[next.mode]} · review due` })
-      else ready.push({ ...item, detail: `${MODE_LABEL[next.mode]} challenge` })
+      if (next.due) { due.push({ ...item, detail: `${MODE_LABEL[next.mode]} · review due` }) }
+      else { ready.push({ ...item, detail: `${MODE_LABEL[next.mode]} challenge` }) }
     }
     return true
   }
@@ -155,7 +156,7 @@ function buildPractice(now = new Date()): Practice {
   const nodeStatus: Record<string, NodeStatus> = {}
   for (const n of allNodes) {
     const own = explanationsOf.get(n.id) ?? []
-    const hasGaps = !!(n.lastGapCheck && (n.lastGapCheck as GapCheck).gaps?.length > 0)
+    const hasGaps = !!(n.lastGapCheck && n.lastGapCheck.gaps?.length > 0)
     nodeStatus[n.id] = n.understandingClaimedAt
       ? 'claimed'
       : hasGaps
@@ -166,8 +167,8 @@ function buildPractice(now = new Date()): Practice {
     // Challenges need at least one explanation and an understanding claim, every time:
     // a failed challenge clears the claim, so the node waits until it is claimed again.
     // Explanation verdicts are feedback only; they do not count here.
-    if (own.length > 0 && n.understandingClaimedAt && offer('node', n.id, n.term, true)) continue
-    if (!worked(n)) continue
+    if (own.length > 0 && n.understandingClaimedAt && offer('node', n.id, n.term, true)) { continue }
+    if (!worked(n)) { continue }
     const detail =
       own.length === 0
         ? 'You opened its article but haven’t written an explanation yet'
@@ -195,7 +196,7 @@ function buildPractice(now = new Date()): Practice {
       }
       continue
     }
-    if (offer('edge', e.id, title, isCorrect(`edge:${e.id}`))) continue
+    if (offer('edge', e.id, title, isCorrect(`edge:${e.id}`))) { continue }
     const verdict = verdicts.get(`edge:${e.id}`)?.verdict
     const detail = verdict
       ? `Your definition is ${verdict === 'not_addressed' ? 'not covered by the sources' : verdict.replace('_', ' ')}`
@@ -228,14 +229,14 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
     .from(challenges)
     .where(and(eq(challenges.targetKind, kind), eq(challenges.targetId, id)))
     .all()
-    .map((c) => (c.sourcePassage as JudgedPassage | null)?.quote)
+    .map((c) => c.sourcePassage?.quote)
     .filter((q): q is string => !!q)
 
   if (kind === 'node') {
     const node = db.select().from(nodes).where(eq(nodes.id, id)).get()
-    if (!node) return 'Node not found'
+    if (!node) { return 'Node not found' }
     const own = db.select().from(explanations).where(eq(explanations.nodeId, id)).all()
-    if (own.length === 0) return 'Write an explanation for this node before practicing it'
+    if (own.length === 0) { return 'Write an explanation for this node before practicing it' }
     const article = await nodeArticle(node)
     return {
       label: node.term,
@@ -251,10 +252,11 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
   }
 
   const edge = db.select().from(edges).where(eq(edges.id, id)).get()
-  if (!edge) return 'Edge not found'
-  if (!edge.description) return 'Define this edge before practicing it'
-  const source = db.select().from(nodes).where(eq(nodes.id, edge.sourceId)).get()!
-  const target = db.select().from(nodes).where(eq(nodes.id, edge.targetId)).get()!
+  if (!edge) { return 'Edge not found' }
+  if (!edge.description) { return 'Define this edge before practicing it' }
+  const source = db.select().from(nodes).where(eq(nodes.id, edge.sourceId)).get()
+  const target = db.select().from(nodes).where(eq(nodes.id, edge.targetId)).get()
+  if (!source || !target) { return 'Edge endpoint not found' }
   return {
     label: `${source.term} → ${target.term}`,
     pair: [source.term, target.term],
@@ -268,30 +270,30 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
   }
 }
 
-function unique(titles: Array<string | null>): string[] {
+function unique(titles: Array<string | null>): Array<string> {
   return [...new Set(titles.filter((t): t is string => !!t))]
 }
 
 function toChallenge(row: typeof challenges.$inferSelect): Challenge {
   return {
     id: row.id,
-    targetKind: row.targetKind as PracticeTargetKind,
+    targetKind: row.targetKind,
     targetId: row.targetId,
-    mode: row.mode as ChallengeMode,
+    mode: row.mode,
     prompt: row.prompt,
-    bannedWords: row.bannedWords as string[],
+    bannedWords: row.bannedWords,
     result:
       row.answer !== null && row.verdict !== null
         ? {
             answer: row.answer,
-            verdict: row.verdict as Verdict,
-            passages: (row.passages as JudgedPassage[] | null) ?? [],
-            usedBannedWords: (row.usedBannedWords as string[] | null) ?? [],
+            verdict: row.verdict,
+            passages: row.passages ?? [],
+            usedBannedWords: row.usedBannedWords ?? [],
             passed: !!row.passed,
             // Shown only after answering: it gives the answer away.
-            sourcePassage: (row.sourcePassage as JudgedPassage | null) ?? null,
-            stageBefore: (row.stageBefore ?? 'untested') as MasteryStage,
-            stageAfter: (row.stageAfter ?? 'untested') as MasteryStage,
+            sourcePassage: row.sourcePassage ?? null,
+            stageBefore: row.stageBefore ?? 'untested',
+            stageAfter: row.stageAfter ?? 'untested',
             dueAt: masteryRows().get(`${row.targetKind}:${row.targetId}`)?.dueAt ?? null,
           }
         : null,
@@ -312,7 +314,7 @@ practiceRoutes.post('/challenges', async (c) => {
   }
   const { targetKind, targetId } = body
   const next = nextChallenge(masteryRows().get(`${targetKind}:${targetId}`))
-  if (!next) return c.json({ error: 'Nothing to practice here until the next review date' }, 400)
+  if (!next) { return c.json({ error: 'Nothing to practice here until the next review date' }, 400) }
 
   const since = new Date(Date.now() - DAY_MS).toISOString()
   const open = db
@@ -321,10 +323,10 @@ practiceRoutes.post('/challenges', async (c) => {
     .where(and(eq(challenges.targetKind, targetKind), eq(challenges.targetId, targetId), eq(challenges.mode, next.mode)))
     .all()
     .find((r) => r.answer === null && r.createdAt >= since)
-  if (open) return c.json(toChallenge(open))
+  if (open) { return c.json(toChallenge(open)) }
 
   const subject = await loadSubject(targetKind, targetId)
-  if (typeof subject === 'string') return c.json({ error: subject }, 400)
+  if (typeof subject === 'string') { return c.json({ error: subject }, 400) }
   try {
     const written = await writeChallenge(next.mode, subject)
     const row = db
@@ -342,25 +344,25 @@ practiceRoutes.post('/challenges', async (c) => {
       .returning()
       .get()
     return c.json(toChallenge(row), 201)
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
 practiceRoutes.post('/challenges/:id/answer', async (c) => {
   const row = db.select().from(challenges).where(eq(challenges.id, c.req.param('id'))).get()
-  if (!row) return c.json({ error: 'not found' }, 404)
-  if (row.answer !== null) return c.json({ error: 'This challenge was already answered' }, 409)
+  if (!row) { return c.json({ error: 'not found' }, 404) }
+  if (row.answer !== null) { return c.json({ error: 'This challenge was already answered' }, 409) }
   const { answer: raw } = await c.req.json<{ answer?: string }>()
   const answer = raw?.trim()
-  if (!answer) return c.json({ error: 'answer is required' }, 400)
+  if (!answer) { return c.json({ error: 'answer is required' }, 400) }
 
-  const kind = row.targetKind as PracticeTargetKind
+  const kind = row.targetKind
   const subject = await loadSubject(kind, row.targetId)
-  if (typeof subject === 'string') return c.json({ error: subject }, 400)
+  if (typeof subject === 'string') { return c.json({ error: subject }, 400) }
   try {
-    const mode = row.mode as ChallengeMode
-    const grade = await gradeAnswer(mode, row.prompt, row.bannedWords as string[], answer, subject)
+    const mode = row.mode
+    const grade = await gradeAnswer(mode, row.prompt, row.bannedWords, answer, subject)
     const before = masteryRows().get(`${kind}:${row.targetId}`)
     const after = applyResult(before, kind, row.targetId, mode, grade.passed)
     db.insert(mastery)
@@ -387,7 +389,7 @@ practiceRoutes.post('/challenges/:id/answer', async (c) => {
       .returning()
       .get()
     return c.json(toChallenge(updated))
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })

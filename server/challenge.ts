@@ -1,5 +1,6 @@
 import type { ChallengeMode, JudgedPassage, Verdict } from '../shared/types.ts'
-import { askAgent, judge, loadSources, locatePassage, renderSource, type Source } from './judge.ts'
+import { askAgent, judge, loadSources, locatePassage, renderSource } from './judge.ts'
+import type { Source } from './judge.ts'
 
 // What a challenge is about: a node, or an edge between two nodes.
 export interface ChallengeSubject {
@@ -8,22 +9,22 @@ export interface ChallengeSubject {
   // For an edge: the two node names.
   pair: [string, string] | null
   // The user's own notes on it: explanations, or the edge definition.
-  notes: string[]
+  notes: Array<string>
   // Quotes the user has already worked from (explanation anchors, judge passages).
   // apply challenges pick a passage outside these.
-  usedQuotes: string[]
-  articleTitles: string[]
+  usedQuotes: Array<string>
+  articleTitles: Array<string>
 }
 
 export interface WrittenChallenge {
   prompt: string
-  bannedWords: string[]
+  bannedWords: Array<string>
   sourcePassage: JudgedPassage | null
 }
 
 export async function writeChallenge(mode: ChallengeMode, subject: ChallengeSubject): Promise<WrittenChallenge> {
-  if (mode === 'recall') return { prompt: recallPrompt(subject), bannedWords: [], sourcePassage: null }
-  if (mode === 'articulate') return writeArticulate(subject)
+  if (mode === 'recall') { return { prompt: recallPrompt(subject), bannedWords: [], sourcePassage: null } }
+  if (mode === 'articulate') { return writeArticulate(subject) }
   return writeApply(subject)
 }
 
@@ -52,16 +53,16 @@ const ARTICULATE_SCHEMA = {
 
 async function writeArticulate(s: ChallengeSubject): Promise<WrittenChallenge> {
   const about = s.pair ? `The relationship from "${s.pair[0]}" to "${s.pair[1]}"` : `The concept "${s.label}"`
-  const out = await askAgent<{ bannedWords: string[] }>(
+  const out = await askAgent<{ bannedWords: Array<string> }>(
     ARTICULATE_SYSTEM,
     ARTICULATE_SCHEMA,
     `${about}.\n\n<notes>\n${s.notes.join('\n')}\n</notes>`,
   )
-  const names = (s.pair ?? [s.label]).map((n) => n.toLowerCase())
+  const names = new Set((s.pair ?? [s.label]).map((n) => n.toLowerCase()))
   const banned = [...new Set(out.bannedWords.map((w) => w.trim().toLowerCase()))]
-    .filter((w) => w && !names.includes(w))
+    .filter((w) => w && !names.has(w))
     .slice(0, 3)
-  if (banned.length === 0) throw new Error('Could not pick words to ban for this challenge')
+  if (banned.length === 0) { throw new Error('Could not pick words to ban for this challenge') }
   const list = banned.map((w) => `“${w}”`).join(', ')
   const prompt = s.pair
     ? `Explain how ${s.pair[0]} relates to ${s.pair[1]} without using ${list}.`
@@ -94,7 +95,7 @@ const APPLY_SCHEMA = {
 
 async function writeApply(s: ChallengeSubject): Promise<WrittenChallenge> {
   const sources = withoutUsedParagraphs(await loadSources(s.articleTitles), s.usedQuotes)
-  if (sources.every((x) => x.paragraphs.length === 0)) throw new Error('No unused article passages to write a scenario from')
+  if (sources.every((x) => x.paragraphs.length === 0)) { throw new Error('No unused article passages to write a scenario from') }
   const about = s.pair
     ? `The scenario must involve how "${s.pair[0]}" relates to "${s.pair[1]}".`
     : `The scenario must be about "${s.label}".`
@@ -107,7 +108,7 @@ async function writeApply(s: ChallengeSubject): Promise<WrittenChallenge> {
       prompt + feedback,
     )
     const passage = locatePassage(out.paragraphId, out.quote, sources)
-    if (passage && out.question.trim()) return { prompt: out.question.trim(), bannedWords: [], sourcePassage: passage }
+    if (passage && out.question.trim()) { return { prompt: out.question.trim(), bannedWords: [], sourcePassage: passage } }
     feedback = `\n\nYour previous passage was not found verbatim in the articles:\n[${out.paragraphId}] ${out.quote}\nCopy the text exactly from one paragraph.`
   }
   throw new Error('Could not write a scenario from a passage in the article')
@@ -115,22 +116,25 @@ async function writeApply(s: ChallengeSubject): Promise<WrittenChallenge> {
 
 // Drop paragraphs the user has already quoted or been shown, so the scenario
 // tests something they have not written down.
-function withoutUsedParagraphs(sources: Source[], usedQuotes: string[]): Source[] {
-  const used = usedQuotes.map((q) => q.replace(/\s+/g, ' ').trim()).filter((q) => q.length > 10)
+function withoutUsedParagraphs(sources: Array<Source>, usedQuotes: Array<string>): Array<Source> {
+  const used = usedQuotes.flatMap((q) => {
+    const quote = q.replaceAll(/\s+/g, ' ').trim()
+    return quote.length > 10 ? [quote] : []
+  })
   return sources.map((s) => ({ ...s, paragraphs: s.paragraphs.filter((p) => !used.some((q) => p.text.includes(q))) }))
 }
 
 export interface Grade {
   verdict: Verdict
-  passages: JudgedPassage[]
-  usedBannedWords: string[]
+  passages: Array<JudgedPassage>
+  usedBannedWords: Array<string>
   passed: boolean
 }
 
 export async function gradeAnswer(
   mode: ChallengeMode,
   prompt: string,
-  bannedWords: string[],
+  bannedWords: Array<string>,
   answer: string,
   subject: ChallengeSubject,
 ): Promise<Grade> {
@@ -150,6 +154,6 @@ export async function gradeAnswer(
 
 // Whole-word match, ignoring case, allowing simple endings ("charge" matches "charges", "charged").
 export function containsWord(text: string, word: string): boolean {
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+  const escaped = word.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replaceAll(/\s+/g, String.raw`\s+`)
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?:s|es|ed|d|ing)?(?![\\p{L}\\p{N}])`, 'iu').test(text)
 }

@@ -12,15 +12,15 @@ const rows = db
   .all()
   .filter((r) => r.verdict === 'prerequisite' || r.verdict === 'reversed')
 
-const SIGNAL_NAMES: Record<string, string> = {
-  definition: 'definition quote',
-  asymmetry: 'reference asymmetry',
-  both: 'both',
-}
-const signal = (r: (typeof rows)[number]) => SIGNAL_NAMES[r.signal] ?? r.signal
+const SIGNAL_NAMES = new Map([
+  ['definition', 'definition quote'],
+  ['asymmetry', 'reference asymmetry'],
+  ['both', 'both'],
+])
+const signal = (r: (typeof rows)[number]) => SIGNAL_NAMES.get(r.signal) ?? r.signal
 
 const groups = new Map<string, typeof rows>([['all', rows]])
-for (const r of rows) groups.set(signal(r), [...(groups.get(signal(r)) ?? []), r])
+for (const r of rows) { groups.set(signal(r), [...(groups.get(signal(r)) ?? []), r]) }
 
 console.log('Judged prerequisite edges (confirmed or implied, plus any the user dismissed or flipped)\n')
 for (const [name, group] of groups) {

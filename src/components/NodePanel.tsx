@@ -1,13 +1,17 @@
 import { BookOpenIcon, CheckCircle2Icon, LightbulbIcon, LinkIcon, Loader2Icon, MoreHorizontalIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { api, type EntryKind, type GapCheck, type GraphNode, type NodeEntry, type SourceAnchor } from '@/api'
-import { CheckButton, JudgmentView, PassageQuote, useChecks, VERDICTS, type PassageTarget } from '@/components/Judgment'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { api } from '@/api'
+import type { EntryKind, GapCheck, GraphNode, NodeEntry, SourceAnchor } from '@/api'
+import { CheckButton, JudgmentView, PassageQuote, useChecks, VERDICTS } from '@/components/Judgment'
+import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '../../shared/errorMessage'
 
 const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
   {
@@ -23,6 +27,12 @@ const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: 
     placeholder: (term) => `Ask a question about ${term}…`,
   },
 ]
+
+const tabClass = (on: boolean) =>
+  cn(
+    'rounded-md px-2.5 py-1 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground',
+    on && 'bg-muted font-medium text-foreground',
+  )
 
 interface Props {
   node: GraphNode | null
@@ -70,7 +80,7 @@ export function NodePanel({
   // Key of the open extra tab, or null when an entry tab is open.
   const [extraTab, setExtraTab] = useState<string | null>(null)
   const openExtra = extraTabs.find((t) => t.key === extraTab)
-  const [entries, setEntries] = useState<Record<EntryKind, NodeEntry[]>>({ explanations: [], questions: [] })
+  const [entries, setEntries] = useState<Record<EntryKind, Array<NodeEntry>>>({ explanations: [], questions: [] })
   const [draft, setDraft] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -84,29 +94,38 @@ export function NodePanel({
   // The entry saved last, scrolled into view once it renders.
   const savedId = useRef<string | null>(null)
   const activeNodeIdRef = useRef<string | null>(node?.id ?? null)
-  activeNodeIdRef.current = node?.id ?? null
+  useLayoutEffect(() => {
+    activeNodeIdRef.current = node?.id ?? null
+  })
   const checkingGaps = !!(node && checkingNodes.has(node.id))
 
   useEffect(() => {
-    if (!savedId.current) return
+    if (!savedId.current) { return }
     const el = listRef.current?.querySelector(`[data-entry-id="${savedId.current}"]`)
-    if (!el) return
+    if (!el) { return }
     el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     savedId.current = null
   }, [entries])
 
-  useEffect(() => {
+  // A different node (or the first render) resets the per-node state, adjusting state
+  // during render. undefined, unlike null (no node), never matches.
+  const [shownNodeId, setShownNodeId] = useState<string | null | undefined>(undefined)
+  if (shownNodeId !== (node?.id ?? null)) {
+    setShownNodeId(node?.id ?? null)
     setName(node?.term ?? '')
     setError(null)
     setGapCheck(node?.lastGapCheck ?? null)
     setGapError(null)
     setRevealedHints(new Set())
     setEntries({ explanations: [], questions: [] })
-    if (!node) return
+  }
+
+  useEffect(() => {
+    if (!node) { return }
     let cancelled = false
     Promise.all([api.listEntries('explanations', node.id, activeDomainId), api.listEntries('questions', node.id)])
       .then(([explanations, questions]) => !cancelled && setEntries({ explanations, questions }))
-      .catch((err: Error) => !cancelled && setError(err.message))
+      .catch((error_: unknown) => !cancelled && setError(errorMessage(error_)))
     return () => {
       cancelled = true
     }
@@ -148,7 +167,7 @@ export function NodePanel({
   }
 
   async function save() {
-    if (!node || !draft.trim()) return
+    if (!node || !draft.trim()) { return }
     try {
       const created = await api.createEntry(
         tab,
@@ -163,41 +182,43 @@ export function NodePanel({
         checkExplanation(created.id)
         onExplanationsChanged()
       }
-      else answerQuestion(created.id)
+      else { answerQuestion(created.id) }
       setDraft('')
       onClearAnchor()
       setError(null)
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (error_) {
+      setError(errorMessage(error_))
     }
   }
 
   async function remove(id: string) {
-    if (!window.confirm(`Delete this ${tab === 'questions' ? 'question' : 'note'}?`)) return
+    if (!window.confirm(`Delete this ${tab === 'questions' ? 'question' : 'note'}?`)) { return }
     await api.deleteEntry(tab, id)
     setEntries((e) => ({ ...e, [tab]: e[tab].filter((x) => x.id !== id) }))
-    if (tab === 'explanations') onExplanationsChanged()
+    if (tab === 'explanations') { onExplanationsChanged() }
   }
 
-  const active = TABS.find((t) => t.kind === tab)!
+  // tab is always one of TABS' kinds, so the fallback never applies.
+  const active = TABS.find((t) => t.kind === tab) ?? TABS[0]
 
   // Other articles this node's explanations and questions quote from.
   const cited = [
     ...new Set(
-      [...entries.explanations, ...entries.questions]
-        .map((x) => x.anchor?.articleTitle)
-        .filter((t): t is string => !!t && t !== node.articleTitle),
+      [...entries.explanations, ...entries.questions].flatMap((x) => {
+        const t = x.anchor?.articleTitle
+        return t && t !== node.articleTitle ? [t] : []
+      }),
     ),
   ]
   const items = entries[tab]
 
   function commitName() {
-    if (node && name.trim() && name.trim() !== node.term) onRename(node.id, name.trim())
-    else setName(node?.term ?? '')
+    if (node && name.trim() && name.trim() !== node.term) { onRename(node.id, name.trim()) }
+    else { setName(node?.term ?? '') }
   }
 
   async function startClaim() {
-    if (!node || checkingGaps) return
+    if (!node || checkingGaps) { return }
     const targetId = node.id
     setCheckingNodes((prev) => new Set(prev).add(targetId))
     setGapError(null)
@@ -217,11 +238,11 @@ export function NodePanel({
           setGapCheck(result)
         }
       }
-    } catch (err) {
-      if (activeNodeIdRef.current === targetId) setGapError((err as Error).message)
+    } catch (error_) {
+      if (activeNodeIdRef.current === targetId) { setGapError(errorMessage(error_)) }
     } finally {
       setCheckingNodes((prev) => {
-        if (!prev.has(targetId)) return prev
+        if (!prev.has(targetId)) { return prev }
         const next = new Set(prev)
         next.delete(targetId)
         return next
@@ -230,17 +251,11 @@ export function NodePanel({
   }
 
   function claimAnyway() {
-    if (!node) return
+    if (!node) { return }
     setGapCheck(null)
     setGapError(null)
     onClaim(node.id, true)
   }
-
-  const tabClass = (on: boolean) =>
-    cn(
-      'rounded-md px-2.5 py-1 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground',
-      on && 'bg-muted font-medium text-foreground',
-    )
 
   return (
     <div className="flex h-full flex-col">
@@ -251,7 +266,7 @@ export function NodePanel({
             value={name}
             onChange={(e) => setName(e.target.value)}
             onBlur={commitName}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             aria-label="Concept name"
           />
           <Button
@@ -287,6 +302,7 @@ export function NodePanel({
                 <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   {cited.map((t) => (
                     <button
+                      type="button"
                       key={t}
                       className="underline-offset-2 hover:text-foreground hover:underline"
                       onClick={() => onOpenArticle(t)}
@@ -303,6 +319,7 @@ export function NodePanel({
         <div role="tablist" className="mt-1 flex flex-wrap items-center gap-1">
           {TABS.map((t) => (
             <button
+              type="button"
               key={t.kind}
               role="tab"
               aria-selected={!openExtra && tab === t.kind}
@@ -317,6 +334,7 @@ export function NodePanel({
           ))}
           {extraTabs.map((t) => (
             <button
+              type="button"
               key={t.key}
               role="tab"
               aria-selected={openExtra?.key === t.key}
@@ -388,6 +406,7 @@ export function NodePanel({
                     </span>
                   </p>
                   <button
+                    type="button"
                     className="text-muted-foreground hover:text-foreground"
                     onClick={() => setGapCheck(null)}
                     aria-label="Dismiss gap check"
@@ -429,8 +448,8 @@ export function NodePanel({
                             onClick={() =>
                               setRevealedHints((prev) => {
                                 const next = new Set(prev)
-                                if (next.has(g.componentId)) next.delete(g.componentId)
-                                else next.add(g.componentId)
+                                if (next.has(g.componentId)) { next.delete(g.componentId) }
+                                else { next.add(g.componentId) }
                                 return next
                               })
                             }
@@ -488,8 +507,9 @@ export function NodePanel({
               <blockquote className="mt-2 border-l-2 pl-2 text-xs text-muted-foreground">
                 “<MathText text={x.anchor.quote} />”
                 <button
+                  type="button"
                   className="mt-1 flex items-center gap-1 hover:text-foreground"
-                  onClick={() => onOpenPassage({ articleTitle: x.anchor!.articleTitle, quote: x.anchor!.quote })}
+                  onClick={() => x.anchor && onOpenPassage({ articleTitle: x.anchor.articleTitle, quote: x.anchor.quote })}
                 >
                   <BookOpenIcon className="size-3" />
                   {x.anchor.articleTitle} › {x.anchor.sectionTitle}
@@ -611,7 +631,7 @@ function AnchorChip({ anchor, onClear }: { anchor: SourceAnchor; onClear: () => 
         </div>
         <div className="line-clamp-2 text-muted-foreground">“<MathText text={anchor.quote} />”</div>
       </div>
-      <button onClick={onClear} aria-label="Remove attached passage">
+      <button type="button" onClick={onClear} aria-label="Remove attached passage">
         <XIcon className="size-3" />
       </button>
     </div>

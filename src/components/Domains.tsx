@@ -11,7 +11,7 @@ export function DomainSwitcher({
   nodeCount,
   onChange,
 }: {
-  domains: Domain[]
+  domains: Array<Domain>
   activeId: string | null
   nodeCount: number
   onChange: (id: string | null) => void
@@ -45,7 +45,7 @@ export function ManageDomains({
   onMakeDomain,
   onRemove,
 }: {
-  domains: Domain[]
+  domains: Array<Domain>
   activeId: string | null
   selected: GraphNode | null
   onShow: (id: string) => void
@@ -126,11 +126,11 @@ export function DomainMembership({
   onToggle,
 }: {
   node: GraphNode
-  domains: Domain[]
+  domains: Array<Domain>
   onToggle: (domainId: string, member: boolean) => void
 }) {
   const boundary = [...new Set(domains.flatMap((d) => d.boundary[node.id] ?? []))]
-  if (domains.length === 0) return <p className="text-xs text-muted-foreground">No domains yet.</p>
+  if (domains.length === 0) { return <p className="text-xs text-muted-foreground">No domains yet.</p> }
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
       <div className="flex flex-wrap gap-1">
@@ -139,6 +139,7 @@ export function DomainMembership({
           const center = d.centerId === node.id
           return (
             <button
+              type="button"
               key={d.id}
               disabled={center}
               onClick={() => onToggle(d.id, !member)}

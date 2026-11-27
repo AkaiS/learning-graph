@@ -1,16 +1,8 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  api,
-  type Domain,
-  type GraphEdge,
-  type GraphNode,
-  type Practice,
-  type PracticeItem,
-  type Prerequisite,
-  type SourceAnchor,
-} from '@/api'
+import { api } from '@/api'
+import type { Domain, GraphEdge, GraphNode, Practice, PracticeItem, Prerequisite, SourceAnchor } from '@/api'
 import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
@@ -21,6 +13,7 @@ import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice
 import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { errorMessage } from '../shared/errorMessage'
 
 export default function App() {
   return (
@@ -34,16 +27,16 @@ export default function App() {
 const NODE_W = 190
 const NODE_H = 70
 
-function freeSpotNear(center: { x: number; y: number }, nodes: GraphNode[]) {
+function freeSpotNear(center: { x: number; y: number }, nodes: Array<GraphNode>) {
   const origin = { x: center.x - 75, y: center.y - 20 }
   const free = (x: number, y: number) => nodes.every((n) => Math.abs(n.x - x) >= NODE_W || Math.abs(n.y - y) >= NODE_H)
   for (let ring = 0; ring < 20; ring++) {
     for (let dx = -ring; dx <= ring; dx++) {
       for (let dy = -ring; dy <= ring; dy++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) { continue }
         const x = origin.x + dx * NODE_W
         const y = origin.y + dy * NODE_H
-        if (free(x, y)) return { x, y }
+        if (free(x, y)) { return { x, y } }
       }
     }
   }
@@ -60,10 +53,15 @@ function storedDomain(): string | null {
   }
 }
 
+// "nodeId:articleTitle" for every node with an article.
+function articleKeys(ns: Array<GraphNode>) {
+  return new Set(ns.flatMap((n) => (n.articleTitle ? [`${n.id}:${n.articleTitle}`] : [])))
+}
+
 function Workspace() {
-  const [nodes, setNodes] = useState<GraphNode[]>([])
-  const [edges, setEdges] = useState<GraphEdge[]>([])
-  const [domains, setDomains] = useState<Domain[]>([])
+  const [nodes, setNodes] = useState<Array<GraphNode>>([])
+  const [edges, setEdges] = useState<Array<GraphEdge>>([])
+  const [domains, setDomains] = useState<Array<Domain>>([])
   // The domain the graph, To do and Practice show; null shows every node.
   // A stored id whose domain is gone counts as null.
   const [activeDomainId, setActiveDomainId] = useState<string | null>(storedDomain)
@@ -83,7 +81,7 @@ function Workspace() {
   // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [prerequisites, setPrerequisites] = useState<Prerequisite[]>([])
+  const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
@@ -91,34 +89,34 @@ function Workspace() {
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
 
-  const run = useCallback(async (fn: () => Promise<unknown>) => {
+  const run = useCallback(async <T,>(fn: () => Promise<T>) => {
     try {
       await fn()
       setError(null)
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (error_) {
+      setError(errorMessage(error_))
     }
   }, [])
 
   const chooseDomain = (id: string | null) => {
     setActiveDomainId(id)
     try {
-      if (id) localStorage.setItem(DOMAIN_KEY, id)
-      else localStorage.removeItem(DOMAIN_KEY)
+      if (id) { localStorage.setItem(DOMAIN_KEY, id) }
+      else { localStorage.removeItem(DOMAIN_KEY) }
     } catch {
       // The choice just isn't remembered.
     }
   }
 
   const refreshPractice = useCallback(() => {
-    api.getPractice().then(setPractice, (err) => setError((err as Error).message))
+    api.getPractice().then(setPractice, (error_: unknown) => setError(errorMessage(error_)))
     // A failed challenge clears the node's understanding claim on the server.
     api.getGraph().then(
       (g) => {
         const claims = new Map(g.nodes.map((n) => [n.id, n.understandingClaimedAt]))
         setNodes((ns) => ns.map((n) => ({ ...n, understandingClaimedAt: claims.get(n.id) ?? null })))
       },
-      (err) => setError((err as Error).message),
+      (error_: unknown) => setError(errorMessage(error_)),
     )
   }, [])
 
@@ -129,14 +127,14 @@ function Workspace() {
   const selectNode = useCallback((id: string | null) => {
     setSelectedId(id)
     setSelectedEdgeId(null)
-    if (id) setBottomTab('selection')
+    if (id) { setBottomTab('selection') }
   }, [])
   const selectEdge = useCallback(
     (id: string | null) => {
       const edge = id ? edges.find((e) => e.id === id) : null
       setSelectedEdgeId(id)
       setSelectedId((node) => (edge && (edge.sourceId === node || edge.targetId === node) ? node : null))
-      if (id) setBottomTab('selection')
+      if (id) { setBottomTab('selection') }
     },
     [edges],
   )
@@ -151,18 +149,16 @@ function Workspace() {
     setPrerequisiteError(null)
     try {
       setPrerequisites((await api.suggestPrerequisites()).rows)
-    } catch (err) {
-      setPrerequisiteError((err as Error).message)
+    } catch (error_) {
+      setPrerequisiteError(errorMessage(error_))
     } finally {
-      if (--prerequisiteCalls.current === 0) setPrerequisiteBusy(false)
+      if (--prerequisiteCalls.current === 0) { setPrerequisiteBusy(false) }
     }
   }, [])
 
   // "nodeId:articleTitle" for every node with an article, as of the last check.
   // Null until the graph loads, so loading the page alone does not start a run.
   const knownArticles = useRef<Set<string> | null>(null)
-  const articleKeys = (ns: GraphNode[]) =>
-    new Set(ns.filter((n) => n.articleTitle).map((n) => `${n.id}:${n.articleTitle}`))
 
   // Ask the server for edges between nodes whose articles link to each other.
   // Every change to a node's article ends with this call (the server also links
@@ -171,11 +167,11 @@ function Workspace() {
   const suggestEdges = useCallback(async () => {
     const result = await api.suggestEdges()
     setNodes(result.nodes)
-    if (result.edges.length) setEdges((es) => [...es, ...result.edges])
+    if (result.edges.length) { setEdges((es) => [...es, ...result.edges]) }
     const keys = articleKeys(result.nodes)
     const known = knownArticles.current
     knownArticles.current = keys
-    if (known && [...keys].some((k) => !known.has(k))) void suggestPrerequisites()
+    if (known && [...keys].some((k) => !known.has(k))) { void suggestPrerequisites() }
   }, [suggestPrerequisites])
 
   useEffect(() => {
@@ -206,9 +202,10 @@ function Workspace() {
       const node = await api.createNode(term.trim(), x, y, articleTitle, domain?.id ?? null)
       setNodes((ns) => [...ns, node])
       setCenterRequest({ id: node.id, nonce: Date.now() })
-      if (domain)
+      if (domain) {
         setDomains((ds) => ds.map((d) => (d.id === domain.id ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
-      if (select) selectNode(node.id)
+      }
+      if (select) { selectNode(node.id) }
       await suggestEdges()
     })
   }
@@ -229,12 +226,12 @@ function Workspace() {
   // to the top search result for its name first.
   function openNodeArticle(id: string) {
     const node = nodes.find((n) => n.id === id)
-    if (!node) return
+    if (!node) { return }
     selectNode(id)
-    if (node.articleTitle) return openArticle(node.articleTitle)
+    if (node.articleTitle) { return openArticle(node.articleTitle) }
     void run(async () => {
       const [top] = await api.searchTitles(node.term)
-      if (!top) throw new Error(`No Wikipedia article found for "${node.term}"`)
+      if (!top) { throw new Error(`No Wikipedia article found for "${node.term}"`) }
       const updated = await api.updateNode(id, { articleTitle: top.title })
       setNodes((ns) => ns.map((n) => (n.id === id ? updated : n)))
       openArticle(top.title)
@@ -248,7 +245,7 @@ function Workspace() {
   function clickNode(id: string | null) {
     selectNode(id)
     const node = id ? nodes.find((n) => n.id === id) : null
-    if (node?.articleTitle && !pendingAnchor && node.articleTitle !== readerTitle) openArticle(node.articleTitle)
+    if (node?.articleTitle && !pendingAnchor && node.articleTitle !== readerTitle) { openArticle(node.articleTitle) }
   }
 
   async function patchEdge(id: string, patch: { description?: string | null; reverse?: boolean }) {
@@ -257,17 +254,17 @@ function Workspace() {
       setEdges((es) => es.map((e) => (e.id === id ? updated : e)))
       setError(null)
       return updated
-    } catch (err) {
-      setError((err as Error).message)
+    } catch (error_) {
+      setError(errorMessage(error_))
       return null
     }
   }
 
-  function deleteEdges(ids: string[]) {
+  function deleteEdges(ids: Array<string>) {
     void run(async () => {
       await Promise.all(ids.map((id) => api.deleteEdge(id)))
       setEdges((es) => es.filter((e) => !ids.includes(e.id)))
-      if (selectedEdgeId && ids.includes(selectedEdgeId)) setSelectedEdgeId(null)
+      if (selectedEdgeId && ids.includes(selectedEdgeId)) { setSelectedEdgeId(null) }
     })
   }
 
@@ -277,8 +274,8 @@ function Workspace() {
   const shownEdges = members ? edges.filter((e) => members.has(e.sourceId) && members.has(e.targetId)) : edges
   const edgeById = new Map(edges.map((e) => [e.id, e]))
   const inDomain = (i: PracticeItem) => {
-    if (!members) return true
-    if (i.targetKind === 'node') return members.has(i.targetId)
+    if (!members) { return true }
+    if (i.targetKind === 'node') { return members.has(i.targetId) }
     const e = edgeById.get(i.targetId)
     return !!e && members.has(e.sourceId) && members.has(e.targetId)
   }
@@ -287,8 +284,9 @@ function Workspace() {
   // Selects the node and centers it in the graph. When the domain shown leaves it
   // out, switches to the first domain it belongs to, or to All nodes if it has none.
   function showNode(id: string) {
-    if (domain && !domain.memberIds.includes(id))
+    if (domain && !domain.memberIds.includes(id)) {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
+    }
     selectNode(id)
     setCenterRequest({ id, nonce: Date.now() })
   }
@@ -304,12 +302,12 @@ function Workspace() {
   // Removes the domain only; its nodes and edges stay. The graph then shows the
   // first remaining domain, or All nodes when none is left.
   function removeDomain(d: Domain) {
-    if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) return
+    if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) { return }
     void run(async () => {
       await api.deleteDomain(d.id)
       const rest = domains.filter((x) => x.id !== d.id)
       setDomains(rest)
-      if (activeDomainId === d.id) chooseDomain(rest[0]?.id ?? null)
+      if (activeDomainId === d.id) { chooseDomain(rest[0]?.id ?? null) }
     })
   }
 
@@ -406,7 +404,10 @@ function Workspace() {
                   }}
                   onMoveNodes={(positions) => {
                     const byId = new Map(positions.map((p) => [p.id, p]))
-                    setNodes((ns) => ns.map((n) => (byId.has(n.id) ? { ...n, ...byId.get(n.id)!, id: n.id } : n)))
+                    setNodes((ns) => ns.map((n) => {
+                      const p = byId.get(n.id)
+                      return p ? { ...n, ...p, id: n.id } : n
+                    }))
                     void run(() => Promise.all(positions.map((p) => api.updateNode(p.id, { x: p.x, y: p.y }))))
                   }}
                   onConnect={(sourceId, targetId) =>
@@ -421,7 +422,7 @@ function Workspace() {
                       await Promise.all(ids.map((id) => api.deleteNode(id)))
                       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
                       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
-                      if (selectedId && ids.includes(selectedId)) setSelectedId(null)
+                      if (selectedId && ids.includes(selectedId)) { setSelectedId(null) }
                       setPrerequisites(await api.listPrerequisites())
                       setDomains((await api.getGraph()).domains)
                     })
@@ -437,6 +438,7 @@ function Workspace() {
                 <div className="flex gap-1 border-b px-2 pt-1 text-xs">
                   {(['selection', 'todo', 'practice'] as const).map((tab) => (
                     <button
+                      type="button"
                       key={tab}
                       className={
                         bottomTab === tab
@@ -445,7 +447,7 @@ function Workspace() {
                       }
                       onClick={() => {
                         setBottomTab(tab)
-                        if (tab !== 'selection') refreshPractice()
+                        if (tab !== 'selection') { refreshPractice() }
                       }}
                     >
                       {tab === 'selection'

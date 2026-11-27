@@ -32,18 +32,18 @@ type Part = { kind: 'text'; text: string } | { kind: 'math'; latex: string; disp
 
 const MATH = /\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\$(?!\s)((?:[^$\\]|\\.)+?)(?<!\s)\$(?!\d)/g
 
-export function splitMath(text: string): Part[] {
-  const parts: Part[] = []
+export function splitMath(text: string): Array<Part> {
+  const parts: Array<Part> = []
   let last = 0
   for (const m of text.matchAll(MATH)) {
-    if (m.index > last) parts.push({ kind: 'text', text: text.slice(last, m.index) })
+    if (m.index > last) { parts.push({ kind: 'text', text: text.slice(last, m.index) }) }
     const [, inlineParen, displayBracket, displayDollar, inlineDollar] = m
-    if (inlineParen !== undefined) parts.push({ kind: 'math', latex: inlineParen, display: false })
-    else if (displayBracket !== undefined) parts.push({ kind: 'math', latex: displayBracket, display: true })
-    else if (displayDollar !== undefined) parts.push({ kind: 'math', latex: displayDollar, display: true })
-    else parts.push({ kind: 'math', latex: inlineDollar, display: false })
+    if (inlineParen !== undefined) { parts.push({ kind: 'math', latex: inlineParen, display: false }) }
+    else if (displayBracket !== undefined) { parts.push({ kind: 'math', latex: displayBracket, display: true }) }
+    else if (displayDollar !== undefined) { parts.push({ kind: 'math', latex: displayDollar, display: true }) }
+    else { parts.push({ kind: 'math', latex: inlineDollar, display: false }) }
     last = m.index + m[0].length
   }
-  if (last < text.length) parts.push({ kind: 'text', text: text.slice(last) })
+  if (last < text.length) { parts.push({ kind: 'text', text: text.slice(last) }) }
   return parts
 }

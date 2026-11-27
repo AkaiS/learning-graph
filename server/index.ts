@@ -4,7 +4,8 @@ import { and, asc, desc, eq, or } from 'drizzle-orm'
 import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
 import { routePath } from 'hono/route'
-import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, JudgedPassage, Judgment, NodeEntry, QuestionAnswer, SourceAnchor, Verdict } from '../shared/types.ts'
+import { errorMessage } from '../shared/errorMessage.ts'
+import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, NodeEntry, QuestionAnswer, SourceAnchor } from '../shared/types.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
@@ -15,7 +16,7 @@ import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGrap
 import { practiceRoutes } from './practice.ts'
 import { articleOpens, edges, explanations, feedback, judgments, nodes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
-import { getArticle, resolveRedirects, searchTitles } from './wikipedia.ts'
+import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
 const now = () => new Date().toISOString()
@@ -52,8 +53,9 @@ app.put('/domains/:id/members/:nodeId', (c) => {
 })
 
 app.delete('/domains/:id/members/:nodeId', (c) => {
-  if (!removeMember(c.req.param('id'), c.req.param('nodeId')))
+  if (!removeMember(c.req.param('id'), c.req.param('nodeId'))) {
     return c.json({ error: 'A domain’s center cannot leave it' }, 400)
+  }
   return c.json(listDomains())
 })
 
@@ -66,7 +68,7 @@ app.post('/nodes', async (c) => {
     domainId?: string | null
   }>()
   const term = body.term?.trim()
-  if (!term) return c.json({ error: 'term is required' }, 400)
+  if (!term) { return c.json({ error: 'term is required' }, 400) }
   const row = {
     id: randomUUID(),
     term,
@@ -79,26 +81,26 @@ app.post('/nodes', async (c) => {
   }
   db.insert(nodes).values(row).run()
   // A node added while a domain is shown joins that domain.
-  if (body.domainId) addMember(body.domainId, row.id)
-  if (row.articleTitle) prefetchComponents(row.id, body.domainId ?? null)
+  if (body.domainId) { addMember(body.domainId, row.id) }
+  if (row.articleTitle) { prefetchComponents(row.id, body.domainId ?? null) }
   return c.json(row, 201)
 })
 
 app.patch('/nodes/:id', async (c) => {
   const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
   const set: Partial<typeof nodes.$inferInsert> = {}
-  if (body.term?.trim()) set.term = body.term.trim()
+  if (body.term?.trim()) { set.term = body.term.trim() }
   if (body.articleTitle !== undefined) {
     set.articleTitle = body.articleTitle?.trim() || null
     set.lastGapCheck = null
   }
-  if (typeof body.x === 'number') set.x = body.x
-  if (typeof body.y === 'number') set.y = body.y
-  if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)
+  if (typeof body.x === 'number') { set.x = body.x }
+  if (typeof body.y === 'number') { set.y = body.y }
+  if (Object.keys(set).length === 0) { return c.json({ error: 'nothing to update' }, 400) }
   const row = db.update(nodes).set(set).where(eq(nodes.id, c.req.param('id'))).returning().get()
   if (row && body.articleTitle !== undefined) {
     invalidateCoverage(row.id)
-    if (row.articleTitle) prefetchComponents(row.id, null)
+    if (row.articleTitle) { prefetchComponents(row.id, null) }
   }
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
@@ -107,7 +109,7 @@ app.patch('/nodes/:id', async (c) => {
 app.put('/nodes/:id/claim', (c) => {
   const id = c.req.param('id')
   const own = db.select({ id: explanations.id }).from(explanations).where(eq(explanations.nodeId, id)).get()
-  if (!own) return c.json({ error: 'Write a note before claiming you understand this node' }, 400)
+  if (!own) { return c.json({ error: 'Write a note before claiming you understand this node' }, 400) }
   const row = db
     .update(nodes)
     .set({ understandingClaimedAt: now(), lastGapCheck: null })
@@ -139,8 +141,8 @@ app.post('/nodes/:id/check-gaps', async (c) => {
       .where(eq(nodes.id, id))
       .run()
     return c.json(result)
-  } catch (err) {
-    const msg = (err as Error).message
+  } catch (error) {
+    const msg = errorMessage(error)
     const status = msg === 'Node not found' ? 404 : msg.startsWith('Write a note') ? 400 : 502
     return c.json({ error: msg }, status)
   }
@@ -165,8 +167,8 @@ function latestJudgment(kind: TargetKind, targetId: string): Judgment | null {
   return row
     ? {
         id: row.id,
-        verdict: row.verdict as Verdict,
-        passages: row.passages as JudgedPassage[],
+        verdict: row.verdict,
+        passages: row.passages,
         claim: row.claim,
         createdAt: row.createdAt,
       }
@@ -179,7 +181,7 @@ function deleteJudgments(kind: TargetKind, targetId: string) {
     .run()
 }
 
-async function runJudge(kind: TargetKind, targetId: string, claim: string, context: string, titles: string[]) {
+async function runJudge(kind: TargetKind, targetId: string, claim: string, context: string, titles: Array<string>) {
   const result = await judge(claim, context, titles)
   db.insert(judgments)
     .values({
@@ -226,7 +228,7 @@ app.post('/edges', async (c) => {
     return c.json({ error: 'sourceId and targetId must be two different nodes' }, 400)
   }
   const existing = edgeBetween(body.sourceId, body.targetId)
-  if (existing && !existing.dismissed) return c.json({ error: 'These nodes are already connected' }, 409)
+  if (existing && !existing.dismissed) { return c.json({ error: 'These nodes are already connected' }, 409) }
   if (existing) {
     // Redrawing a dismissed suggestion brings it back in the drawn direction.
     const row = db
@@ -248,11 +250,11 @@ app.post('/edges', async (c) => {
 app.patch('/edges/:id', async (c) => {
   const body = await c.req.json<{ description?: string | null; reverse?: boolean }>()
   const current = db.select().from(edges).where(eq(edges.id, c.req.param('id'))).get()
-  if (!current) return c.json({ error: 'not found' }, 404)
+  if (!current) { return c.json({ error: 'not found' }, 404) }
   const set: Partial<typeof edges.$inferInsert> = {}
-  if (body.description !== undefined) set.description = body.description?.trim() || null
-  if (body.reverse) Object.assign(set, { sourceId: current.targetId, targetId: current.sourceId })
-  if (Object.keys(set).length === 0) return c.json({ error: 'nothing to update' }, 400)
+  if (body.description !== undefined) { set.description = body.description?.trim() || null }
+  if (body.reverse) { Object.assign(set, { sourceId: current.targetId, targetId: current.sourceId }) }
+  if (Object.keys(set).length === 0) { return c.json({ error: 'nothing to update' }, 400) }
   const row = db.update(edges).set(set).where(eq(edges.id, current.id)).returning().get()
   return c.json(toEdge(row))
 })
@@ -261,37 +263,39 @@ app.patch('/edges/:id', async (c) => {
 app.delete('/edges/:id', (c) => {
   const id = c.req.param('id')
   const row = db.select().from(edges).where(eq(edges.id, id)).get()
-  if (row?.origin === 'wikipedia') db.update(edges).set({ dismissed: true }).where(eq(edges.id, id)).run()
-  else db.delete(edges).where(eq(edges.id, id)).run()
+  if (row?.origin === 'wikipedia') { db.update(edges).set({ dismissed: true }).where(eq(edges.id, id)).run() }
+  else { db.delete(edges).where(eq(edges.id, id)).run() }
   deleteJudgments('edge', id)
   return c.body(null, 204)
 })
 
 app.post('/edges/:id/judge', async (c) => {
   const edge = db.select().from(edges).where(eq(edges.id, c.req.param('id'))).get()
-  if (!edge) return c.json({ error: 'not found' }, 404)
-  if (!edge.description) return c.json({ error: 'Define the edge before checking it' }, 400)
-  const source = db.select().from(nodes).where(eq(nodes.id, edge.sourceId)).get()!
-  const target = db.select().from(nodes).where(eq(nodes.id, edge.targetId)).get()!
+  if (!edge) { return c.json({ error: 'not found' }, 404) }
+  if (!edge.description) { return c.json({ error: 'Define the edge before checking it' }, 400) }
+  const source = db.select().from(nodes).where(eq(nodes.id, edge.sourceId)).get()
+  const target = db.select().from(nodes).where(eq(nodes.id, edge.targetId)).get()
+  if (!source || !target) { return c.json({ error: 'Edge endpoint not found' }, 404) }
   try {
     const titles = [await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]
     const context = `The statement describes how "${source.term}" relates to "${target.term}" (an arrow from ${source.term} to ${target.term}).`
     return c.json(await runJudge('edge', edge.id, edge.description, context, titles.filter((t): t is string => !!t)))
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
 app.post('/explanations/:id/judge', async (c) => {
   const entry = db.select().from(explanations).where(eq(explanations.id, c.req.param('id'))).get()
-  if (!entry) return c.json({ error: 'not found' }, 404)
-  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()!
+  if (!entry) { return c.json({ error: 'not found' }, 404) }
+  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
+  if (!node) { return c.json({ error: 'Node not found' }, 404) }
   try {
     const titles = [await nodeArticle(node), entry.anchorArticleTitle]
     const context = `The statement is the learner's explanation of the concept "${node.term}".`
     return c.json(await runJudge('explanation', entry.id, entry.text, context, titles.filter((t): t is string => !!t)))
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
@@ -299,8 +303,9 @@ app.post('/explanations/:id/judge', async (c) => {
 // article the question quotes, if any). Replaces any earlier answer.
 app.post('/questions/:id/answer', async (c) => {
   const entry = db.select().from(questions).where(eq(questions.id, c.req.param('id'))).get()
-  if (!entry) return c.json({ error: 'not found' }, 404)
-  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()!
+  if (!entry) { return c.json({ error: 'not found' }, 404) }
+  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
+  if (!node) { return c.json({ error: 'Node not found' }, 404) }
   try {
     const titles = [await nodeArticle(node), entry.anchorArticleTitle].filter((t): t is string => !!t)
     const result = await answerQuestion(entry.text, node.term, titles)
@@ -311,8 +316,8 @@ app.post('/questions/:id/answer', async (c) => {
       .returning()
       .get()
     return c.json(toEntry('questions', row).answer)
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
@@ -321,8 +326,8 @@ app.post('/questions/:id/answer', async (c) => {
 app.post('/prerequisites/suggest', async (c) => {
   try {
     return c.json(await schedulePrerequisites())
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
@@ -330,8 +335,8 @@ app.get('/prerequisites', (c) => c.json(listPrerequisites()))
 
 app.patch('/prerequisites/:id', async (c) => {
   const { action } = await c.req.json<{ action?: string }>()
-  if (action !== 'dismiss' && action !== 'flip') return c.json({ error: 'action must be dismiss or flip' }, 400)
-  if (!labelPrerequisite(c.req.param('id'), action)) return c.json({ error: 'not found' }, 404)
+  if (action !== 'dismiss' && action !== 'flip') { return c.json({ error: 'action must be dismiss or flip' }, 400) }
+  if (!labelPrerequisite(c.req.param('id'), action)) { return c.json({ error: 'not found' }, 404) }
   return c.json(listPrerequisites())
 })
 
@@ -343,23 +348,26 @@ app.post('/edges/suggest', async (c) => {
   for (const n of all.filter((n) => !n.articleTitle)) {
     try {
       const [top] = await searchTitles(n.term)
-      if (!top) continue
+      if (!top) { continue }
       n.articleTitle = top.title
       db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, n.id)).run()
     } catch {
       /* search unavailable; try again on the next pass */
     }
   }
-  const byTitle = new Map(all.filter((n) => n.articleTitle).map((n) => [displayTitle(n.articleTitle!), n]))
-  const created: GraphEdge[] = []
+  const byTitle = new Map<string, { id: string; articleTitle: string }>()
+  for (const n of all) {
+    if (n.articleTitle) { byTitle.set(displayTitle(n.articleTitle), { id: n.id, articleTitle: n.articleTitle }) }
+  }
+  const created: Array<GraphEdge> = []
   for (const source of byTitle.values()) {
     let article
     try {
-      article = await getArticle(source.articleTitle!)
+      article = await getArticle(source.articleTitle)
     } catch {
       continue
     }
-    if (!article) continue
+    if (!article) { continue }
     const links = articleLinks(article.html)
     // Body links often go through redirects ("Displacement (vector)" for "Displacement (geometry)").
     let resolved = new Map<string, string>()
@@ -370,7 +378,7 @@ app.post('/edges/suggest', async (c) => {
     }
     for (const link of links) {
       const target = byTitle.get(link.redirect ? (resolved.get(link.target) ?? link.target) : link.target)
-      if (!target || target.id === source.id || edgeBetween(source.id, target.id)) continue
+      if (!target || target.id === source.id || edgeBetween(source.id, target.id)) { continue }
       const row = db
         .insert(edges)
         .values({
@@ -404,13 +412,14 @@ function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect | typeof
   const judgment = kind === 'explanations' ? latestJudgment('explanation', row.id) : null
   const answer: QuestionAnswer | null =
     'answeredAt' in row && row.answeredAt
-      ? { text: row.answer, passages: (row.answerPassages ?? []) as JudgedPassage[], answeredAt: row.answeredAt }
+      ? { text: row.answer, passages: row.answerPassages ?? [], answeredAt: row.answeredAt }
       : null
   return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, judgment, answer, createdAt: row.createdAt }
 }
 
 // Explanations and questions share the same routes:
 //   GET/POST /nodes/:id/explanations, DELETE /explanations/:id (and the same for questions)
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- questions has every explanations column the routes below use; typing both as explanations keeps drizzle's generics on one table type
 for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typeof explanations]>) {
   app.get(`/nodes/:id/${kind}`, (c) => {
     const nodeId = c.req.param('id')
@@ -429,7 +438,7 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
   app.post(`/nodes/:id/${kind}`, async (c) => {
     const body = await c.req.json<{ text?: string; anchor?: SourceAnchor | null; domainId?: string | null }>()
     const text = body.text?.trim()
-    if (!text) return c.json({ error: 'text is required' }, 400)
+    if (!text) { return c.json({ error: 'text is required' }, 400) }
     const row = db
       .insert(table)
       .values({
@@ -474,18 +483,19 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
 
 app.get('/search', async (c) => {
   const q = c.req.query('q')?.trim()
-  if (!q) return c.json([])
+  if (!q) { return c.json([]) }
   try {
     return c.json(await searchTitles(q))
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    if (error instanceof WikipediaRateLimitError) { return c.json({ error: error.message }, 429) }
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
 app.get('/articles/:title', async (c) => {
   try {
     const article = await getArticle(c.req.param('title'), { refresh: c.req.query('refresh') === '1' })
-    if (!article) return c.json({ error: 'No Wikipedia article with that title' }, 404)
+    if (!article) { return c.json({ error: 'No Wikipedia article with that title' }, 404) }
     // Only the reader calls this route, so it records which articles the user has opened.
     const at = now()
     db.insert(articleOpens)
@@ -493,19 +503,19 @@ app.get('/articles/:title', async (c) => {
       .onConflictDoUpdate({ target: articleOpens.title, set: { lastOpenedAt: at } })
       .run()
     return c.json(article)
-  } catch (err) {
-    return c.json({ error: (err as Error).message }, 502)
+  } catch (error) {
+    return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
 // Issues the user saves from the Feedback button. Agents read them later; the app does not act on them.
 app.get('/feedback', (c) =>
-  c.json(db.select().from(feedback).orderBy(desc(feedback.createdAt)).all() as FeedbackIssue[]),
+  c.json(db.select().from(feedback).orderBy(desc(feedback.createdAt)).all() as Array<FeedbackIssue>),
 )
 
 app.post('/feedback', async (c) => {
   const { text, context } = await c.req.json<{ text?: string; context?: Partial<FeedbackContext> }>()
-  if (!text?.trim()) return c.json({ error: 'Describe the issue first' }, 400)
+  if (!text?.trim()) { return c.json({ error: 'Describe the issue first' }, 400) }
   const ctx = context ?? {}
   const row = {
     id: randomUUID(),
@@ -528,4 +538,5 @@ app.post('/feedback', async (c) => {
 app.route('/', practiceRoutes)
 
 const port = Number(process.env.API_PORT ?? 3001)
+// oxlint-disable-next-line no-console -- startup message telling the developer where the API is listening
 serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}`))

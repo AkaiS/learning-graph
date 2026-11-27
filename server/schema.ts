@@ -1,4 +1,18 @@
 import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type {
+  ChallengeMode,
+  GapCheck,
+  JudgedPassage,
+  MasteryStage,
+  PracticeTargetKind,
+  Prerequisite,
+  PrerequisiteStatus,
+  PrerequisiteVerdict,
+  Verdict,
+} from '../shared/types.ts'
+
+// The cached articles a judgment was made from.
+type JudgedSources = Array<{ title: string; revision: number | null }>
 
 export const nodes = sqliteTable('nodes', {
   id: text('id').primaryKey(),
@@ -12,7 +26,7 @@ export const nodes = sqliteTable('nodes', {
   // only after this. Cleared when a challenge on the node fails.
   understandingClaimedAt: text('understanding_claimed_at'),
   // Result of the last explicit Gap Check when gaps were found. Cleared on 0-gap pass or claim.
-  lastGapCheck: text('last_gap_check', { mode: 'json' }),
+  lastGapCheck: text('last_gap_check', { mode: 'json' }).$type<GapCheck>(),
 })
 
 export const edges = sqliteTable('edges', {
@@ -62,7 +76,7 @@ export const questions = sqliteTable('questions', {
   // Short answer from the node's article. answer is null with answered_at set
   // when the article does not answer the question.
   answer: text('answer'),
-  answerPassages: text('answer_passages', { mode: 'json' }),
+  answerPassages: text('answer_passages', { mode: 'json' }).$type<Array<JudgedPassage>>(),
   answeredAt: text('answered_at'),
 })
 
@@ -81,9 +95,9 @@ export const judgments = sqliteTable('judgments', {
   targetKind: text('target_kind').notNull(), // 'explanation' | 'edge'
   targetId: text('target_id').notNull(),
   claim: text('claim').notNull(),
-  verdict: text('verdict').notNull(),
-  passages: text('passages', { mode: 'json' }).notNull(), // JudgedPassage[]
-  sources: text('sources', { mode: 'json' }).notNull(), // [{ title, revision }]
+  verdict: text('verdict').notNull().$type<Verdict>(),
+  passages: text('passages', { mode: 'json' }).notNull().$type<Array<JudgedPassage>>(),
+  sources: text('sources', { mode: 'json' }).notNull().$type<JudgedSources>(),
   model: text('model').notNull(),
   createdAt: text('created_at').notNull(),
 })
@@ -112,7 +126,7 @@ export const mastery = sqliteTable(
   {
     targetKind: text('target_kind').notNull(), // 'node' | 'edge'
     targetId: text('target_id').notNull(),
-    stage: text('stage').notNull(), // MasteryStage
+    stage: text('stage').notNull().$type<MasteryStage>(),
     // Passes of the current stage on different days. 2 or more means the stage is held.
     streak: integer('streak').notNull(),
     intervalDays: integer('interval_days').notNull(),
@@ -125,20 +139,20 @@ export const mastery = sqliteTable(
 // One challenge put to the user, and how they did.
 export const challenges = sqliteTable('challenges', {
   id: text('id').primaryKey(),
-  targetKind: text('target_kind').notNull(), // 'node' | 'edge'
+  targetKind: text('target_kind').notNull().$type<PracticeTargetKind>(),
   targetId: text('target_id').notNull(),
-  mode: text('mode').notNull(), // ChallengeMode
+  mode: text('mode').notNull().$type<ChallengeMode>(),
   prompt: text('prompt').notNull(),
-  bannedWords: text('banned_words', { mode: 'json' }).notNull(), // string[]
+  bannedWords: text('banned_words', { mode: 'json' }).notNull().$type<Array<string>>(),
   // For 'apply': the article passage the scenario was written from. Shown after answering.
-  sourcePassage: text('source_passage', { mode: 'json' }), // JudgedPassage | null
+  sourcePassage: text('source_passage', { mode: 'json' }).$type<JudgedPassage>(),
   answer: text('answer'),
-  verdict: text('verdict'),
-  passages: text('passages', { mode: 'json' }), // JudgedPassage[]
-  usedBannedWords: text('used_banned_words', { mode: 'json' }), // string[]
+  verdict: text('verdict').$type<Verdict>(),
+  passages: text('passages', { mode: 'json' }).$type<Array<JudgedPassage>>(),
+  usedBannedWords: text('used_banned_words', { mode: 'json' }).$type<Array<string>>(),
   passed: integer('passed', { mode: 'boolean' }),
-  stageBefore: text('stage_before'),
-  stageAfter: text('stage_after'),
+  stageBefore: text('stage_before').$type<MasteryStage>(),
+  stageAfter: text('stage_after').$type<MasteryStage>(),
   createdAt: text('created_at').notNull(),
   answeredAt: text('answered_at'),
 })
@@ -169,15 +183,15 @@ export const prerequisites = sqliteTable(
     // Kept through flips, so the precision report can split by signal.
     signal: text('signal').notNull().default('asymmetry'),
     // 'prerequisite', 'reversed', 'independent', or 'mutual'. Null until judged.
-    verdict: text('verdict'),
-    passages: text('passages', { mode: 'json' }),
+    verdict: text('verdict').$type<PrerequisiteVerdict>(),
+    passages: text('passages', { mode: 'json' }).$type<Array<JudgedPassage>>(),
     // [{ title, revision }] of the two articles judged.
-    sources: text('sources', { mode: 'json' }),
+    sources: text('sources', { mode: 'json' }).$type<JudgedSources>(),
     model: text('model'),
     // 'candidate', 'confirmed', 'implied', 'rejected', or 'dismissed'.
-    status: text('status').notNull(),
+    status: text('status').notNull().$type<PrerequisiteStatus>(),
     // 'dismissed' or 'flipped' when the user disagreed. Never re-judged after that.
-    userLabel: text('user_label'),
+    userLabel: text('user_label').$type<NonNullable<Prerequisite['userLabel']>>(),
     createdAt: text('created_at').notNull(),
     judgedAt: text('judged_at'),
   },
@@ -244,9 +258,9 @@ export const components = sqliteTable('components', {
   kind: text('kind').notNull(), // 'identity' | 'rule' | 'boundary' | 'relation'
   label: text('label').notNull(),
   statement: text('statement').notNull(),
-  atomicKnowledge: text('atomic_knowledge', { mode: 'json' }).$type<string[] | null>(),
+  atomicKnowledge: text('atomic_knowledge', { mode: 'json' }).$type<Array<string> | null>(),
   why: text('why').notNull(),
-  passage: text('passage', { mode: 'json' }).notNull(), // JudgedPassage
+  passage: text('passage', { mode: 'json' }).notNull().$type<JudgedPassage>(),
   model: text('model').notNull(),
   createdAt: text('created_at').notNull(),
 })

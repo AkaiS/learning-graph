@@ -13,35 +13,37 @@ interface Pair {
 // a ring outside the rest. Ring 1 keeps the nodes' current order around the center;
 // each later ring is ordered by the angles of its neighbours one ring in, so
 // connected nodes sit near each other. Returns new top-left positions; the center stays put.
-export function radialLayout(nodes: LayoutNode[], edges: Pair[], centerId: string) {
+export function radialLayout(nodes: Array<LayoutNode>, edges: Array<Pair>, centerId: string) {
   const out = new Map<string, { x: number; y: number }>()
   const center = nodes.find((n) => n.id === centerId)
-  if (!center) return out
+  if (!center) { return out }
   const cx = center.x + center.width / 2
   const cy = center.y + center.height / 2
   const ids = new Set(nodes.map((n) => n.id))
-  const neighbours = new Map<string, string[]>()
+  const neighbours = new Map<string, Array<string>>()
   for (const e of edges) {
-    if (!ids.has(e.source) || !ids.has(e.target) || e.source === e.target) continue
+    if (!ids.has(e.source) || !ids.has(e.target) || e.source === e.target) { continue }
     neighbours.set(e.source, [...(neighbours.get(e.source) ?? []), e.target])
     neighbours.set(e.target, [...(neighbours.get(e.target) ?? []), e.source])
   }
 
   const ring = new Map([[centerId, 0]])
   const queue = [centerId]
-  while (queue.length) {
-    const id = queue.shift()!
+  for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+    // Queued ids always have a ring, so ?? 0 never applies.
+    const next = (ring.get(id) ?? 0) + 1
     for (const n of neighbours.get(id) ?? []) {
-      if (ring.has(n)) continue
-      ring.set(n, ring.get(id)! + 1)
+      if (ring.has(n)) { continue }
+      ring.set(n, next)
       queue.push(n)
     }
   }
   const outer = Math.max(0, ...ring.values()) + 1
-  for (const n of nodes) if (!ring.has(n.id)) ring.set(n.id, outer)
+  for (const n of nodes) { if (!ring.has(n.id)) { ring.set(n.id, outer) } }
 
-  const rings: LayoutNode[][] = []
-  for (const n of nodes) if (n.id !== centerId) (rings[ring.get(n.id)!] ??= []).push(n)
+  const rings: Array<Array<LayoutNode>> = []
+  // Every node has a ring by now, so ?? outer never applies.
+  for (const n of nodes) { if (n.id !== centerId) { (rings[ring.get(n.id) ?? outer] ??= []).push(n) } }
 
   const angle = new Map([[centerId, 0]])
   const currentAngle = (n: LayoutNode) => Math.atan2(n.y + n.height / 2 - cy, n.x + n.width / 2 - cx)
@@ -49,13 +51,17 @@ export function radialLayout(nodes: LayoutNode[], edges: Pair[], centerId: strin
   let radius = 0
   for (let r = 1; r < rings.length; r++) {
     const members = rings[r]
-    if (!members?.length) continue
+    if (!members?.length) { continue }
     const wanted = (n: LayoutNode) => {
-      const inner = (neighbours.get(n.id) ?? []).filter((m) => ring.get(m)! < r && angle.has(m))
-      if (r === 1 || inner.length === 0) return currentAngle(n)
+      // Neighbours are nodes, which all have a ring; angle.has is the real filter.
+      const inner = (neighbours.get(n.id) ?? []).flatMap((m) => {
+        const a = angle.get(m)
+        return a !== undefined && (ring.get(m) ?? outer) < r ? [a] : []
+      })
+      if (r === 1 || inner.length === 0) { return currentAngle(n) }
       // Mean of the inner neighbours' angles, as a direction.
-      const sx = inner.reduce((s, m) => s + Math.cos(angle.get(m)!), 0)
-      const sy = inner.reduce((s, m) => s + Math.sin(angle.get(m)!), 0)
+      const sx = inner.reduce((s, a) => s + Math.cos(a), 0)
+      const sy = inner.reduce((s, a) => s + Math.sin(a), 0)
       return Math.atan2(sy, sx)
     }
     const ordered = members.map((n) => ({ n, at: wanted(n) })).sort((a, b) => a.at - b.at)

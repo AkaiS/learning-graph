@@ -3,6 +3,7 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+// oxlint-disable-next-line import/no-namespace -- drizzle's relational query API takes the whole schema module as one object
 import * as schema from './schema.ts'
 
 const root = path.resolve(import.meta.dirname, '..')

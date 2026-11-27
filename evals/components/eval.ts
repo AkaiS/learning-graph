@@ -7,16 +7,16 @@
 //    support (precision / domain relevance) and missed core ideas (recall).
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { JudgedPassage } from '../../shared/types.ts'
 import { db } from '../../server/db.ts'
 import { askAgent, JUDGE_MODEL, loadSources, locatePassage, renderSource } from '../../server/judge.ts'
 import { domainMembers, domains, nodes } from '../../server/schema.ts'
-import { DEFAULT_BOOK, loadSection, type OpenStaxSection, renderOpenStaxSection } from './openstax.ts'
+import { DEFAULT_BOOK, loadSection, renderOpenStaxSection } from './openstax.ts'
+import type { OpenStaxSection } from './openstax.ts'
 
-const DIR = dirname(fileURLToPath(import.meta.url))
+const DIR = import.meta.dirname
 const CASES_PATH = join(DIR, 'cases.json')
 const RUNS_DIR = join(DIR, 'runs')
 
@@ -24,7 +24,7 @@ interface EvalCase {
   term: string
   articleTitle: string
   domain: string
-  openstaxSections: string[]
+  openstaxSections: Array<string>
 }
 
 type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
@@ -59,8 +59,8 @@ interface MissedIdea {
 }
 
 interface CrossCheckResult {
-  checks: SupportCheck[]
-  missed: MissedIdea[]
+  checks: Array<SupportCheck>
+  missed: Array<MissedIdea>
 }
 
 const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge components.
@@ -162,7 +162,7 @@ const CROSSCHECK_SCHEMA = {
   additionalProperties: false,
 }
 
-function domainSiblings(domainName: string): string[] {
+function domainSiblings(domainName: string): Array<string> {
   const allNodes = db.select().from(nodes).all()
   const byId = new Map(allNodes.map((n) => [n.id, n]))
   const domain = db
@@ -170,7 +170,7 @@ function domainSiblings(domainName: string): string[] {
     .from(domains)
     .all()
     .find((d) => byId.get(d.centerNodeId)?.term.toLowerCase() === domainName.toLowerCase())
-  if (!domain) return []
+  if (!domain) { return [] }
   return db
     .select()
     .from(domainMembers)
@@ -181,9 +181,9 @@ function domainSiblings(domainName: string): string[] {
     .sort()
 }
 
-async function extractComponents(c: EvalCase, useDomain: boolean): Promise<GroundedComponent[]> {
+async function extractComponents(c: EvalCase, useDomain: boolean): Promise<Array<GroundedComponent>> {
   const sources = await loadSources([c.articleTitle])
-  if (sources.length === 0) throw new Error(`No cached Wikipedia article found for "${c.articleTitle}"`)
+  if (sources.length === 0) { throw new Error(`No cached Wikipedia article found for "${c.articleTitle}"`) }
 
   const siblings = useDomain ? domainSiblings(c.domain).filter((t) => t.toLowerCase() !== c.term.toLowerCase()) : []
   const domainLine = useDomain
@@ -193,15 +193,15 @@ async function extractComponents(c: EvalCase, useDomain: boolean): Promise<Groun
   const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${sources.map(renderSource).join('\n\n')}`
 
   let feedback = ''
-  let last: GroundedComponent[] = []
+  let last: Array<GroundedComponent> = []
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<{ components: RawComponent[] }>(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
+    const raw = await askAgent<{ components: Array<RawComponent> }>(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
     last = raw.components.map((comp) => ({
       ...comp,
       passage: locatePassage(comp.paragraphId, comp.quote, sources),
     }))
     const bad = last.filter((x) => !x.passage)
-    if (bad.length === 0) return last
+    if (bad.length === 0) { return last }
     feedback = `\n\nThese quotes were not found verbatim in the article:\n${bad
       .map((b) => `- [${b.paragraphId}] ${b.quote}`)
       .join('\n')}\nCopy each quote character for character from one paragraph.`
@@ -211,8 +211,8 @@ async function extractComponents(c: EvalCase, useDomain: boolean): Promise<Groun
 
 async function crossCheck(
   c: EvalCase,
-  coreComponents: GroundedComponent[],
-  openstax: OpenStaxSection[],
+  coreComponents: Array<GroundedComponent>,
+  openstax: Array<OpenStaxSection>,
 ): Promise<CrossCheckResult> {
   const listed = coreComponents
     .map((comp, i) => `[${i}] (${comp.kind}) ${comp.label}: ${comp.statement}`)
@@ -236,7 +236,8 @@ async function main() {
   const onlyIdx = args.indexOf('--only')
   const only = onlyIdx >= 0 ? args[onlyIdx + 1]?.toLowerCase() : null
 
-  const allCases = JSON.parse(readFileSync(CASES_PATH, 'utf8')) as EvalCase[]
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the case file is checked in, in the EvalCase shape
+  const allCases = JSON.parse(readFileSync(CASES_PATH, 'utf8')) as Array<EvalCase>
   const filters = only ? only.split(',').map((s) => s.trim()).filter(Boolean) : []
   const cases = filters.length
     ? allCases.filter((c) => filters.some((f) => c.term.toLowerCase().includes(f)))
@@ -314,7 +315,7 @@ async function main() {
     })
   }
 
-  if (fetchOnly) return
+  if (fetchOnly) { return }
 
   const groundingPct = totalExtracted ? Math.round((100 * totalGrounded) / totalExtracted) : 0
   const supportPct = totalCore ? Math.round((100 * totalSupported) / totalCore) : 0
@@ -328,7 +329,7 @@ async function main() {
   console.log(`Missed OpenStax core ideas: ${totalMissed}`)
 
   mkdirSync(RUNS_DIR, { recursive: true })
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-')
   const outPath = join(RUNS_DIR, `${stamp}${useDomain ? '' : '-nodomain'}.json`)
   writeFileSync(
     outPath,
@@ -338,4 +339,4 @@ async function main() {
   console.log(`\nSaved full run to ${outPath}`)
 }
 
-void main()
+await main()
