@@ -359,13 +359,64 @@ interface NodeScore {
   trueMissed: Array<{ label: string; kind: ComponentKind; statement: string }>
   candidateCore: Array<RawComponent>
   stage1Ms?: number
+  criticMs?: number
   stage2Ms?: number
   stage1CostUsd?: number
+  criticCostUsd?: number
   stage2CostUsd?: number
   stage1InputTokens?: number
   stage1OutputTokens?: number
+  criticInputTokens?: number
+  criticOutputTokens?: number
   stage2InputTokens?: number
   stage2OutputTokens?: number
+}
+
+interface Stage1ACacheEntry {
+  components: Array<RawComponent>
+  groundingPassed: number
+  stage1Ms: number
+  stage1CostUsd: number
+  stage1InputTokens: number
+  stage1OutputTokens: number
+}
+
+interface CriticConfig {
+  prompt: string
+  model: string
+}
+
+interface CriticOutput {
+  decisions: Array<{
+    index: number
+    tier: ComponentTier
+    kind: ComponentKind
+    statement: string
+    why: string
+  }>
+}
+
+const CRITIC_SCHEMA = {
+  type: 'object',
+  properties: {
+    decisions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          tier: { type: 'string', enum: ['core', 'extended'] },
+          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
+          statement: { type: 'string' },
+          why: { type: 'string' },
+        },
+        required: ['index', 'tier', 'kind', 'statement', 'why'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['decisions'],
+  additionalProperties: false,
 }
 
 interface ExperimentEntry {
@@ -840,50 +891,118 @@ async function evaluateNode(
   atomic?: { prompt: string; model: string },
   linkContextBlock = '',
   extraOptions?: AgentExtraOptions,
+  critic?: CriticConfig,
+  cachedStage1A?: Stage1ACacheEntry,
+  onStage1AComplete?: (term: string, entry: Stage1ACacheEntry) => void,
 ): Promise<NodeScore> {
   if (contract === 'stage2-atomic') {
     if (!atomic) { throw new Error('--atomic-prompt is required for --contract stage2-atomic') }
     return evaluateStage2Node(c, atomic)
   }
-  const sources = await loadSources([c.articleTitle])
-  const source = sources[0]
-  if (!source) { throw new Error(`Article not found/cached for "${c.articleTitle}"`) }
-  const rawArticle = await getArticle(source.title)
-  const { hatnotes, paragraphLinks } = rawArticle
-    ? parseArticleMetadata(rawArticle.html, source.title)
-    : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
 
-  const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
-  const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}${linkContextBlock}`
-
-  const schema = contract === 'stage1' || atomic ? EXTRACT_SCHEMA_STAGE1 : EXTRACT_SCHEMA
-  let feedback = ''
   let finalComponents: Array<RawComponent> = []
   let groundingPassed = 0
   let stage1Ms = 0
   let stage1CostUsd = 0
   let stage1InputTokens = 0
   let stage1OutputTokens = 0
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const userMsg = basePrompt + feedback
-    const { output: raw, usage } = await askAgentWithUsage<{ components: Array<RawComponent> }>(
-      promptSystem,
-      schema,
-      userMsg,
-      JUDGE_MODEL,
-      attempt === 0 ? extraOptions : undefined,
+
+  if (cachedStage1A) {
+    finalComponents = cachedStage1A.components.map((comp) => ({ ...comp, atomicKnowledge: [...(comp.atomicKnowledge ?? [])] }))
+    groundingPassed = cachedStage1A.groundingPassed
+    stage1Ms = cachedStage1A.stage1Ms
+    stage1CostUsd = cachedStage1A.stage1CostUsd
+    stage1InputTokens = cachedStage1A.stage1InputTokens
+    stage1OutputTokens = cachedStage1A.stage1OutputTokens
+  } else {
+    const sources = await loadSources([c.articleTitle])
+    const source = sources[0]
+    if (!source) { throw new Error(`Article not found/cached for "${c.articleTitle}"`) }
+    const rawArticle = await getArticle(source.title)
+    const { hatnotes, paragraphLinks } = rawArticle
+      ? parseArticleMetadata(rawArticle.html, source.title)
+      : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
+
+    const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
+    const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}${linkContextBlock}`
+
+    const schema = contract === 'stage1' || atomic ? EXTRACT_SCHEMA_STAGE1 : EXTRACT_SCHEMA
+    let feedback = ''
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const userMsg = basePrompt + feedback
+      const { output: raw, usage } = await askAgentWithUsage<{ components: Array<RawComponent> }>(
+        promptSystem,
+        schema,
+        userMsg,
+        JUDGE_MODEL,
+        attempt === 0 ? extraOptions : undefined,
+      )
+      stage1Ms += usage.durationMs
+      stage1CostUsd += usage.costUsd
+      stage1InputTokens += usage.inputTokens
+      stage1OutputTokens += usage.outputTokens
+      finalComponents = raw.components.map((comp) => ({ ...comp, atomicKnowledge: comp.atomicKnowledge ?? [] }))
+      const bad = finalComponents.filter((comp) => !locatePassage(comp.paragraphId, comp.quote, sources))
+      groundingPassed = finalComponents.length - bad.length
+      if (bad.length === 0) { break }
+      feedback = `\n\nThese quotes were not found verbatim in the article:\n${bad
+        .map((b) => `- [${b.paragraphId}] ${b.quote}`)
+        .join('\n')}\nCopy each quote character for character from one paragraph.`
+    }
+    onStage1AComplete?.(c.term, {
+      components: finalComponents.map((comp) => ({ ...comp, atomicKnowledge: [...comp.atomicKnowledge] })),
+      groundingPassed,
+      stage1Ms,
+      stage1CostUsd,
+      stage1InputTokens,
+      stage1OutputTokens,
+    })
+  }
+
+  let criticMs: number | undefined
+  let criticCostUsd: number | undefined
+  let criticInputTokens: number | undefined
+  let criticOutputTokens: number | undefined
+  if (critic && finalComponents.length > 0) {
+    const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
+    const criticUserPrompt = `Target concept: "${c.term}"\n${domainLine}\nCandidate statements (${finalComponents.length}):\n\n${finalComponents
+      .map(
+        (x, i) =>
+          `[${i}] (${x.kind} | subj: ${x.subject} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`,
+      )
+      .join('\n\n')}`
+    const { output: criticOut, usage: criticUsage } = await askAgentWithUsage<CriticOutput>(
+      critic.prompt,
+      CRITIC_SCHEMA,
+      criticUserPrompt,
+      critic.model,
     )
-    stage1Ms += usage.durationMs
-    stage1CostUsd += usage.costUsd
-    stage1InputTokens += usage.inputTokens
-    stage1OutputTokens += usage.outputTokens
-    finalComponents = raw.components.map((comp) => ({ ...comp, atomicKnowledge: comp.atomicKnowledge ?? [] }))
-    const bad = finalComponents.filter((comp) => !locatePassage(comp.paragraphId, comp.quote, sources))
-    groundingPassed = finalComponents.length - bad.length
-    if (bad.length === 0) { break }
-    feedback = `\n\nThese quotes were not found verbatim in the article:\n${bad
-      .map((b) => `- [${b.paragraphId}] ${b.quote}`)
-      .join('\n')}\nCopy each quote character for character from one paragraph.`
+    criticMs = criticUsage.durationMs
+    criticCostUsd = criticUsage.costUsd
+    criticInputTokens = criticUsage.inputTokens
+    criticOutputTokens = criticUsage.outputTokens
+
+    const byIdx = new Map(criticOut.decisions.map((d) => [d.index, d]))
+    const ordered: Array<RawComponent> = []
+    const seen = new Set<number>()
+    for (const d of criticOut.decisions) {
+      if (d.index < 0 || d.index >= finalComponents.length || seen.has(d.index)) { continue }
+      seen.add(d.index)
+      const orig = finalComponents[d.index]
+      ordered.push({
+        ...orig,
+        tier: d.tier,
+        kind: d.kind,
+        statement: d.statement.trim() || orig.statement,
+        why: d.why.trim() || orig.why,
+      })
+    }
+    finalComponents.forEach((orig, i) => {
+      if (!seen.has(i) && !byIdx.has(i)) {
+        ordered.push({ ...orig, tier: 'extended' })
+      }
+    })
+    finalComponents = ordered
   }
 
   const candidateCore = finalComponents.filter((comp) => comp.tier === 'core')
@@ -1100,11 +1219,15 @@ ${candBlock || '(none)'}
     trueMissed,
     candidateCore,
     stage1Ms,
+    criticMs,
     stage2Ms,
     stage1CostUsd,
+    criticCostUsd,
     stage2CostUsd,
     stage1InputTokens,
     stage1OutputTokens,
+    criticInputTokens,
+    criticOutputTokens,
     stage2InputTokens,
     stage2OutputTokens,
   }
@@ -1240,12 +1363,15 @@ async function main() {
   }
 
   const atomicPromptPath = getArg(args, '--atomic-prompt')
+  const criticPromptPath = getArg(args, '--critic-prompt')
+  const fromStage1aPath = getArg(args, '--from-stage1a')
+  const saveStage1aPath = getArg(args, '--save-stage1a')
   const promptPath = getArg(args, '--prompt')
   const contractArg = oneOf(CONTRACTS, getArg(args, '--contract'), '--contract')
-  const contract: Contract = contractArg ?? (!promptPath && atomicPromptPath ? 'stage2-atomic' : 'e2e-atomic')
-  if (contract !== 'stage2-atomic' && !promptPath) {
+  const contract: Contract = contractArg ?? (!promptPath && !fromStage1aPath && atomicPromptPath ? 'stage2-atomic' : 'e2e-atomic')
+  if (contract !== 'stage2-atomic' && !promptPath && !fromStage1aPath) {
     console.error(
-      'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--axis baseline|scope-count|field-order|span-length|framing-budget|pipeline|model-tier] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
+      'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--critic-prompt <path>] [--critic-model sonnet|opus] [--save-stage1a <path>] [--from-stage1a <path>] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--axis ...] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
     )
     console.error('       npm run eval:hillclimb -- --history [--golden v2|v3] [--contract stage1|stage2-atomic|e2e-atomic] [--axis <axis>]')
     console.error('       npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted [--golden v3] [--contract <contract>] [--note "..."]')
@@ -1254,6 +1380,13 @@ async function main() {
   if (contract === 'stage2-atomic' && !atomicPromptPath) {
     console.error('--atomic-prompt <path> is required when --contract stage2-atomic')
     process.exit(1)
+  }
+
+  const resolveModelName = (raw: string | null, fallback: string): string => {
+    if (!raw) { return fallback }
+    if (raw === 'opus') { return JUDGE_MODEL }
+    if (raw === 'sonnet') { return FAST_MODEL }
+    return raw
   }
 
   const goldenVersion = getArg(args, '--golden') ?? DEFAULT_GOLDEN
@@ -1280,13 +1413,33 @@ async function main() {
     }
   }
 
-  const atomicModel = getArg(args, '--atomic-model') ?? FAST_MODEL
+  const criticModel = resolveModelName(getArg(args, '--critic-model'), FAST_MODEL)
+  let criticConfig: CriticConfig | undefined
+  if (criticPromptPath) {
+    const resolvedCritic = resolve(criticPromptPath)
+    const criticText = readFileSync(resolvedCritic, 'utf8')
+    const criticLint = lintPrompt(criticText, cases)
+    if (!resolvedPrompt) {
+      resolvedPrompt = resolvedCritic
+      promptWords = criticLint.words
+    }
+    console.log(
+      `Critic lint (${basename(resolvedCritic)}, golden=${goldenVersion}, model=${criticModel}): ${criticLint.words}/${MAX_PROMPT_WORDS} words — ${criticLint.ok ? 'PASS' : 'FAIL'}`,
+    )
+    if (!criticLint.ok) {
+      for (const err of criticLint.errors) { console.error(`  ✗ ${err}`) }
+      if (!args.includes('--no-lint')) { process.exit(1) }
+    }
+    criticConfig = { prompt: criticText, model: criticModel }
+  }
+
+  const atomicModel = resolveModelName(getArg(args, '--atomic-model'), FAST_MODEL)
   let atomicConfig: { prompt: string; model: string } | undefined
   if (atomicPromptPath) {
     const resolvedAtomic = resolve(atomicPromptPath)
     const atomicText = readFileSync(resolvedAtomic, 'utf8')
     const atomicLint = lintPrompt(atomicText, cases)
-    if (!promptPath) {
+    if (!resolvedPrompt) {
       resolvedPrompt = resolvedAtomic
       promptWords = atomicLint.words
     }
@@ -1300,6 +1453,19 @@ async function main() {
     atomicConfig = { prompt: atomicText, model: atomicModel }
   }
   if (args.includes('--lint-only')) { return }
+
+  let stage1aCache: Record<string, Stage1ACacheEntry> | null = null
+  if (fromStage1aPath) {
+    const resolvedCache = resolve(fromStage1aPath)
+    if (!existsSync(resolvedCache)) {
+      console.error(`Stage 1A cache not found at ${resolvedCache}`)
+      process.exit(1)
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cache written by --save-stage1a in Stage1ACacheEntry shape
+    stage1aCache = JSON.parse(readFileSync(resolvedCache, 'utf8')) as Record<string, Stage1ACacheEntry>
+    if (!resolvedPrompt) { resolvedPrompt = resolvedCache }
+  }
+  const savedStage1a: Record<string, Stage1ACacheEntry> = {}
 
   const splitArg: SplitArg = oneOf(SPLIT_ARGS, getArg(args, '--split'), '--split') ?? 'dev'
   const linkContextMode: LinkContextMode = oneOf(LINK_CONTEXT_MODES, getArg(args, '--link-context'), '--link-context') ?? 'none'
@@ -1322,12 +1488,15 @@ async function main() {
     process.exit(1)
   }
 
-  const modelDesc =
-    contract === 'stage2-atomic'
-      ? atomicModel
-      : atomicConfig
-        ? `${JUDGE_MODEL} + Stage2(${atomicConfig.model})`
-        : JUDGE_MODEL
+  const modelParts: Array<string> = []
+  if (contract === 'stage2-atomic') {
+    modelParts.push(atomicModel)
+  } else {
+    modelParts.push(fromStage1aPath ? `${JUDGE_MODEL}(cached)` : JUDGE_MODEL)
+    if (criticConfig) { modelParts.push(`Critic(${criticConfig.model})`) }
+    if (atomicConfig) { modelParts.push(`Stage2(${atomicConfig.model})`) }
+  }
+  const modelDesc = modelParts.join(' + ')
   const ctxLabel = linkContextMode !== 'none' ? `, linkContext=${linkContextMode}` : ''
   console.log(`Evaluating ${selected.length} ${splitArg} case(s) (golden=${goldenVersion}, contract=${contract}${ctxLabel}) × ${runs} run(s) with model=${modelDesc} (concurrency=${concurrency})...\n`)
 
@@ -1340,7 +1509,23 @@ async function main() {
         linkContextMode === 'agentic-peek'
           ? buildPeekLinkOptions(linkContextCache?.[c.articleTitle], linkContextCache, c.term)
           : null
-      const s = await evaluateNode(promptText, c, contract, atomicConfig, ctxBlock, peek?.extraOptions)
+      const cached = stage1aCache ? stage1aCache[c.term] : undefined
+      if (stage1aCache && !cached) {
+        throw new Error(`Term "${c.term}" not found in --from-stage1a cache (${fromStage1aPath})`)
+      }
+      const s = await evaluateNode(
+        promptText,
+        c,
+        contract,
+        atomicConfig,
+        ctxBlock,
+        peek?.extraOptions,
+        criticConfig,
+        cached,
+        (term, entry) => {
+          savedStage1a[term] = entry
+        },
+      )
       const peekStats = peek?.getStats()
       const peekStr = peekStats ? `  peek=${peekStats.calls}(${peekStats.titles.length})` : ''
       const atomStr = s.facetsTotal > 0 ? `  atom=${s.facetsCovered}/${s.facetsTotal}(+${s.extraAtomicCount})` : ''
@@ -1352,6 +1537,13 @@ async function main() {
       return s
     })
     allRunScores.push(scores)
+  }
+
+  if (saveStage1aPath && Object.keys(savedStage1a).length > 0) {
+    const resolvedSave = resolve(saveStage1aPath)
+    mkdirSync(join(resolvedSave, '..'), { recursive: true })
+    writeFileSync(resolvedSave, JSON.stringify(savedStage1a, null, 2))
+    console.log(`\nSaved Stage 1A cache (${Object.keys(savedStage1a).length} concepts) -> ${resolvedSave}`)
   }
 
   const flat = allRunScores.flat()
@@ -1397,19 +1589,28 @@ async function main() {
   const avgS1Cost = avg(flat.map((s) => s.stage1CostUsd ?? 0))
   const avgS1In = avg(flat.map((s) => s.stage1InputTokens ?? 0))
   const avgS1Out = avg(flat.map((s) => s.stage1OutputTokens ?? 0))
+  const criticItems = flat.filter((s) => s.criticMs !== undefined)
+  const avgCritMs = criticItems.length > 0 ? avg(criticItems.map((s) => s.criticMs ?? 0)) : 0
+  const avgCritCost = criticItems.length > 0 ? avg(criticItems.map((s) => s.criticCostUsd ?? 0)) : 0
+  const avgCritIn = criticItems.length > 0 ? avg(criticItems.map((s) => s.criticInputTokens ?? 0)) : 0
+  const avgCritOut = criticItems.length > 0 ? avg(criticItems.map((s) => s.criticOutputTokens ?? 0)) : 0
   const s2Items = flat.filter((s) => s.stage2Ms !== undefined)
   const avgS2Ms = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2Ms ?? 0)) : 0
   const avgS2Cost = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2CostUsd ?? 0)) : 0
   const avgS2In = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2InputTokens ?? 0)) : 0
   const avgS2Out = s2Items.length > 0 ? avg(s2Items.map((s) => s.stage2OutputTokens ?? 0)) : 0
-  const avgTotalMs = avgS1Ms + avgS2Ms
-  const avgTotalCost = avgS1Cost + avgS2Cost
-  const avgTotalIn = avgS1In + avgS2In
-  const avgTotalOut = avgS1Out + avgS2Out
-  if (s2Items.length > 0) {
-    console.log(
-      `Cost/Latency avg per node: Total=${(avgTotalMs / 1000).toFixed(1)}s $${avgTotalCost.toFixed(4)} (${Math.round(avgTotalIn)} in / ${Math.round(avgTotalOut)} out)  |  Stage1=${(avgS1Ms / 1000).toFixed(1)}s $${avgS1Cost.toFixed(4)}  |  Stage2=${(avgS2Ms / 1000).toFixed(1)}s $${avgS2Cost.toFixed(4)}`,
-    )
+  const avgTotalMs = avgS1Ms + avgCritMs + avgS2Ms
+  const avgTotalCost = avgS1Cost + avgCritCost + avgS2Cost
+  const avgTotalIn = avgS1In + avgCritIn + avgS2In
+  const avgTotalOut = avgS1Out + avgCritOut + avgS2Out
+  if (criticItems.length > 0 || s2Items.length > 0) {
+    const parts = [
+      `Total=${(avgTotalMs / 1000).toFixed(1)}s $${avgTotalCost.toFixed(4)} (${Math.round(avgTotalIn)} in / ${Math.round(avgTotalOut)} out)`,
+      `Stage1A=${(avgS1Ms / 1000).toFixed(1)}s $${avgS1Cost.toFixed(4)}`,
+    ]
+    if (criticItems.length > 0) { parts.push(`Critic=${(avgCritMs / 1000).toFixed(1)}s $${avgCritCost.toFixed(4)}`) }
+    if (s2Items.length > 0) { parts.push(`Stage2=${(avgS2Ms / 1000).toFixed(1)}s $${avgS2Cost.toFixed(4)}`) }
+    console.log(`Cost/Latency avg per node: ${parts.join('  |  ')}`)
   } else {
     console.log(
       `Cost/Latency avg per node: ${(avgTotalMs / 1000).toFixed(1)}s  |  $${avgTotalCost.toFixed(4)} (${Math.round(avgTotalIn)} in / ${Math.round(avgTotalOut)} out)`,
