@@ -13,7 +13,7 @@ import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
 // Bumped when the extraction contract changes so cached rows refresh automatically.
-const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v31`
+const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v41-c2-sonnet+a2`
 
 type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
 type ComponentTier = 'core' | 'extended'
@@ -21,7 +21,7 @@ type ComponentTier = 'core' | 'extended'
 interface RawComponent {
   paragraphId: string
   quote: string
-  atomicKnowledge: Array<string>
+  atomicKnowledge?: Array<string>
   label: string
   statement: string
   subject: string
@@ -30,12 +30,30 @@ interface RawComponent {
   why: string
 }
 
-const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a target concept into discrete, load-bearing knowledge statements. Use ONLY the provided article text, never outside knowledge.
+interface CriticOutput {
+  decisions: Array<{
+    index: number
+    tier: ComponentTier
+    kind: ComponentKind
+    statement: string
+    why: string
+  }>
+}
 
-Purpose of Core Knowledge ("Don't Need to Click the Link" test):
-Emit the smallest conceptual foundation a learner needs about the target concept itself so that when they encounter it in another article, they understand what it is, how it behaves, and when it applies—without pausing to click its link. Subtypes, deeper formalisms, derivations, applications, history, anatomy, and neighbor relations belong in "extended".
+interface AtomicOutput {
+  items: Array<{
+    index: number
+    atomicKnowledge: Array<string>
+  }>
+}
 
-Classify each statement:
+// Stage 1A (Opus): Cohesive bounded-recall extraction (evals/components/prompts/v41-1a.txt).
+const EXTRACT_SYSTEM = `You extract a complete, cohesive candidate set of foundational knowledge statements about a target concept from a Wikipedia article. A downstream critic will make the final core-vs-extended cut, so your job is high-recall, zero-fragmentation extraction using ONLY the provided article text.
+
+Purpose ("Don't Need to Click the Link" test):
+Capture every distinct conceptual building block a learner could plausibly need about the target concept itself so that when they encounter it in another article, they understand what it is, how it behaves, and when it applies—without pausing to click its link.
+
+Classify each candidate:
 - subject: the single concept being defined or characterized (target or linked).
 - kind:
   - "identity": what the concept is, its defining property, unit, or qualitative behavior
@@ -44,21 +62,18 @@ Classify each statement:
   - "relation": how the concept connects to, causes, or is used by another named concept
 - tier ("core" vs. "extended"):
   Paragraphs list linked articles in (links: ...) and delegated sections list [Main article: ...].
-  1. Target as subject, links as ingredients -> "core": characterizes the target at an introductory conceptual level, naming tightly coupled concepts only for their role without unpacking their anatomy or deeper theoretical formalisms (e.g., on "Vaccination", immune memory is core; T-cell receptor biochemistry is extended).
-  2. No circular dependencies -> "extended": if a sentence defines or classifies a linked concept Y that builds on the target (a named subtype, taxonomy branch, or specific case—often "A Y is a [target] that...", a [Main article: Y] hatnote, or its own subsection), put it in "extended" so Y lives on its own node (e.g., on "Vaccination", "mRNA vaccine" or "live vs. inactivated" is extended).
-  3. Essential nature exception: an irreducible defining fact about the target itself inside a delegated section may stay "core".
-  4. Keep "relation" statements out of "core". When an Active domain is given, put regimes from other domains in "extended".
+  - Put every plausible foundational statement about the target concept itself in "core"—err slightly toward inclusion on borderline intrinsic laws, mechanisms, identities, or boundaries so the downstream critic can arbitrate.
+  - Still keep obvious non-core material out of "core" (put in "extended" or omit): clear downstream subtypes/taxonomies ("A Y is a [target] that..."), history/etymology, applications, worked examples, fine internal anatomy of linked concepts, and "relation" statements. When an Active domain is given, keep other-domain regimes in "extended".
 
-Granularity & Cohesion:
-- One cohesive idea = one core statement. Keep paired halves (mechanism + effect, two structural parts, a tradeoff's two sides) together—never split one idea across two core statements, and never repeat the same core claim across statements.
-- Separate distinct ideas in different paragraphs—never merge across paragraphs.
-- Start minimal: a narrow unit, ratio, or single-purpose concept needs only 2–3 core statements; most concepts need 3–4; emit 5+ only when every additional item is an irreducible core law or boundary that passes the click-link test. Never pad—move any secondary regime, subtype, deeper formalism, fine sub-part, alias, or split to "extended".
-- Order core statements from most to least foundational. In "why", give one concise sentence justifying the tier.
+Cohesion & Bounded Recall (anti-fragmentation):
+- One cohesive idea = one candidate statement. Keep paired halves (mechanism + effect, two structural parts, a tradeoff's two sides, or a law + its defining equation) together in a single 1–2 sentence quote—NEVER fracture one cohesive idea into tiny sub-statements.
+- Separate genuinely distinct ideas in different paragraphs—never merge across paragraphs.
+- Match conceptual scope without padding: typically 3–5 cohesive candidates for a narrow or single-purpose concept, up to 6–8 for a broad multifaceted concept. Never split one idea just to produce more items.
+- Order candidates from most to least foundational. In "why", write one concise sentence justifying why it is foundational or extended.
 
-Grounding & True Atomic Knowledge (quote -> atomicKnowledge -> statement):
+Quote-First Grounding (quote -> statement):
 - FIRST, copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include a second sentence when it completes a contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER "(links: ...)". No paraphrasing, "...", or merging paragraphs.
-- SECOND, for each "core" item, emit "atomicKnowledge": the minimum 1–2 (rarely 3) short, independent propositions (~5–12 words each) literally in "quote" that a learner MUST know to pass a gap check. Omit examples, analogies, historical origin, dates, memorized constants, aliases, base-unit expansions, and side remarks. For "extended", return [].
-- THIRD, write one concise "statement" synthesizing those exact "atomicKnowledge" clauses (for "extended", distilling "quote")—NEVER add any claim, name, formula, symbol, or generalization not literally in "quote", and preserve its exact scope qualifiers.`
+- SECOND, write one concise "statement" distilling ONLY what is literally in "quote"—NEVER add any claim, name, formula, symbol, or generalization outside "quote", and preserve its exact scope qualifiers.`
 
 const EXTRACT_SCHEMA = {
   type: 'object',
@@ -70,7 +85,6 @@ const EXTRACT_SCHEMA = {
         properties: {
           paragraphId: { type: 'string' },
           quote: { type: 'string' },
-          atomicKnowledge: { type: 'array', items: { type: 'string' } },
           label: { type: 'string' },
           statement: { type: 'string' },
           subject: { type: 'string' },
@@ -81,7 +95,6 @@ const EXTRACT_SCHEMA = {
         required: [
           'paragraphId',
           'quote',
-          'atomicKnowledge',
           'label',
           'statement',
           'subject',
@@ -94,6 +107,100 @@ const EXTRACT_SCHEMA = {
     },
   },
   required: ['components'],
+  additionalProperties: false,
+}
+
+// Stage 1B (Sonnet): Skeptical precision critic over Stage 1A's full contrastive pool (evals/components/prompts/critic-v2.txt).
+const CRITIC_SYSTEM = `You are a skeptical precision critic auditing a pool of candidate knowledge statements extracted for a target concept. You see ONLY the candidates and their verbatim source quotes—use ONLY those quotes, never outside knowledge.
+
+Core Principle — Default "extended", Earn Your Way Into "core":
+Every candidate starts in "extended". Promote a candidate to "core" ONLY if removing it would leave a learner genuinely unable to follow the target concept when they encounter it in another article without clicking its link. Being true, standard, or textbook-interesting is NOT enough for "core".
+
+What earns "core":
+- The introductory conceptual definition of what the target concept is, its primary defining property or unit, its central intrinsic law/mechanism/combination rule, and any critical scope boundary or misconception that prevents misapplying it.
+- Tightly coupled concepts may be named for their role without unpacking their internal machinery (e.g., on "Vaccination", adaptive immune memory is core; T-cell receptor biochemistry is extended).
+
+What stays "extended" (be strict):
+1. Circular dependencies & downstream subtypes: statements defining or classifying a named subtype, taxonomy branch, or specific case that builds on the target (e.g., on "Vaccination", "mRNA vaccine" or "live vs. inactivated" is extended).
+2. Deeper formalisms & specialized regimes: higher-level theoretical frameworks, quantum/relativistic/advanced mathematical reformulations, derivations, or idealized/secondary regimes beyond the introductory level.
+3. Internal sub-step machinery & fine anatomy: multi-step sub-pathways, named intermediate complexes, cellular/structural sites, or fine sub-parts that belong on their own nodes.
+4. Corollaries, problem-solving tricks & meta-facts: special cases (e.g., zero-sum equilibrium), component-splitting techniques, arbitrary naming/sign conventions, catalog facts ("one of N base units"), neighbor comparisons, applications, history, examples, and "relation" statements.
+5. Other-domain regimes when an Active domain is given.
+6. Splits & overlap: each "core" statement must own a distinct cohesive idea. If two candidates overlap or split one idea (especially sharing a paragraphId), keep only the fuller, cleaner one in "core" and leave the rest "extended".
+
+Minimalist Scope Calibration (no hard cap, no padding):
+- A narrow unit, ratio, or single-purpose concept typically needs only 2–3 core statements; most concepts need 3–5; keep 6+ only if every single item is an irreducible, non-overlapping law or boundary that fails the click-link test if dropped.
+
+Final Checks on Every Item:
+- Verify "kind": "identity" (what it is, defining property, unit, qualitative behavior), "rule" (intrinsic law, mechanism, scaling/combination rule), "boundary" (strictly a scope limit, edge case, or misconception—NOT a subtype or comparison), "relation" (always "extended").
+- Enforce quote faithfulness: check every "core" statement against its "quote". If "statement" adds any claim, name, formula, symbol, or generalization not literally in "quote", rewrite "statement" concisely so it stays 100% within "quote" and preserves exact scope qualifiers.
+
+Return a decision for EVERY candidate index, ordered most to least foundational (all "core" first). In "why", give one concise sentence justifying your tier.`
+
+const CRITIC_SCHEMA = {
+  type: 'object',
+  properties: {
+    decisions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          tier: { type: 'string', enum: ['core', 'extended'] },
+          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
+          statement: { type: 'string' },
+          why: { type: 'string' },
+        },
+        required: ['index', 'tier', 'kind', 'statement', 'why'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['decisions'],
+  additionalProperties: false,
+}
+
+// Stage 2 (Sonnet): Atomic Knowledge distillation on surviving core items (evals/components/prompts/atomic-v2.txt).
+const ATOMIC_SYSTEM = `You are helping a teacher build a fair, conceptual Gap Check for a learner studying a Concept. Given each Core Knowledge Statement and its verbatim Grounding Span ("quote"), distill its **atomicKnowledge**: the minimum set of short, independent, binary-gradable propositions (~5–12 words each, one subject–predicate claim) a learner must express in their own words to prove they grasp that statement.
+
+Purpose & Affirmative Rubric:
+- **True atomic clauses:** Break multi-claim statements into crisp, independent ~5–12 word propositions (typically 1–3) rather than echoing a long compound sentence verbatim.
+- **Conceptual & load-bearing:** Keep the core definition, mechanism, direction, boundary, or primary equation that downstream Concepts depend on.
+- **Fair to a learner:** Ask yourself, "If a student genuinely understands this Concept in their own words, would a good teacher mark them incomplete for leaving this clause out?" Keep only clauses where the answer is yes. Omit dates, historical origin, memorized multi-digit constants, naming aliases, examples, and agency/material trivia.
+- **Complete on paired ideas:** When a statement expresses a paired contrast, tradeoff, dual definition, or law + primary formula supported by "quote", capture each half as its own crisp clause.
+- **Strictly grounded:** Every claim, symbol, qualifier, and equation in "atomicKnowledge" must be literally supported by "quote"—never generalize past the quote's scope qualifiers.
+
+Contrastive Examples:
+
+Example 1 (measurement / scale):
+  statement: "The Beaufort scale estimates wind speed from observed sea or land conditions."
+  quote: "Devised in 1805 by Francis Beaufort, the Beaufort scale empirically relates wind speed to observed conditions at sea or on land, divided into 13 numbered levels."
+  Good atomicKnowledge: ["Beaufort scale relates wind speed to observed conditions", "Applies to observations at sea or on land"]
+  Too pedantic (avoid): adding year 1805, inventor name Francis Beaufort, or "13 numbered levels".
+
+Example 2 (paired mechanism):
+  statement: "Vaccination exposes the immune system to a weakened or harmless antigen so it builds memory for faster future defense."
+  quote: "Vaccination introduces a weakened or harmless form of a pathogen's antigen, training adaptive immune memory to mount a faster, stronger response upon real infection."
+  Good atomicKnowledge: ["Introduces a weakened or harmless antigen", "Trains adaptive immune memory for faster, stronger future response"]
+  Too thin (avoid): dropping either the harmless-antigen mechanism or the faster future immune response.`
+
+const ATOMIC_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          atomicKnowledge: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['index', 'atomicKnowledge'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
   additionalProperties: false,
 }
 
@@ -308,8 +415,51 @@ async function extractOrLoadComponents(
 
   if (grounded.length === 0) { throw new Error('Could not extract grounded components from the article') }
 
+  // Stage 1B (Sonnet): Precision Critic audits the full contrastive candidate pool without initial_tier/why bias.
+  const criticDomainLine = scope ? `Active domain: ${scope.name}\n` : ''
+  const criticPrompt = `Target concept: "${node.term}"\n${criticDomainLine}\nCandidate statements (${grounded.length}):\n\n${grounded
+    .map(
+      (x, i) =>
+        `[${i}] (${x.kind} | subj: ${x.subject} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`,
+    )
+    .join('\n\n')}`
+  const criticOut = await askAgent<CriticOutput>(CRITIC_SYSTEM, CRITIC_SCHEMA, criticPrompt, FAST_MODEL)
+  const ordered: Array<RawComponent & { passage: JudgedPassage }> = []
+  const seen = new Set<number>()
+  for (const d of criticOut.decisions) {
+    if (d.index < 0 || d.index >= grounded.length || seen.has(d.index)) { continue }
+    seen.add(d.index)
+    const orig = grounded[d.index]
+    ordered.push({
+      ...orig,
+      tier: d.tier,
+      kind: d.kind,
+      statement: d.statement.trim() || orig.statement,
+      why: d.why.trim() || orig.why,
+      atomicKnowledge: [],
+    })
+  }
+  grounded.forEach((orig, i) => {
+    if (!seen.has(i)) {
+      ordered.push({ ...orig, tier: 'extended', atomicKnowledge: [] })
+    }
+  })
+
+  // Stage 2 (Sonnet): Distill crisp Atomic Knowledge clauses for surviving core items.
+  const coreItems = ordered.filter((c) => c.tier === 'core')
+  if (coreItems.length > 0) {
+    const atomicPrompt = `Target concept: "${node.term}"\n\n${coreItems
+      .map((x, i) => `[${i}] (${x.kind}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`)
+      .join('\n\n')}`
+    const atomicOut = await askAgent<AtomicOutput>(ATOMIC_SYSTEM, ATOMIC_SCHEMA, atomicPrompt, FAST_MODEL)
+    const byIdx = new Map(atomicOut.items.map((it) => [it.index, it.atomicKnowledge]))
+    coreItems.forEach((x, i) => {
+      x.atomicKnowledge = byIdx.get(i) ?? []
+    })
+  }
+
   const createdAt = new Date().toISOString()
-  const rows: Array<ComponentRow> = grounded.map((c, rank) => ({
+  const rows: Array<ComponentRow> = ordered.map((c, rank) => ({
     id: randomUUID(),
     nodeId: node.id,
     domainId: effectiveDomainId,

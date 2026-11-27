@@ -384,6 +384,8 @@ interface Stage1ACacheEntry {
 interface CriticConfig {
   prompt: string
   model: string
+  coreOnly?: boolean
+  includeSection?: boolean
 }
 
 interface CriticOutput {
@@ -964,45 +966,65 @@ async function evaluateNode(
   let criticInputTokens: number | undefined
   let criticOutputTokens: number | undefined
   if (critic && finalComponents.length > 0) {
-    const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
-    const criticUserPrompt = `Target concept: "${c.term}"\n${domainLine}\nCandidate statements (${finalComponents.length}):\n\n${finalComponents
-      .map(
-        (x, i) =>
-          `[${i}] (${x.kind} | subj: ${x.subject} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`,
-      )
-      .join('\n\n')}`
-    const { output: criticOut, usage: criticUsage } = await askAgentWithUsage<CriticOutput>(
-      critic.prompt,
-      CRITIC_SCHEMA,
-      criticUserPrompt,
-      critic.model,
-    )
-    criticMs = criticUsage.durationMs
-    criticCostUsd = criticUsage.costUsd
-    criticInputTokens = criticUsage.inputTokens
-    criticOutputTokens = criticUsage.outputTokens
-
-    const byIdx = new Map(criticOut.decisions.map((d) => [d.index, d]))
-    const ordered: Array<RawComponent> = []
-    const seen = new Set<number>()
-    for (const d of criticOut.decisions) {
-      if (d.index < 0 || d.index >= finalComponents.length || seen.has(d.index)) { continue }
-      seen.add(d.index)
-      const orig = finalComponents[d.index]
-      ordered.push({
-        ...orig,
-        tier: d.tier,
-        kind: d.kind,
-        statement: d.statement.trim() || orig.statement,
-        why: d.why.trim() || orig.why,
-      })
-    }
-    finalComponents.forEach((orig, i) => {
-      if (!seen.has(i) && !byIdx.has(i)) {
-        ordered.push({ ...orig, tier: 'extended' })
+    const preExtended = critic.coreOnly ? finalComponents.filter((x) => x.tier !== 'core') : []
+    const criticPool = critic.coreOnly ? finalComponents.filter((x) => x.tier === 'core') : finalComponents
+    if (criticPool.length > 0) {
+      const paraSection = new Map<string, string>()
+      if (critic.includeSection) {
+        const sources = await loadSources([c.articleTitle])
+        const source = sources[0]
+        if (source) {
+          const rawArticle = await getArticle(source.title)
+          const { hatnotes } = rawArticle
+            ? parseArticleMetadata(rawArticle.html, source.title)
+            : { hatnotes: new Map<string, Array<string>>() }
+          for (const p of source.paragraphs) {
+            const notes = hatnotes.get(p.section)
+            const label = p.section ? (notes ? `${p.section} [${notes.join(' | ')}]` : p.section) : 'Lead'
+            paraSection.set(p.id, label)
+          }
+        }
       }
-    })
-    finalComponents = ordered
+      const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
+      const criticUserPrompt = `Target concept: "${c.term}"\n${domainLine}\nCandidate statements (${criticPool.length}):\n\n${criticPool
+        .map((x, i) => {
+          const secStr = critic.includeSection ? ` | section: ${paraSection.get(x.paragraphId) ?? 'Unknown'}` : ''
+          return `[${i}] (${x.kind} | subj: ${x.subject}${secStr} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`
+        })
+        .join('\n\n')}`
+      const { output: criticOut, usage: criticUsage } = await askAgentWithUsage<CriticOutput>(
+        critic.prompt,
+        CRITIC_SCHEMA,
+        criticUserPrompt,
+        critic.model,
+      )
+      criticMs = criticUsage.durationMs
+      criticCostUsd = criticUsage.costUsd
+      criticInputTokens = criticUsage.inputTokens
+      criticOutputTokens = criticUsage.outputTokens
+
+      const byIdx = new Map(criticOut.decisions.map((d) => [d.index, d]))
+      const ordered: Array<RawComponent> = []
+      const seen = new Set<number>()
+      for (const d of criticOut.decisions) {
+        if (d.index < 0 || d.index >= criticPool.length || seen.has(d.index)) { continue }
+        seen.add(d.index)
+        const orig = criticPool[d.index]
+        ordered.push({
+          ...orig,
+          tier: d.tier,
+          kind: d.kind,
+          statement: d.statement.trim() || orig.statement,
+          why: d.why.trim() || orig.why,
+        })
+      }
+      criticPool.forEach((orig, i) => {
+        if (!seen.has(i) && !byIdx.has(i)) {
+          ordered.push({ ...orig, tier: 'extended' })
+        }
+      })
+      finalComponents = [...ordered, ...preExtended]
+    }
   }
 
   const candidateCore = finalComponents.filter((comp) => comp.tier === 'core')
@@ -1344,6 +1366,13 @@ function avg(arr: Array<number>): number {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
 }
 
+function resolveModelName(raw: string | null, fallback: string): string {
+  if (!raw) { return fallback }
+  if (raw === 'opus') { return JUDGE_MODEL }
+  if (raw === 'sonnet') { return FAST_MODEL }
+  return raw
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const axisArg = oneOf(AXES, getArg(args, '--axis'), '--axis')
@@ -1380,13 +1409,6 @@ async function main() {
   if (contract === 'stage2-atomic' && !atomicPromptPath) {
     console.error('--atomic-prompt <path> is required when --contract stage2-atomic')
     process.exit(1)
-  }
-
-  const resolveModelName = (raw: string | null, fallback: string): string => {
-    if (!raw) { return fallback }
-    if (raw === 'opus') { return JUDGE_MODEL }
-    if (raw === 'sonnet') { return FAST_MODEL }
-    return raw
   }
 
   const goldenVersion = getArg(args, '--golden') ?? DEFAULT_GOLDEN
@@ -1430,7 +1452,12 @@ async function main() {
       for (const err of criticLint.errors) { console.error(`  ✗ ${err}`) }
       if (!args.includes('--no-lint')) { process.exit(1) }
     }
-    criticConfig = { prompt: criticText, model: criticModel }
+    criticConfig = {
+      prompt: criticText,
+      model: criticModel,
+      coreOnly: args.includes('--critic-core-only'),
+      includeSection: args.includes('--critic-section'),
+    }
   }
 
   const atomicModel = resolveModelName(getArg(args, '--atomic-model'), FAST_MODEL)
