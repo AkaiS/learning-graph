@@ -49,6 +49,9 @@ evals/components/runs/
 # Claude Code per-user settings
 .claude/settings.local.json
 
+# Local agent plugins (t3-pstack)
+.agents/plugins/t3-pstack/
+
 # Test coverage
 coverage/
 
