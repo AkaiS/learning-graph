@@ -4,7 +4,7 @@ import { defineConfig } from 'oxlint'
 export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
-  ignorePatterns: [...cloudflare.ignorePatterns, 'dist/**', '.agents/**'],
+  ignorePatterns: [...cloudflare.ignorePatterns, 'dist/**', '.agents/**', '.claude/**'],
   rules: {
     'react/rules-of-hooks': 'error',
     'react/only-export-components': ['warn', { allowConstantExport: true }],
