@@ -51,3 +51,6 @@ evals/components/runs/
 
 # Test coverage
 coverage/
+
+# TLC output from npm run verify:prerequisites
+verification/prerequisites/out/
