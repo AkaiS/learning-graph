@@ -56,7 +56,7 @@ const SPLIT_ARGS = ['dev', 'holdout', 'all'] as const
 type SplitArg = (typeof SPLIT_ARGS)[number]
 const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-budget', 'pipeline', 'model-tier', 'link-context', 'archetype-routing'] as const
 type Axis = (typeof AXES)[number]
-const DECISIONS = ['champion', 'kept', 'reverted', 'candidate'] as const
+const DECISIONS = ['champion', 'kept', 'reverted', 'inconclusive', 'candidate'] as const
 type Decision = (typeof DECISIONS)[number]
 const LINK_CONTEXT_MODES = [
   'none',
@@ -457,6 +457,14 @@ interface ExperimentEntry {
   avgInputTokens?: number
   avgOutputTokens?: number
   perNodeF1: Record<string, number>
+  /** Macro F1 of each run, in run order (present when the row was logged after noise-floor support was added). */
+  runF1s?: Array<number>
+  /** Noise floor: sample SD of `runF1s` (only when runs > 1). */
+  noiseFloorSd?: number
+  /** Paired per-Concept F1 difference vs. the champion row on the same golden/contract/split. */
+  championVersion?: string
+  deltaF1VsChampion?: number
+  deltaF1Se?: number
 }
 
 const EXTRACT_SCHEMA = {
@@ -1293,8 +1301,8 @@ function printHistory(goldenFilter: string | null, contractFilter: string | null
     .filter((e) => !contractFilter || (e.contract ?? 'legacy') === contractFilter)
     .filter((e) => !axisFilter || e.axis === axisFilter)
 
-  console.log('\nGolden | Contract      | Axis           | Version | Split   | F1    | Prec  | Rec   | AtomR | AtomP | StFth | AtFth | Ground | Lat   | Cost   | Spl/Mrg/Ext/Mis | Decision | Strategy & Hypothesis')
-  console.log('-------+---------------+----------------+---------+---------+-------+-------+-------+-------+-------+-------+-------+--------+-------+--------+-----------------+----------+----------------------')
+  console.log('\nGolden | Contract      | Axis           | Version | Split   | F1    | Prec  | Rec   | AtomR | AtomP | StFth | AtFth | Ground | Lat   | Cost   | Spl/Mrg/Ext/Mis | Decision     | Strategy & Hypothesis')
+  console.log('-------+---------------+----------------+---------+---------+-------+-------+-------+-------+-------+-------+-------+--------+-------+--------+-----------------+--------------+----------------------')
   for (const e of entries) {
     const gv = (e.goldenVersion ?? 'v1').padEnd(6)
     const ct = (e.contract ?? 'legacy').padEnd(13)
@@ -1309,7 +1317,7 @@ function printHistory(goldenFilter: string | null, contractFilter: string | null
     const counts = `${e.totalSplits}/${e.totalMerges}/${e.totalExtra}/${e.totalMissed}`
     const strat = [e.strategy ? `[${e.strategy}]` : '', e.hypothesis ?? ''].filter(Boolean).join(' ')
     console.log(
-      `${gv} | ${ct} | ${ax} | ${e.version.padEnd(7)} | ${e.split.padEnd(7)} | ${e.f1.toFixed(3)} | ${e.precision.toFixed(3)} | ${e.recall.toFixed(3)} | ${ar} | ${ap} | ${sf} | ${af} | ${(e.groundingRate * 100).toFixed(0).padStart(5)}% | ${lat} | ${cost} | ${counts.padEnd(15)} | ${(e.decision ?? '-').padEnd(8)} | ${strat}`,
+      `${gv} | ${ct} | ${ax} | ${e.version.padEnd(7)} | ${e.split.padEnd(7)} | ${e.f1.toFixed(3)} | ${e.precision.toFixed(3)} | ${e.recall.toFixed(3)} | ${ar} | ${ap} | ${sf} | ${af} | ${(e.groundingRate * 100).toFixed(0).padStart(5)}% | ${lat} | ${cost} | ${counts.padEnd(15)} | ${(e.decision ?? '-').padEnd(12)} | ${strat}`,
     )
     if (e.note) { console.log(`         └─ note: ${e.note}`) }
   }
@@ -1366,6 +1374,39 @@ function avg(arr: Array<number>): number {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
 }
 
+/** Sample standard deviation (n - 1 denominator); 0 when fewer than 2 values. */
+function sampleSd(arr: Array<number>): number {
+  if (arr.length < 2) { return 0 }
+  const m = avg(arr)
+  return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / (arr.length - 1))
+}
+
+/** Mean and standard error of the per-Concept F1 difference (candidate − champion) over the Concepts both rows scored. */
+function pairedDelta(candidate: Record<string, number>, champion: Record<string, number>): { delta: number; se: number; n: number } | null {
+  const diffs = Object.keys(candidate)
+    .filter((term) => term in champion)
+    .map((term) => candidate[term] - champion[term])
+  if (diffs.length < 2) { return null }
+  return { delta: avg(diffs), se: sampleSd(diffs) / Math.sqrt(diffs.length), n: diffs.length }
+}
+
+/** The champion ledger row for this golden/contract/split. Prefers the row with the most runs, then the latest. */
+function findChampion(goldenVersion: string, contract: Contract, split: string): ExperimentEntry | null {
+  if (!existsSync(EXPERIMENTS_PATH)) { return null }
+  const rows = readFileSync(EXPERIMENTS_PATH, 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- experiments.jsonl is written only by this script, from ExperimentEntry values
+    .map((l) => JSON.parse(l) as ExperimentEntry)
+    .filter((e) => e.decision === 'champion' && (e.goldenVersion ?? 'v1') === goldenVersion && e.contract === contract && e.split === split)
+  let best: ExperimentEntry | null = null
+  for (const e of rows) {
+    if (!best || e.runs >= best.runs) { best = e }
+  }
+  return best
+}
+
 function resolveModelName(raw: string | null, fallback: string): string {
   if (!raw) { return fallback }
   if (raw === 'opus') { return JUDGE_MODEL }
@@ -1384,7 +1425,7 @@ async function main() {
   const decideVersion = getArg(args, '--decide')
   if (decideVersion) {
     if (!decisionArg) {
-      console.error('Usage: npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted [--golden v3] [--contract e2e-atomic] [--note "..."]')
+      console.error('Usage: npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted|inconclusive [--golden v3] [--contract e2e-atomic] [--note "..."]')
       process.exit(1)
     }
     applyDecision(decideVersion, decisionArg, getArg(args, '--golden'), oneOf(CONTRACTS, getArg(args, '--contract'), '--contract'), getArg(args, '--note'))
@@ -1403,7 +1444,7 @@ async function main() {
       'Usage: npm run eval:hillclimb -- --prompt <path> [--contract stage1|stage2-atomic|e2e-atomic] [--critic-prompt <path>] [--critic-model sonnet|opus] [--save-stage1a <path>] [--from-stage1a <path>] [--atomic-prompt <path>] [--atomic-model sonnet|opus] [--golden v2|v3] [--split dev|holdout|all] [--axis ...] [--only <term>] [--runs N] [--concurrency N] [--lint-only] [--log ...]',
     )
     console.error('       npm run eval:hillclimb -- --history [--golden v2|v3] [--contract stage1|stage2-atomic|e2e-atomic] [--axis <axis>]')
-    console.error('       npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted [--golden v3] [--contract <contract>] [--note "..."]')
+    console.error('       npm run eval:hillclimb -- --decide <version> --decision champion|kept|reverted|inconclusive [--golden v3] [--contract <contract>] [--note "..."]')
     process.exit(1)
   }
   if (contract === 'stage2-atomic' && !atomicPromptPath) {
@@ -1644,6 +1685,30 @@ async function main() {
     )
   }
 
+  // Noise floor (run-to-run SD of macro F1) and paired per-Concept difference vs. the ledger champion.
+  const perNodeF1: Record<string, number> = {}
+  for (const c of selected) {
+    perNodeF1[c.term] = Number(avg(flat.filter((s) => s.term === c.term).map((s) => s.f1)).toFixed(3))
+  }
+  const runF1s = allRunScores.map((scores) => Number(avg(scores.map((s) => s.f1)).toFixed(3)))
+  const noiseFloorSd = runs > 1 ? Number(sampleSd(runF1s).toFixed(4)) : undefined
+  if (noiseFloorSd !== undefined) {
+    const perConceptSd = avg(selected.map((c) => sampleSd(flat.filter((s) => s.term === c.term).map((s) => s.f1))))
+    console.log(
+      `Noise floor (${runs} runs): macro F1 per run = ${runF1s.map((f) => f.toFixed(3)).join(', ')}  |  SD = ${noiseFloorSd.toFixed(3)}  |  range = ${(Math.max(...runF1s) - Math.min(...runF1s)).toFixed(3)}  |  mean per-Concept SD = ${perConceptSd.toFixed(3)}`,
+    )
+  }
+  const versionName = getArg(args, '--version') ?? basename(resolvedPrompt, '.txt')
+  const champion = onlyArg ? null : findChampion(goldenVersion, contract, splitArg)
+  const vsChampion = champion && champion.version !== versionName ? pairedDelta(perNodeF1, champion.perNodeF1) : null
+  if (champion && vsChampion) {
+    const conclusive = Math.abs(vsChampion.delta) > 2 * vsChampion.se
+    const sign = vsChampion.delta >= 0 ? '+' : ''
+    console.log(
+      `Δ F1 vs champion "${champion.version}" (paired, n=${vsChampion.n}, champion runs=${champion.runs}): ${sign}${vsChampion.delta.toFixed(3)} ± ${vsChampion.se.toFixed(3)} SE  ->  ${conclusive ? 'outside' : 'INSIDE'} 2 SE${conclusive ? '' : ' (decision should be "inconclusive" unless another metric decides it)'}`,
+    )
+  }
+
   // Print detailed error diffs for the last run (only for dev or explicit --only, to keep holdout blind unless requested).
   if (splitArg !== 'holdout' || args.includes('--show-diffs')) {
     const last = allRunScores.at(-1) ?? []
@@ -1688,15 +1753,11 @@ async function main() {
   console.log(`\nSaved detailed run -> ${runFile}`)
 
   if (args.includes('--log')) {
-    const perNodeF1: Record<string, number> = {}
-    for (const c of selected) {
-      perNodeF1[c.term] = Number(avg(flat.filter((s) => s.term === c.term).map((s) => s.f1)).toFixed(3))
-    }
     const entry: ExperimentEntry = {
       timestamp: new Date().toISOString(),
       goldenVersion,
       contract,
-      version: getArg(args, '--version') ?? basename(resolvedPrompt, '.txt'),
+      version: versionName,
       parent: getArg(args, '--parent'),
       promptFile: promptPath ?? atomicPromptPath ?? '',
       promptWords,
@@ -1727,6 +1788,11 @@ async function main() {
       avgInputTokens: Math.round(avgTotalIn),
       avgOutputTokens: Math.round(avgTotalOut),
       perNodeF1,
+      runF1s,
+      noiseFloorSd,
+      championVersion: champion && vsChampion ? champion.version : undefined,
+      deltaF1VsChampion: vsChampion ? Number(vsChampion.delta.toFixed(4)) : undefined,
+      deltaF1Se: vsChampion ? Number(vsChampion.se.toFixed(4)) : undefined,
     }
     appendFileSync(EXPERIMENTS_PATH, `${JSON.stringify(entry)}\n`)
     console.log(`Logged experiment "${entry.version}" (golden=${goldenVersion}) -> ${EXPERIMENTS_PATH}`)
