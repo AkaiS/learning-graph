@@ -1,0 +1,37 @@
+# Learning Graph verification map
+
+This directory is the maintained list of Learning Graph's user-facing features and how to verify each one. Read this index before you drive the app. Then use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- A run launched with `scripts/launch.sh`. The app is at `WEB_URL` (default `http://localhost:5273`) and the API at `API_URL` (default `http://localhost:3101/api`). Both values are in `RUN_DIR/state/instance.env`.
+- `scripts/doctor.sh RUN_DIR` prints no `FAIL` line.
+- The database starts empty: 0 nodes, 0 edges, 0 domains, no feedback. There is no login.
+- Never drive the user's instance on 5173 or 3001.
+
+## Driving conventions
+
+- Start each journey from the page load at `WEB_URL`.
+- Locate elements by role and accessible name, placeholder, or visible text, using the strings in the feature files. Graph nodes are the one exception: use `.react-flow__node` filtered by text.
+- Concept terms for fixtures start with `Qzxv`. Wikipedia has no match for them, so nodes stay article-less and no Claude call starts.
+- Copy quoted UI strings exactly. Some contain typographic characters: `…`, `“ ”`.
+
+## Proof and skip reporting
+
+- Capture a screenshot and an ARIA snapshot after each user action that changes state.
+- Read the stored result back through a `GET` on the API and save the JSON. The UI alone is not proof.
+- Record which entry point you used. Do not report an entry point as verified when you drove a different one.
+- If you skip a path because it calls Claude or Wikipedia, report it as skipped and give that reason.
+
+## Feature entry contract
+
+Each feature file starts with an H1 and one paragraph that describes the behavior. It then has exactly four H2 sections, in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with Playwright`, `Gotchas`.
+
+## Features
+
+- [Concepts and notes](./concept-notes.md): add a concept from the graph toolbar, write Notes and Questions, rename it, and check that they persist. Journey: `journeys/concept-notes.mjs`. **Verified.**
+- [Feedback issues](./feedback.md): save an issue from the header with the current selection as context. Journey: `journeys/feedback.mjs`. **Verified.**
+- [Wikipedia reader](./reader.md): search, open an article, navigate back and forward, add the article or a selected phrase as a node. Not yet driven.
+- [Edges and graph views](./edges.md): connect two concepts, describe, reverse and delete the edge, switch between `My edges` and `Prerequisites`. Not yet driven.
+
+Not in this seed map: Domains (`Manage domains` dialog, `Domain` select), To do and Practice tabs, Prerequisite suggestions, the `Check` judgment, `I understand this` and gap checks, and Question answering. Every one of these except Domains calls the Claude Agent SDK.

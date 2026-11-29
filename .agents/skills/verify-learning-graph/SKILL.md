@@ -1,0 +1,113 @@
+---
+name: verify-learning-graph
+description: Launch an isolated Learning Graph instance (Vite React web UI + Hono API on a fresh SQLite file), drive user journeys in a headless browser, and keep screenshot, ARIA and API evidence. Use to confirm a change to the reader, graph, node panel, or feedback UI works in the real app, not only in typecheck or evals.
+---
+
+# Verify Learning Graph
+
+Learning Graph is a web UI. The browser page at the Vite port is the primary interface. The Hono API under `/api` is the secondary interface, and you use it only to read back stored state as proof. There is no CLI.
+
+Every run gets its own directory `.verify-runs/<RUN_ID>/` (gitignored):
+
+- `state/` holds the SQLite file, PIDs, logs and `instance.env`. `scripts/stop.sh` deletes it.
+- `evidence/` holds screenshots, ARIA snapshots, API JSON and journey logs. Nothing deletes it.
+
+All paths below are relative to the repository root. `S=.agents/skills/verify-learning-graph`.
+
+## Never touch the user's instance
+
+The user's own `npm run dev` listens on 5173 (web) and 3001 (API) and writes `data/learning-graph.db`. Do not drive it, stop it, or read or write that database. Verification runs default to web 5273 and API 3101 and set `LG_DB_PATH` to the run's own file. If you need a second concurrent run, set `VERIFY_WEB_PORT` and `VERIFY_API_PORT` to other free ports.
+
+## One-time setup
+
+```bash
+$S/scripts/setup-browser.sh
+```
+
+This installs `playwright-core@1.65.1` into `.verify-runs/.tools/`. It does not change `package.json`. The journeys drive the installed Google Chrome (`channel: 'chrome'`, headless), so no browser download is needed. The script fails if `/Applications/Google Chrome.app` is missing.
+
+## Launch
+
+```bash
+$S/scripts/launch.sh verify-$(date +%s)
+```
+
+The script:
+
+1. Refuses to start if the web or API port is already listening.
+2. Starts the API with the same loader and instrumentation flags as `npm run dev:api`, but without `watch`, and with `LG_DB_PATH=<run>/state/learning-graph.db`, `API_PORT`, and `LOGFIRE_ENVIRONMENT=verify`. That environment name keeps the run's traces separate in Logfire.
+3. Starts `vite --port <web> --strictPort` with `API_PORT` set, so the `/api` proxy in `vite.config.ts` targets this run's API.
+4. Waits up to 60 s for readiness. Readiness means `GET /api/graph` answers on the API port, answers again through the web proxy, and the web port serves `index.html`. The migrations in `server/db.ts` run before the API listens, so the first `/api/graph` response means the schema is ready.
+5. Prints the run directory on its last line. Pass it to every later command as `RUN_DIR`.
+
+A fresh database has 0 nodes, 0 edges and 0 domains. There is no seed data and no login. Each journey creates its own fixtures.
+
+## Doctor
+
+```bash
+$S/scripts/doctor.sh "$RUN_DIR"
+```
+
+This check is read-only. It prints the run id, git revision and database path. It then checks that both recorded PIDs are alive, that the process listening on each port descends from this run's PID, that the API log names this run's port, that `/api/graph` answers directly and through the proxy with identical bodies, and it prints the node, edge and domain counts. Run it before driving, and again whenever behavior surprises you. A `FAIL` line means stop and read `state/api.log` and `state/web.log`.
+
+## Drive
+
+The required capability is a browser control that can navigate, fill fields, click by accessible role and name, take screenshots, and dump ARIA snapshots. The proven control is Playwright (`scripts/lib.mjs`). Journeys are Node scripts that take `RUN_DIR`:
+
+```bash
+node $S/journeys/concept-notes.mjs "$RUN_DIR"
+node $S/journeys/feedback.mjs "$RUN_DIR"
+```
+
+Exit code 0 means every expectation held. `evidence/<feature>/journey.log` ends with `RESULT pass` or `RESULT fail`. On a failure the script saves `NN-failure.png` and `NN-failure.aria.yml`.
+
+For a journey that has no script yet, follow the feature file in `features/` and write a script in `journeys/` on the model of `concept-notes.mjs`. Use `getByRole`, `getByPlaceholder` and `getByText` with the strings listed in the feature file. The one exception is graph nodes: React Flow nodes have no role, so select them with `.react-flow__node` filtered by `hasText`.
+
+An alternative control is the T3 Code `preview_*` tools on `http://localhost:<web port>`. `preview_evaluate` works on a hidden tab. `preview_snapshot` and `preview_act` fail with "not producing screenshot frames" unless the T3 Code window is visible. Do not use the T3 preview tools unless the window is visible.
+
+Read `features/README.md` before driving. It holds the feature index and its conventions.
+
+## Evidence
+
+Each journey writes to `RUN_DIR/evidence/<feature>/`:
+
+- `NN-<step>.png` and `NN-<step>.aria.yml`: one pair per captured state, numbered in order.
+- `api_<route>.json`: the stored state read back through the API after the UI journey. Every journey must read back what the UI wrote. A visible toast is not enough proof.
+- `journey.log`: the steps, browser console errors, page errors, and the result.
+
+`stop.sh` copies `api.log` and `web.log` into `evidence/`.
+
+Do not create state through `POST /api/...` and then claim that a UI journey works. Use the API only to read state back, or to arrange a precondition that the feature file names as such.
+
+## External calls a journey can trigger
+
+- **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article.
+- **Claude Agent SDK (the user's subscription).** These actions start Claude calls:
+  - opening the Notes tab of a node that has an article (`prefetchComponents`)
+  - saving a Note on such a node (`prefetchGapCheck`)
+  - `Check`, `I understand this`, `Suggest prerequisites`, answering a Question, and Practice grading
+
+  Use concept terms with no Wikipedia match (the journeys use terms that start with `Qzxv`). With such a term, the node keeps `articleTitle: null` and no Claude call starts. Run a journey that calls Claude only when the task is about that feature.
+
+## Cleanup
+
+```bash
+$S/scripts/stop.sh "$RUN_DIR"
+ls "$RUN_DIR/evidence"
+```
+
+`stop.sh` kills only the child trees of the two PIDs recorded in `state/` (npx → node), copies the logs to `evidence/`, and deletes `state/`, including the SQLite file. That database is the only place fixtures exist, so deleting it is the fixture cleanup. Confirm with `lsof -nP -iTCP:<port> -sTCP:LISTEN` that both ports are free and that 5173 and 3001 are still in use if they were before. Then confirm that the evidence files you report still exist. Remove `.verify-runs/<RUN_ID>/` only when the user no longer needs the evidence. `.verify-runs/.tools/` stays for the next run.
+
+## Helpers
+
+| Script | Invocation | Exercised |
+| --- | --- | --- |
+| `scripts/setup-browser.sh` | once per machine | yes |
+| `scripts/launch.sh [RUN_ID]` | env `VERIFY_WEB_PORT`, `VERIFY_API_PORT` | yes |
+| `scripts/doctor.sh RUN_DIR` | read-only | yes |
+| `scripts/stop.sh RUN_DIR` | | yes |
+| `scripts/lib.mjs` | imported by journeys | yes |
+| `journeys/concept-notes.mjs RUN_DIR` | | yes |
+| `journeys/feedback.mjs RUN_DIR` | | yes |
+
+Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

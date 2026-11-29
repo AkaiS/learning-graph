@@ -55,5 +55,8 @@ evals/components/runs/
 # Test coverage
 coverage/
 
+# Verification runs (verify-learning-graph skill)
+.verify-runs/
+
 # TLC output from npm run verify:prerequisites
 verification/prerequisites/out/

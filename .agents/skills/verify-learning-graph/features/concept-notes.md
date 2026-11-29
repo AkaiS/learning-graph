@@ -1,0 +1,43 @@
+# Concepts and notes
+
+A user adds a concept node to the graph, and it becomes selected in the bottom `Selection` tab. There the user writes Notes (their own explanation) and Questions on it, and can rename it. Entries persist across a reload.
+
+## Sub-features
+
+- `concept-add` adds a node from the graph toolbar and selects it.
+- `note-save` saves a Note with the `Save` button or with Enter. Shift+Enter inserts a line break instead.
+- `question-save` saves a Question in the `Questions` tab.
+- `concept-rename` renames the node in the `Concept name` field. Enter or blur commits the new name.
+- `entry-delete` deletes an entry with its `Delete` button.
+- `persist` shows the node and its entries again after a reload.
+
+## How to get to it (user POV)
+
+- Type in the `New concept` field at the top left of the graph, then click `Add` or press Enter.
+- Alternatively, from the reader: the `Node` button, or `Add as node` on a text selection. See [reader.md](./reader.md).
+- Click an existing node in the graph to select it.
+
+## Driving it with Playwright
+
+Preconditions:
+
+- A fresh run, and doctor reports no `FAIL`.
+- No node named `Qzxv verify concept` exists.
+
+Steps:
+
+- **Add concept.** `getByPlaceholder('New concept').fill('Qzxv verify concept')`, then `getByRole('button', { name: 'Add', exact: true }).click()`. A node with that text appears in the graph, and `getByRole('textbox', { name: 'Concept name' })` has that value.
+- **Save note.** `getByRole('tab', { name: /^Notes/ }).click()`. Then fill `getByPlaceholder('Write what you understand about Qzxv verify concept in your own words…')` and click `getByRole('button', { name: 'Save', exact: true })`. The note text appears as a paragraph, and the tab is named `Notes 1`.
+- **Persist.** `page.reload()`, then click `.react-flow__node` with text `Qzxv verify concept`, then the `Notes` tab. The note is still shown.
+- **Stored state.** `GET /api/graph` lists the node with `articleTitle: null`. `GET /api/nodes/<id>/explanations` returns the one note.
+- **Question.** Not scripted. Click `getByRole('tab', { name: /^Questions/ })` and fill `Ask a question about Qzxv verify concept…`. The tab becomes `Questions 1`. Read it back with `GET /api/nodes/<id>/questions`.
+- **Rename.** Not scripted. Fill `Concept name` and press Enter. The graph node text changes, and `GET /api/graph` shows the new `term`.
+
+Driven end to end by `journeys/concept-notes.mjs` (add, Note, persist, stored state). The Question, rename and delete steps have not been driven yet.
+
+## Gotchas
+
+- The tab's accessible name includes its count (`Notes 0`, `Notes 1`). Match it with `/^Notes/`, or wait for `Notes 1` exactly. Reading `innerText` immediately after `Save` can return the old count.
+- If a term matches a Wikipedia article, `POST /api/edges/suggest` links the node to that article in the background. After that, opening its Notes tab or saving a Note starts Claude extraction and gap checks.
+- The `To do (N)` count changes as nodes and notes are added. It read `To do (1)` after the journey. Do not assert a fixed count.
+- `Check` under a Note and `I understand this` call Claude. They are outside this journey.
