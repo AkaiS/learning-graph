@@ -14,6 +14,7 @@ import type { Article, GraphNode, SourceAnchor } from '@/api'
 import { TitleSearch } from '@/components/TitleSearch'
 import { Button } from '@/components/ui/button'
 import { cleanArticle } from '@/lib/cleanArticle'
+import { formatMath, normalize } from '../../shared/articleText'
 import { errorMessage } from '../../shared/errorMessage'
 
 const LAST_ARTICLE_KEY = 'lg:lastArticle'
@@ -388,7 +389,7 @@ function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string;
   const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
   if (para) { scopes.push(para) }
   scopes.push(root)
-  const wanted = quote.replaceAll(/\s+/g, ' ').trim()
+  const wanted = normalize(quote)
   for (const scope of scopes) {
     const range = findText(scope, wanted)
     if (!range) { continue }
@@ -430,7 +431,7 @@ function findText(scope: HTMLElement, wanted: string): Range | null {
     if (node.matches('.lg-math')) {
       // data-latex and data-display, as dataset.latex and dataset.display read them.
       const latex = node.getAttribute('data-latex') ?? ''
-      const token = node.getAttribute('data-display') ? ` \\[${latex}\\] ` : `\\(${latex}\\)`
+      const token = formatMath(latex, Boolean(node.getAttribute('data-display')))
       for (const ch of token) { push(ch, { element: node }) }
       return
     }

@@ -15,6 +15,7 @@
     "eval:components": "tsx evals/components/eval.ts",
     "eval:hillclimb": "tsx evals/components/hillclimb.ts",
     "verify:prerequisites": "tsx verification/prerequisites/check.ts",
+    "test": "node --test server/*.test.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {

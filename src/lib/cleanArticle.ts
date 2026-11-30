@@ -1,5 +1,11 @@
 import DOMPurify from 'dompurify'
 import katex from 'katex'
+import {
+  FOLDED_SECTIONS,
+  isDisplayMathElement,
+  normalize,
+  parseMathDataMw,
+} from '../../shared/articleText'
 
 // Navigation boxes, maintenance notices, and other page furniture that
 // clutters a single reading column.
@@ -18,19 +24,6 @@ const REMOVE = [
   '.noprint.portal',
   '[role="navigation"]',
 ]
-
-// End-of-article sections that are folded instead of shown in full.
-const FOLD_SECTIONS = new Set([
-  'notes',
-  'references',
-  'citations',
-  'sources',
-  'bibliography',
-  'further reading',
-  'external links',
-  'footnotes',
-  'works cited',
-])
 
 export function cleanArticle(rawHtml: string): string {
   const clean = DOMPurify.sanitize(rawHtml, {
@@ -59,8 +52,8 @@ export function cleanArticle(rawHtml: string): string {
 
   root.querySelectorAll('section').forEach((section) => {
     const heading = section.querySelector(':scope > h2')
-    const name = heading?.textContent?.trim().toLowerCase()
-    if (!heading || !name || !FOLD_SECTIONS.has(name)) { return }
+    const name = heading?.textContent ? normalize(heading.textContent).toLowerCase() : ''
+    if (!heading || !name || !FOLDED_SECTIONS.has(name)) { return }
     const details = doc.createElement('details')
     details.className = 'lg-folded'
     const summary = doc.createElement('summary')
@@ -87,7 +80,7 @@ function renderMath(root: HTMLElement) {
   root.querySelectorAll('math').forEach((el) => {
     const latex = mathSource(el)
     if (!latex) { return }
-    const display = el.getAttribute('display') === 'block' || el.classList.contains('mwe-math-element-block')
+    const display = isDisplayMathElement(el)
     const span = el.ownerDocument.createElement('span')
     span.className = display ? 'lg-math lg-math-display' : 'lg-math'
     span.dataset.latex = latex
@@ -111,16 +104,5 @@ function mathSource(el: Element): string | null {
     !el.hasAttribute('data-mw') && about
       ? el.ownerDocument.querySelector(`[about="${CSS.escape(about)}"][data-mw]`)
       : el
-  try {
-    const data: unknown = JSON.parse(holder?.getAttribute('data-mw') ?? '')
-    const src = isMathData(data) ? data.body?.extsrc : null
-    return typeof src === 'string' && src.trim() ? src.replaceAll(/\s+/g, ' ').trim() : null
-  } catch {
-    return null
-  }
-}
-
-// data-mw of a <math> extension: { name: 'math', body: { extsrc: '<LaTeX>' } }.
-function isMathData(data: unknown): data is { name: 'math'; body?: { extsrc?: unknown } } {
-  return typeof data === 'object' && data !== null && 'name' in data && data.name === 'math'
+  return parseMathDataMw(holder?.getAttribute('data-mw'))
 }
