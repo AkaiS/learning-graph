@@ -1,5 +1,14 @@
 import { NodeType, parse } from 'node-html-parser'
 import type { HTMLElement, Node, TextNode } from 'node-html-parser'
+import {
+  formatMath,
+  isDisplayMathElement,
+  normalize,
+  parseMathDataMw,
+  SKIPPED_SECTIONS,
+} from '../shared/articleText.ts'
+
+export { normalize, SKIPPED_SECTIONS }
 
 // The readable text of a cached Parsoid article, one entry per paragraph or
 // list item. The judge reads these and must quote from them; the id is the
@@ -9,20 +18,6 @@ export interface Paragraph {
   section: string
   text: string
 }
-
-// Sections that list sources rather than state facts. Same list the reader folds.
-export const SKIPPED_SECTIONS = new Set([
-  'notes',
-  'references',
-  'citations',
-  'sources',
-  'bibliography',
-  'further reading',
-  'external links',
-  'footnotes',
-  'works cited',
-  'see also',
-])
 
 // Containers whose text is not running prose.
 export const SKIPPED_CONTAINERS = 'table, figure, .navbox, .infobox, .sidebar, .hatnote, .reflist, .mw-references-wrap, .metadata'
@@ -67,7 +62,7 @@ function textOf(node: Node): string {
   if (node.classList.contains('mw-ref')) { return '' }
   if (node.tagName === 'MATH') {
     const latex = mathSource(node)
-    if (latex) { return isDisplayMath(node) ? ` \\[${latex}\\] ` : `\\(${latex}\\)` }
+    if (latex) { return formatMath(latex, isDisplayMath(node)) }
     return node.textContent
   }
   return node.childNodes.map(textOf).join('')
@@ -84,22 +79,11 @@ export function mathSource(el: HTMLElement): string | null {
     while (root.parentNode) { root = root.parentNode }
     holder = root.querySelector(`[about="${about}"][data-mw]`)
   }
-  try {
-    const data: unknown = JSON.parse(holder?.getAttribute('data-mw') ?? '')
-    const body = typeof data === 'object' && data !== null && 'name' in data && data.name === 'math' && 'body' in data ? data.body : null
-    const src = typeof body === 'object' && body !== null && 'extsrc' in body ? body.extsrc : null
-    return typeof src === 'string' && src.trim() ? normalize(src) : null
-  } catch {
-    return null
-  }
+  return parseMathDataMw(holder?.getAttribute('data-mw'))
 }
 
 export function isDisplayMath(el: HTMLElement): boolean {
-  return el.getAttribute('display') === 'block' || el.classList.contains('mwe-math-element-block')
-}
-
-export function normalize(s: string): string {
-  return s.replaceAll(/\s+/g, ' ').trim()
+  return isDisplayMathElement(el)
 }
 
 export function sectionTitle(el: HTMLElement): string {
