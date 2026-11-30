@@ -1,38 +1,34 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { EntryKind, NodeEntry, SourceAnchor } from '@/api'
-import type { useChecks } from '@/components/Judgment'
+import { useChecks } from '@/components/Judgment'
 import { errorMessage } from '../../../shared/errorMessage'
 
 export type Entries = Record<EntryKind, Array<NodeEntry>>
-export type SetEntries = Dispatch<SetStateAction<Entries>>
+type EntriesUpdate = (e: Entries) => Entries
+
+// The mounted list for each node id. A judge, answer or delete call can finish after the
+// user left the node and came back, and its result belongs on the remounted list.
+const shownLists = new Map<string, (update: EntriesUpdate) => void>()
+
+function updateShown(nodeId: string, update: EntriesUpdate) {
+  shownLists.get(nodeId)?.(update)
+}
 
 interface Options {
   nodeId: string
   activeDomainId: string | null
-  checks: ReturnType<typeof useChecks>
   onExplanationsChanged: () => void
-  // setEntries of the panel mounted now. A judge, answer or delete call can finish after
-  // the user left the node and came back, and its result belongs on the remounted list.
-  shownEntriesRef: RefObject<SetEntries | null>
 }
 
 // The selected node's notes and questions, loaded once per mount.
-export function useNodeEntries({ nodeId, activeDomainId, checks, onExplanationsChanged, shownEntriesRef }: Options) {
+export function useNodeEntries({ nodeId, activeDomainId, onExplanationsChanged }: Options) {
   const [entries, setEntries] = useState<Entries>({ explanations: [], questions: [] })
   const [error, setError] = useState<string | null>(null)
+  const checks = useChecks()
   const listRef = useRef<HTMLDivElement>(null)
   // The entry saved last, scrolled into view once it renders.
   const savedId = useRef<string | null>(null)
-
-  useLayoutEffect(() => {
-    shownEntriesRef.current = setEntries
-    return () => {
-      shownEntriesRef.current = null
-    }
-  }, [shownEntriesRef])
-  const updateShown: SetEntries = (update) => shownEntriesRef.current?.(update)
 
   useEffect(() => {
     if (!savedId.current) { return }
@@ -44,11 +40,25 @@ export function useNodeEntries({ nodeId, activeDomainId, checks, onExplanationsC
 
   useEffect(() => {
     let cancelled = false
+    // Updates that arrive before the list loads, applied onto the loaded list.
+    let pending: Array<EntriesUpdate> | null = []
+    const receive = (update: EntriesUpdate) => (pending ? pending.push(update) : setEntries(update))
+    shownLists.set(nodeId, receive)
+    function flush(loaded: Entries) {
+      const updates = pending ?? []
+      pending = null
+      setEntries(updates.reduce((e, update) => update(e), loaded))
+    }
     Promise.all([api.listEntries('explanations', nodeId, activeDomainId), api.listEntries('questions', nodeId)])
-      .then(([explanations, questions]) => !cancelled && setEntries({ explanations, questions }))
-      .catch((error_: unknown) => !cancelled && setError(errorMessage(error_)))
+      .then(([explanations, questions]) => !cancelled && flush({ explanations, questions }))
+      .catch((error_: unknown) => {
+        if (cancelled) { return }
+        flush({ explanations: [], questions: [] })
+        setError(errorMessage(error_))
+      })
     return () => {
       cancelled = true
+      if (shownLists.get(nodeId) === receive) { shownLists.delete(nodeId) }
     }
   }, [nodeId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -57,7 +67,7 @@ export function useNodeEntries({ nodeId, activeDomainId, checks, onExplanationsC
       id,
       () => api.judgeExplanation(id),
       (judgment) => {
-        updateShown((e) => ({
+        updateShown(nodeId, (e) => ({
           ...e,
           explanations: e.explanations.map((y) => (y.id === id ? { ...y, judgment } : y)),
         }))
@@ -71,7 +81,7 @@ export function useNodeEntries({ nodeId, activeDomainId, checks, onExplanationsC
       id,
       () => api.answerQuestion(id),
       (answer) =>
-        updateShown((e) => ({
+        updateShown(nodeId, (e) => ({
           ...e,
           questions: e.questions.map((y) => (y.id === id ? { ...y, answer } : y)),
         })),
@@ -106,9 +116,9 @@ export function useNodeEntries({ nodeId, activeDomainId, checks, onExplanationsC
   async function remove(kind: EntryKind, id: string) {
     if (!window.confirm(`Delete this ${kind === 'questions' ? 'question' : 'note'}?`)) { return }
     await api.deleteEntry(kind, id)
-    updateShown((e) => ({ ...e, [kind]: e[kind].filter((x) => x.id !== id) }))
+    updateShown(nodeId, (e) => ({ ...e, [kind]: e[kind].filter((x) => x.id !== id) }))
     if (kind === 'explanations') { onExplanationsChanged() }
   }
 
-  return { entries, error, listRef, save, remove, checkExplanation, answerQuestion }
+  return { entries, error, listRef, checks, save, remove, checkExplanation, answerQuestion }
 }

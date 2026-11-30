@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { Domain, GapCheck, GraphEdge, GraphNode, Judgment, Practice, Prerequisite } from '@/api'
+import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite } from '@/api'
 import { errorMessage } from '../../shared/errorMessage'
 
 // "nodeId:articleTitle" for every node with an article.
@@ -24,6 +24,8 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
   const [prerequisiteError, setPrerequisiteError] = useState<string | null>(null)
+  const [checkingGapNodes, setCheckingGapNodes] = useState<Set<string>>(() => new Set())
+  const [gapCheckErrors, setGapCheckErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   async function run<T>(fn: () => Promise<T>) {
@@ -132,6 +134,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       await Promise.all(ids.map((id) => api.deleteNode(id)))
       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
+      setGapCheckErrors((errs) => Object.fromEntries(Object.entries(errs).filter(([id]) => !ids.includes(id))))
       onDeleted()
       setPrerequisites(await api.listPrerequisites())
       setDomains((await api.getGraph()).domains)
@@ -156,16 +159,43 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     })
   }
 
+  function clearGapError(id: string) {
+    setGapCheckErrors(({ [id]: _old, ...rest }) => rest)
+  }
+
   function claimUnderstanding(id: string, claimed: boolean) {
+    clearGapError(id)
     void run(async () => {
       replaceNode(await (claimed ? api.claimUnderstanding(id) : api.withdrawClaim(id)))
       refreshPractice()
     })
   }
 
-  function recordGapCheck(id: string, gapCheck: GapCheck | null) {
-    setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastGapCheck: gapCheck } : n)))
-    refreshPractice()
+  // Runs before a claim. Kept here, not in NodePanel, so the result lands even if the
+  // panel unmounts meanwhile. A call for a node that has one in flight is ignored.
+  const gapChecksInFlight = useRef(new Set<string>())
+  async function checkGaps(id: string, domainId: string | null) {
+    if (gapChecksInFlight.current.has(id)) { return }
+    gapChecksInFlight.current.add(id)
+    clearGapError(id)
+    setCheckingGapNodes((prev) => new Set(prev).add(id))
+    try {
+      const result = await api.checkGaps(id, domainId)
+      const gapCheck = result.gaps.length === 0 ? null : result
+      setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastGapCheck: gapCheck } : n)))
+      // claimUnderstanding refreshes practice once the claim is stored.
+      if (gapCheck) { refreshPractice() }
+      else { claimUnderstanding(id, true) }
+    } catch (error_) {
+      setGapCheckErrors((errs) => ({ ...errs, [id]: errorMessage(error_) }))
+    } finally {
+      gapChecksInFlight.current.delete(id)
+      setCheckingGapNodes((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+    }
   }
 
   function createEdge(sourceId: string, targetId: string, onCreated: (edge: GraphEdge) => void) {
@@ -236,6 +266,8 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     prerequisites,
     prerequisiteBusy,
     prerequisiteError,
+    checkingGapNodes,
+    gapCheckErrors,
     error,
     addNode,
     renameNode,
@@ -245,7 +277,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     linkArticle,
     resolveNodeArticle,
     claimUnderstanding,
-    recordGapCheck,
+    checkGaps,
     createEdge,
     patchEdge,
     deleteEdges,
