@@ -194,18 +194,21 @@ function ChallengeView({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     onChallengeOpen(true)
     api
-      .startChallenge(target.targetKind, target.targetId)
+      .startChallenge(target.targetKind, target.targetId, controller.signal)
       .then((c) => {
-        if (cancelled) { return }
+        if (controller.signal.aborted) { return }
         setChallenge(c)
         if (c.result) { onChallengeOpen(false) }
       })
-      .catch((error_: unknown) => !cancelled && setError(errorMessage(error_)))
+      .catch((error_: unknown) => {
+        if (controller.signal.aborted) { return }
+        setError(errorMessage(error_))
+      })
     return () => {
-      cancelled = true
+      controller.abort()
       onChallengeOpen(false)
     }
   }, [target.targetKind, target.targetId, onChallengeOpen])

@@ -130,6 +130,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   }
 
   function deleteNodes(ids: Array<string>, onDeleted: () => void) {
+    for (const id of ids) { gapChecksInFlight.current.get(id)?.abort() }
     void run(async () => {
       await Promise.all(ids.map((id) => api.deleteNode(id)))
       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
@@ -142,6 +143,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   }
 
   function linkArticle(id: string, articleTitle: string | null) {
+    gapChecksInFlight.current.get(id)?.abort()
     return run(async () => {
       replaceNode(await api.updateNode(id, { articleTitle }))
       if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
@@ -173,23 +175,33 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
 
   // Runs before a claim. Kept here, not in NodePanel, so the result lands even if the
   // panel unmounts meanwhile. A call for a node that has one in flight is ignored.
-  const gapChecksInFlight = useRef(new Set<string>())
+  const gapChecksInFlight = useRef(new Map<string, AbortController>())
+  useEffect(() => {
+    const inflight = gapChecksInFlight.current
+    return () => {
+      for (const controller of inflight.values()) { controller.abort() }
+      inflight.clear()
+    }
+  }, [])
   async function checkGaps(id: string, domainId: string | null) {
     if (gapChecksInFlight.current.has(id)) { return }
-    gapChecksInFlight.current.add(id)
+    const controller = new AbortController()
+    gapChecksInFlight.current.set(id, controller)
     clearGapError(id)
     setCheckingGapNodes((prev) => new Set(prev).add(id))
     try {
-      const result = await api.checkGaps(id, domainId)
+      const result = await api.checkGaps(id, domainId, controller.signal)
+      if (controller.signal.aborted) { return }
       const gapCheck = result.gaps.length === 0 ? null : result
       setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastGapCheck: gapCheck } : n)))
       // claimUnderstanding refreshes practice once the claim is stored.
       if (gapCheck) { refreshPractice() }
       else { claimUnderstanding(id, true) }
     } catch (error_) {
+      if (controller.signal.aborted) { return }
       setGapCheckErrors((errs) => ({ ...errs, [id]: errorMessage(error_) }))
     } finally {
-      gapChecksInFlight.current.delete(id)
+      if (gapChecksInFlight.current.get(id) === controller) { gapChecksInFlight.current.delete(id) }
       setCheckingGapNodes((prev) => {
         const next = new Set(prev)
         next.delete(id)

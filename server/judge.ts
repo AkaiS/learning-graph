@@ -3,6 +3,8 @@ import type { JsonSchemaOutputFormat, McpSdkServerConfigWithInstance, SDKAssista
 import type { Span } from '@opentelemetry/api'
 import { span as logfireSpan, warning } from '@pydantic/logfire-node'
 import type { JudgedPassage, Verdict } from '../shared/types.ts'
+import { agentLimiter, createAbortError, isAbortError } from './agentLimiter.ts'
+import type { AgentPriority } from './agentLimiter.ts'
 import { articleParagraphs, normalize } from './articleText.ts'
 import type { Paragraph } from './articleText.ts'
 import { getArticle } from './wikipedia.ts'
@@ -200,10 +202,19 @@ export interface AgentUsage {
   outputTokens: number
 }
 
-export interface AgentExtraOptions {
+export type { AgentPriority } from './agentLimiter.ts'
+
+export interface AgentCallOptions {
+  priority?: AgentPriority
+  signal?: AbortSignal
+  onQueued?: (promote: () => void) => void
+}
+
+export interface AgentExtraOptions extends AgentCallOptions {
   mcpServers?: Record<string, McpSdkServerConfigWithInstance>
   allowedTools?: Array<string>
   maxTurns?: number
+  spawnClaudeCodeProcess?: NonNullable<Parameters<typeof query>[0]['options']>['spawnClaudeCodeProcess']
 }
 
 // One structured-output call through the Agent SDK, optionally with in-process MCP tools, returning exact usage/cost metrics.
@@ -214,64 +225,103 @@ export async function askAgentWithUsage<T>(
   model: string = JUDGE_MODEL,
   extraOptions?: AgentExtraOptions,
 ): Promise<{ output: T; usage: AgentUsage }> {
-  // env replaces the subprocess environment. Dropping ANTHROPIC_API_KEY keeps the
-  // call on the Claude Code subscription login instead of API-key billing.
-  const { ANTHROPIC_API_KEY: _key, ...env } = process.env
-  const options: Parameters<typeof query>[0]['options'] = {
-    model,
-    systemPrompt,
-    tools: [],
-    settingSources: [],
-    persistSession: false,
-    // A structured-output call takes 2 turns when the first StructuredOutput call validates.
-    // Sonnet sometimes needs a retry (4 turns), which failed at maxTurns 3.
-    maxTurns: extraOptions?.maxTurns ?? 6,
-    outputFormat: { type: 'json_schema', schema },
-    env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
-  }
-  if (extraOptions?.mcpServers) { options.mcpServers = extraOptions.mcpServers }
-  if (extraOptions?.allowedTools) { options.allowedTools = extraOptions.allowedTools }
-  const run = query({ prompt, options })
-  // The span records the model, turn count, token counts and cost. When a call needs more than
-  // CLEAN_TURNS turns or fails, it also records the prompt and the transcript (see recordRetry).
-  return logfireSpan('askAgent {gen_ai.request.model}', {
-    attributes: { 'gen_ai.request.model': model, 'gen_ai.system': 'anthropic' },
-    callback: async (span) => {
-      const transcript: Array<TranscriptEntry> = []
-      for await (const message of run) {
-        if (message.type === 'assistant' || message.type === 'user') {
-          if (message.parent_tool_use_id === null) { transcript.push(...transcriptEntries(message)) }
-          continue
-        }
-        if (message.type !== 'result') { continue }
-        span.setAttributes({
-          'agent.result': message.subtype,
-          'agent.num_turns': message.num_turns,
-          'agent.duration_ms': message.duration_ms,
-          'agent.total_cost_usd': message.total_cost_usd,
-          'gen_ai.usage.input_tokens': message.usage.input_tokens,
-          'gen_ai.usage.output_tokens': message.usage.output_tokens,
-        })
-        if (message.subtype !== 'success' || message.num_turns > CLEAN_TURNS) {
-          recordRetry(span, { model, subtype: message.subtype, numTurns: message.num_turns, systemPrompt, prompt, transcript })
-        }
-        if (message.subtype !== 'success') { throw new Error(`Agent call failed: ${message.subtype}`) }
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK validated structured_output against `schema`; callers pick T to match that schema
-        const out = message.structured_output as T | undefined
-        if (!out) { throw new Error('Agent returned no structured output') }
-        return {
-          output: out,
-          usage: {
-            durationMs: message.duration_ms ?? 0,
-            costUsd: message.total_cost_usd ?? 0,
-            inputTokens: message.usage?.input_tokens ?? 0,
-            outputTokens: message.usage?.output_tokens ?? 0,
-          },
-        }
+  const task = agentLimiter.schedule(
+    async (runSignal, meta) => {
+      if (runSignal.aborted) { throw createAbortError(runSignal.reason) }
+
+      const abortController = new AbortController()
+      const onRunAbort = () => {
+        if (!abortController.signal.aborted) { abortController.abort(runSignal.reason) }
       }
-      throw new Error('Agent call ended without a result')
+      runSignal.addEventListener('abort', onRunAbort, { once: true })
+
+      try {
+        // env replaces the subprocess environment. Dropping ANTHROPIC_API_KEY keeps the
+        // call on the Claude Code subscription login instead of API-key billing.
+        const { ANTHROPIC_API_KEY: _key, ...env } = process.env
+        const options: Parameters<typeof query>[0]['options'] = {
+          model,
+          systemPrompt,
+          tools: [],
+          settingSources: [],
+          persistSession: false,
+          // A structured-output call takes 2 turns when the first StructuredOutput call validates.
+          // Sonnet sometimes needs a retry (4 turns), which failed at maxTurns 3.
+          maxTurns: extraOptions?.maxTurns ?? 6,
+          outputFormat: { type: 'json_schema', schema },
+          abortController,
+          env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
+        }
+        if (extraOptions?.mcpServers) { options.mcpServers = extraOptions.mcpServers }
+        if (extraOptions?.allowedTools) { options.allowedTools = extraOptions.allowedTools }
+        if (extraOptions?.spawnClaudeCodeProcess) { options.spawnClaudeCodeProcess = extraOptions.spawnClaudeCodeProcess }
+        const run = query({ prompt, options })
+        // The span records the model, turn count, token counts and cost. When a call needs more than
+        // CLEAN_TURNS turns or fails, it also records the prompt and the transcript (see recordRetry).
+        return await logfireSpan('askAgent {gen_ai.request.model}', {
+          attributes: {
+            'gen_ai.request.model': model,
+            'gen_ai.system': 'anthropic',
+            'agent.priority': meta.priority,
+            'agent.queue_wait_ms': meta.queueWaitMs,
+          },
+          callback: async (span) => {
+            const transcript: Array<TranscriptEntry> = []
+            try {
+              for await (const message of run) {
+                if (message.type === 'assistant' || message.type === 'user') {
+                  if (message.parent_tool_use_id === null) { transcript.push(...transcriptEntries(message)) }
+                  continue
+                }
+                if (message.type !== 'result') { continue }
+                span.setAttributes({
+                  'agent.result': message.subtype,
+                  'agent.num_turns': message.num_turns,
+                  'agent.duration_ms': message.duration_ms,
+                  'agent.total_cost_usd': message.total_cost_usd,
+                  'gen_ai.usage.input_tokens': message.usage.input_tokens,
+                  'gen_ai.usage.output_tokens': message.usage.output_tokens,
+                })
+                if (message.subtype !== 'success' || message.num_turns > CLEAN_TURNS) {
+                  recordRetry(span, { model, subtype: message.subtype, numTurns: message.num_turns, systemPrompt, prompt, transcript })
+                }
+                if (message.subtype !== 'success') { throw new Error(`Agent call failed: ${message.subtype}`) }
+                // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK validated structured_output against `schema`; callers pick T to match that schema
+                const out = message.structured_output as T | undefined
+                if (!out) { throw new Error('Agent returned no structured output') }
+                return {
+                  output: out,
+                  usage: {
+                    durationMs: message.duration_ms ?? 0,
+                    costUsd: message.total_cost_usd ?? 0,
+                    inputTokens: message.usage?.input_tokens ?? 0,
+                    outputTokens: message.usage?.output_tokens ?? 0,
+                  },
+                }
+              }
+              if (runSignal.aborted) {
+                span.setAttribute('agent.aborted', true)
+                throw createAbortError(runSignal.reason)
+              }
+              throw new Error('Agent call ended without a result')
+            } catch (error) {
+              if (isAbortError(error) || runSignal.aborted) {
+                span.setAttribute('agent.aborted', true)
+                throw isAbortError(error) ? error : createAbortError(runSignal.reason)
+              }
+              throw error
+            }
+          },
+        })
+      } finally {
+        runSignal.removeEventListener('abort', onRunAbort)
+      }
     },
-  })
+    { priority: extraOptions?.priority, signal: extraOptions?.signal },
+  )
+
+  extraOptions?.onQueued?.(task.promote)
+  return task.promise
 }
 
 // One structured-output call through the Agent SDK, with no tools.
@@ -280,8 +330,9 @@ export async function askAgent<T>(
   schema: OutputSchema,
   prompt: string,
   model: string = JUDGE_MODEL,
+  callOptions?: AgentCallOptions,
 ): Promise<T> {
-  return (await askAgentWithUsage<T>(systemPrompt, schema, prompt, model)).output
+  return (await askAgentWithUsage<T>(systemPrompt, schema, prompt, model, callOptions)).output
 }
 
 // Where a quote appears: in the named paragraph, or failing that in any paragraph
