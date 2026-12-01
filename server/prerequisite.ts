@@ -8,6 +8,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
 import { errorMessage } from '../shared/errorMessage.ts'
 import type { JudgedPassage, Prerequisite } from '../shared/types.ts'
+import { createAbortError, isAbortError } from './agentLimiter.ts'
 import { displayTitle, linkStats } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
 import { db } from './db.ts'
@@ -55,6 +56,16 @@ interface PairSignals {
 type SuggestResult = { judged: number; rows: Array<Prerequisite> }
 let current: Promise<SuggestResult> | null = null
 let next: Promise<SuggestResult> | null = null
+const inflightPairControllers = new Map<string, { controller: AbortController; preId: string; depId: string }>()
+
+export function cancelNodePrerequisites(nodeId: string): void {
+  for (const [id, entry] of inflightPairControllers.entries()) {
+    if (entry.preId === nodeId || entry.depId === nodeId) {
+      inflightPairControllers.delete(id)
+      if (!entry.controller.signal.aborted) { entry.controller.abort('Node deleted') }
+    }
+  }
+}
 
 // One run at a time. A request during a run gets a single follow-up run, shared by
 // every request that arrives before it starts, so a burst of new articles costs
@@ -146,6 +157,7 @@ export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: Arra
         .run()
       if (changes > 0) { judged++ }
     } catch (error) {
+      if (isAbortError(error)) { return }
       warning('prerequisite judge failed for {pairKey}: {error}', { pairKey: row.pairKey, error: errorMessage(error) })
     }
   })
@@ -187,6 +199,11 @@ export function listPrerequisites(): Array<Prerequisite> {
 export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boolean {
   const row = db.select().from(prerequisites).where(eq(prerequisites.id, id)).get()
   if (!row) { return false }
+  const inflight = inflightPairControllers.get(id)
+  if (inflight) {
+    inflightPairControllers.delete(id)
+    if (!inflight.controller.signal.aborted) { inflight.controller.abort(`Prerequisite ${action}ed`) }
+  }
   const set: Partial<Row> =
     action === 'dismiss'
       ? { status: 'dismissed', userLabel: 'dismissed' }
@@ -415,34 +432,44 @@ interface RawVerdict {
 // articles, the row stays a candidate; its sources are still stored, so it is not
 // re-judged until an article changes.
 async function judgePrerequisite(row: Row, s: PairSignals): Promise<Partial<Row>> {
-  const pre = s.a.node.id === row.prerequisiteId ? s.a : s.b
-  const dep = pre === s.a ? s.b : s.a
-  const sources = await loadSources([pre.node.articleTitle, dep.node.articleTitle])
-  if (sources.length < 2) { throw new Error('Both articles are needed') }
-  const runs = await Promise.all([judgeOnce(row, pre, dep, sources), judgeOnce(row, pre, dep, sources)])
-  const base = {
-    sources: sources.map(({ title, revision }) => ({ title, revision })),
-    model: JUDGE_MODEL,
-    judgedAt: new Date().toISOString(),
-  }
-  const valid = runs.filter((r) => r.passages.length > 0)
-  if (valid.length === 0) { return { ...base, status: 'candidate', verdict: null, passages: null } }
+  const controller = new AbortController()
+  inflightPairControllers.set(row.id, { controller, preId: row.prerequisiteId, depId: row.dependentId })
+  try {
+    const pre = s.a.node.id === row.prerequisiteId ? s.a : s.b
+    const dep = pre === s.a ? s.b : s.a
+    const sources = await loadSources([pre.node.articleTitle, dep.node.articleTitle])
+    if (controller.signal.aborted) { throw createAbortError(controller.signal.reason) }
+    if (sources.length < 2) { throw new Error('Both articles are needed') }
+    const runs = await Promise.all([
+      judgeOnce(row, pre, dep, sources, controller.signal),
+      judgeOnce(row, pre, dep, sources, controller.signal),
+    ])
+    const base = {
+      sources: sources.map(({ title, revision }) => ({ title, revision })),
+      model: JUDGE_MODEL,
+      judgedAt: new Date().toISOString(),
+    }
+    const valid = runs.filter((r) => r.passages.length > 0)
+    if (valid.length === 0) { return { ...base, status: 'candidate', verdict: null, passages: null } }
 
-  const passages = valid.flatMap((r) => r.passages).slice(0, 2)
-  if (valid.length === 2 && valid[0].first !== valid[1].first) {
-    return { ...base, status: 'rejected', verdict: 'mutual', passages }
-  }
-  const first = valid[0].first
-  if (first === 'independent') { return { ...base, status: 'rejected', verdict: 'independent', passages } }
-  if (first === 'together') { return { ...base, status: 'rejected', verdict: 'mutual', passages } }
-  if (first === 'pre') { return { ...base, status: 'confirmed', verdict: 'prerequisite', passages } }
-  return {
-    ...base,
-    ...directed(s, dep.node.id),
-    signal: row.signal,
-    status: 'confirmed',
-    verdict: 'reversed',
-    passages,
+    const passages = valid.flatMap((r) => r.passages).slice(0, 2)
+    if (valid.length === 2 && valid[0].first !== valid[1].first) {
+      return { ...base, status: 'rejected', verdict: 'mutual', passages }
+    }
+    const first = valid[0].first
+    if (first === 'independent') { return { ...base, status: 'rejected', verdict: 'independent', passages } }
+    if (first === 'together') { return { ...base, status: 'rejected', verdict: 'mutual', passages } }
+    if (first === 'pre') { return { ...base, status: 'confirmed', verdict: 'prerequisite', passages } }
+    return {
+      ...base,
+      ...directed(s, dep.node.id),
+      signal: row.signal,
+      status: 'confirmed',
+      verdict: 'reversed',
+      passages,
+    }
+  } finally {
+    if (inflightPairControllers.get(row.id)?.controller === controller) { inflightPairControllers.delete(row.id) }
   }
 }
 
@@ -453,6 +480,7 @@ async function judgeOnce(
   pre: ArticleFacts,
   dep: ArticleFacts,
   sources: Awaited<ReturnType<typeof loadSources>>,
+  signal: AbortSignal,
 ): Promise<{ first: 'pre' | 'dep' | 'together' | 'independent'; passages: Array<JudgedPassage> }> {
   // Random order, so the model cannot read the direction from the order shown.
   const swapped = Math.random() < 0.5
@@ -486,7 +514,10 @@ ${ordered.map(renderSource).join('\n\n')}`
   let raw: RawVerdict | null = null
   let passages: Array<JudgedPassage> = []
   for (let attempt = 0; attempt < 2; attempt++) {
-    raw = await askAgent<RawVerdict>(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
+    raw = await askAgent<RawVerdict>(SYSTEM_PROMPT, SCHEMA, prompt + feedback, JUDGE_MODEL, {
+      priority: 'background',
+      signal,
+    })
     passages = raw.passages
       .map((p) => locatePassage(p.paragraphId, p.quote, sources))
       .filter((p): p is JudgedPassage => !!p)

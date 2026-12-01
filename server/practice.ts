@@ -14,6 +14,7 @@ import type {
   Verdict,
 } from '../shared/types.ts'
 import { errorMessage } from '../shared/errorMessage.ts'
+import { isAbortError } from './agentLimiter.ts'
 import { displayTitle } from './articleLinks.ts'
 import { gradeAnswer, writeChallenge } from './challenge.ts'
 import type { ChallengeSubject } from './challenge.ts'
@@ -328,7 +329,7 @@ practiceRoutes.post('/challenges', async (c) => {
   const subject = await loadSubject(targetKind, targetId)
   if (typeof subject === 'string') { return c.json({ error: subject }, 400) }
   try {
-    const written = await writeChallenge(next.mode, subject)
+    const written = await writeChallenge(next.mode, subject, c.req.raw.signal)
     const row = db
       .insert(challenges)
       .values({
@@ -345,6 +346,12 @@ practiceRoutes.post('/challenges', async (c) => {
       .get()
     return c.json(toChallenge(row), 201)
   } catch (error) {
+    if (isAbortError(error)) {
+      return new Response(JSON.stringify({ error: errorMessage(error) }), {
+        status: 499,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
     return c.json({ error: errorMessage(error) }, 502)
   }
 })

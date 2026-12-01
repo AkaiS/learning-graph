@@ -4,6 +4,8 @@ import { warning } from '@pydantic/logfire-node'
 import { parse } from 'node-html-parser'
 import { errorMessage } from '../shared/errorMessage.ts'
 import type { GapCheck, GapPassage, JudgedPassage } from '../shared/types.ts'
+import { createAbortError, isAbortError } from './agentLimiter.ts'
+import type { AgentPriority } from './agentLimiter.ts'
 import { normalize } from './articleText.ts'
 import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './componentPrompts.ts'
 import { db } from './db.ts'
@@ -244,11 +246,30 @@ function renderSourceWithLinks(
   return `<article title="${s.title}">${lines.join('\n')}\n</article>`
 }
 
+interface InflightExtractHandle {
+  promise: Promise<Array<ComponentRow>>
+  controller: AbortController
+  priority: AgentPriority
+  promoteCurrent: (() => void) | null
+  promote: () => void
+}
+
+interface InflightCoverageHandle {
+  fingerprint: string
+  promise: Promise<GapCheck>
+  controller: AbortController
+  priority: AgentPriority
+  promoteCurrent: (() => void) | null
+  promote: () => void
+  hasBackgroundOwner: boolean
+  interactiveWaiters: number
+}
+
 // Deduplicate concurrent extractions and cache recent gap checks in memory so
 // background prefetching (on node creation / explanation save) makes "I understand this" instant.
-const inflightExtract = new Map<string, Promise<Array<ComponentRow>>>()
+const inflightExtract = new Map<string, InflightExtractHandle>()
 const coverageCache = new Map<string, { fingerprint: string; result: GapCheck }>()
-const inflightCoverage = new Map<string, { fingerprint: string; promise: Promise<GapCheck> }>()
+const inflightCoverage = new Map<string, InflightCoverageHandle>()
 
 function slotKey(nodeId: string, effectiveDomainId: string | null) {
   return `${nodeId}:${effectiveDomainId ?? ''}`
@@ -260,27 +281,80 @@ function coverageFingerprint(core: Array<ComponentRow>, own: Array<{ id: string;
   return `${cKey}::${eKey}`
 }
 
+function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) { return promise }
+  if (signal.aborted) { return Promise.reject(createAbortError(signal.reason)) }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError(signal.reason))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
 export function invalidateCoverage(nodeId: string) {
   const prefix = `${nodeId}:`
   for (const k of coverageCache.keys()) { if (k.startsWith(prefix)) { coverageCache.delete(k) } }
-  for (const k of inflightCoverage.keys()) { if (k.startsWith(prefix)) { inflightCoverage.delete(k) } }
+  for (const [k, handle] of inflightCoverage.entries()) {
+    if (k.startsWith(prefix)) {
+      inflightCoverage.delete(k)
+      if (!handle.controller.signal.aborted) { handle.controller.abort('Coverage invalidated') }
+    }
+  }
+}
+
+export function invalidateNode(nodeId: string) {
+  invalidateCoverage(nodeId)
+  const prefix = `${nodeId}:`
+  for (const [k, handle] of inflightExtract.entries()) {
+    if (k.startsWith(prefix)) {
+      inflightExtract.delete(k)
+      if (!handle.controller.signal.aborted) { handle.controller.abort('Node invalidated') }
+    }
+  }
 }
 
 // Load cached components for (node, domain, article revision), or extract and cache them.
 export async function ensureComponents(
   node: typeof nodes.$inferSelect,
   domainId: string | null,
+  options?: { priority?: AgentPriority },
 ): Promise<Array<ComponentRow>> {
+  const priority: AgentPriority = options?.priority ?? 'interactive'
   const scope = domainContext(domainId, node.id)
   const effectiveDomainId = scope ? domainId : null
   const key = slotKey(node.id, effectiveDomainId)
   const existing = inflightExtract.get(key)
-  if (existing) { return existing }
+  if (existing) {
+    if (priority === 'interactive') { existing.promote() }
+    return existing.promise
+  }
 
-  const run = extractOrLoadComponents(node, effectiveDomainId, scope).finally(() => {
-    inflightExtract.delete(key)
+  const controller = new AbortController()
+  const handle: InflightExtractHandle = {
+    promise: Promise.resolve([]),
+    controller,
+    priority,
+    promoteCurrent: null,
+    promote() {
+      if (this.priority === 'interactive') { return }
+      this.priority = 'interactive'
+      this.promoteCurrent?.()
+    },
+  }
+  const run = extractOrLoadComponents(node, effectiveDomainId, scope, handle).finally(() => {
+    if (inflightExtract.get(key) === handle) { inflightExtract.delete(key) }
   })
-  inflightExtract.set(key, run)
+  handle.promise = run
+  inflightExtract.set(key, handle)
   return run
 }
 
@@ -288,10 +362,25 @@ async function extractOrLoadComponents(
   node: typeof nodes.$inferSelect,
   effectiveDomainId: string | null,
   scope: { name: string; siblings: Array<string> } | null,
+  handle: InflightExtractHandle,
 ): Promise<Array<ComponentRow>> {
+  const checkAborted = () => {
+    if (handle.controller.signal.aborted) { throw createAbortError(handle.controller.signal.reason) }
+  }
+  const agentOpts = () => ({
+    priority: handle.priority,
+    signal: handle.controller.signal,
+    onQueued: (promote: () => void) => {
+      handle.promoteCurrent = promote
+      if (handle.priority === 'interactive') { promote() }
+    },
+  })
+
   const title = await nodeArticle(node)
+  checkAborted()
   if (!title) { throw new Error('No Wikipedia article linked to this node') }
   const sources = await loadSources([title])
+  checkAborted()
   const source = sources[0]
   if (!source) { throw new Error('No source article to extract components from') }
 
@@ -314,6 +403,7 @@ async function extractOrLoadComponents(
   }
 
   const rawArticle = await getArticle(source.title)
+  checkAborted()
   const { hatnotes, paragraphLinks } = rawArticle
     ? parseArticleMetadata(rawArticle.html, source.title)
     : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
@@ -325,7 +415,14 @@ async function extractOrLoadComponents(
   let feedback = ''
   let grounded: Array<RawComponent & { passage: JudgedPassage }> = []
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<{ components: Array<RawComponent> }>(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
+    checkAborted()
+    const raw = await askAgent<{ components: Array<RawComponent> }>(
+      EXTRACT_SYSTEM,
+      EXTRACT_SCHEMA,
+      basePrompt + feedback,
+      JUDGE_MODEL,
+      agentOpts(),
+    )
     const checked = raw.components.map((c) => ({ ...c, passage: locatePassage(c.paragraphId, c.quote, sources) }))
     const bad = checked.filter((c) => !c.passage)
     grounded = checked.filter((c): c is RawComponent & { passage: JudgedPassage } => !!c.passage)
@@ -335,6 +432,7 @@ async function extractOrLoadComponents(
       .join('\n')}\nCopy each quote character for character from one paragraph.`
   }
 
+  checkAborted()
   if (grounded.length === 0) { throw new Error('Could not extract grounded components from the article') }
 
   // Stage 1B (Sonnet): Precision Critic audits the full contrastive candidate pool without initial_tier/why bias.
@@ -345,7 +443,8 @@ async function extractOrLoadComponents(
         `[${i}] (${x.kind} | subj: ${x.subject} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`,
     )
     .join('\n\n')}`
-  const criticOut = await askAgent<CriticOutput>(CRITIC_SYSTEM, CRITIC_SCHEMA, criticPrompt, FAST_MODEL)
+  const criticOut = await askAgent<CriticOutput>(CRITIC_SYSTEM, CRITIC_SCHEMA, criticPrompt, FAST_MODEL, agentOpts())
+  checkAborted()
   const ordered: Array<RawComponent & { passage: JudgedPassage }> = []
   const seen = new Set<number>()
   for (const d of criticOut.decisions) {
@@ -370,16 +469,18 @@ async function extractOrLoadComponents(
   // Stage 2 (Sonnet): Distill crisp Atomic Knowledge clauses for surviving core items.
   const coreItems = ordered.filter((c) => c.tier === 'core')
   if (coreItems.length > 0) {
+    checkAborted()
     const atomicPrompt = `Target concept: "${node.term}"\n\n${coreItems
       .map((x, i) => `[${i}] (${x.kind}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`)
       .join('\n\n')}`
-    const atomicOut = await askAgent<AtomicOutput>(ATOMIC_SYSTEM, ATOMIC_SCHEMA, atomicPrompt, FAST_MODEL)
+    const atomicOut = await askAgent<AtomicOutput>(ATOMIC_SYSTEM, ATOMIC_SCHEMA, atomicPrompt, FAST_MODEL, agentOpts())
     const byIdx = new Map(atomicOut.items.map((it) => [it.index, it.atomicKnowledge]))
     coreItems.forEach((x, i) => {
       x.atomicKnowledge = byIdx.get(i) ?? []
     })
   }
 
+  checkAborted()
   const createdAt = new Date().toISOString()
   const rows: Array<ComponentRow> = ordered.map((c, rank) => ({
     id: randomUUID(),
@@ -406,9 +507,68 @@ async function extractOrLoadComponents(
   return rows
 }
 
+function attachCoverageWaiter(
+  key: string,
+  handle: InflightCoverageHandle,
+  priority: AgentPriority,
+  signal?: AbortSignal,
+): Promise<GapCheck> {
+  if (priority === 'background') { return handle.promise }
+  handle.interactiveWaiters++
+  if (!signal) {
+    return handle.promise.finally(() => {
+      handle.interactiveWaiters = Math.max(0, handle.interactiveWaiters - 1)
+    })
+  }
+  if (signal.aborted) {
+    handle.interactiveWaiters = Math.max(0, handle.interactiveWaiters - 1)
+    if (!handle.hasBackgroundOwner && handle.interactiveWaiters === 0) {
+      if (inflightCoverage.get(key) === handle) { inflightCoverage.delete(key) }
+      if (!handle.controller.signal.aborted) { handle.controller.abort(signal.reason) }
+    }
+    return Promise.reject(createAbortError(signal.reason))
+  }
+  return new Promise<GapCheck>((resolve, reject) => {
+    let released = false
+    const release = () => {
+      if (released) { return }
+      released = true
+      signal.removeEventListener('abort', onAbort)
+      handle.interactiveWaiters = Math.max(0, handle.interactiveWaiters - 1)
+    }
+    const onAbort = () => {
+      release()
+      if (!handle.hasBackgroundOwner && handle.interactiveWaiters === 0) {
+        if (inflightCoverage.get(key) === handle) { inflightCoverage.delete(key) }
+        if (!handle.controller.signal.aborted) { handle.controller.abort(signal.reason) }
+      }
+      reject(createAbortError(signal.reason))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    handle.promise.then(
+      (value) => {
+        release()
+        resolve(value)
+      },
+      (error: unknown) => {
+        release()
+        reject(error)
+      },
+    )
+  })
+}
+
 // Check which core components of a node are not yet covered by the learner's explanations.
 // Returns passage pointers (and an on-demand non-spoiler hint for partial gaps).
-export async function checkNodeGaps(nodeId: string, domainId: string | null): Promise<GapCheck> {
+export async function checkNodeGaps(
+  nodeId: string,
+  domainId: string | null,
+  options?: { priority?: AgentPriority; signal?: AbortSignal },
+): Promise<GapCheck> {
+  const priority: AgentPriority = options?.priority ?? 'interactive'
+  const signal = options?.signal
+  if (signal?.aborted) { throw createAbortError(signal.reason) }
+
   const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
   if (!node) { throw new Error('Node not found') }
 
@@ -424,7 +584,8 @@ export async function checkNodeGaps(nodeId: string, domainId: string | null): Pr
   const effectiveDomainId = scope ? domainId : null
   const key = slotKey(node.id, effectiveDomainId)
 
-  const all = await ensureComponents(node, effectiveDomainId)
+  // Shared extraction stays durable on HTTP disconnect; only this caller stops waiting.
+  const all = await raceSignal(ensureComponents(node, effectiveDomainId, { priority }), signal)
   const core = all.filter((c) => c.tier === 'core')
   if (core.length === 0) { return { totalCore: 0, coveredCount: 0, gaps: [] } }
 
@@ -433,7 +594,11 @@ export async function checkNodeGaps(nodeId: string, domainId: string | null): Pr
   if (cached && cached.fingerprint === fp) { return cached.result }
 
   const pending = inflightCoverage.get(key)
-  if (pending && pending.fingerprint === fp) { return pending.promise }
+  if (pending && pending.fingerprint === fp) {
+    if (priority === 'interactive') { pending.promote() }
+    else { pending.hasBackgroundOwner = true }
+    return attachCoverageWaiter(key, pending, priority, signal)
+  }
 
   const compList = core
     .map((c, i) => {
@@ -457,10 +622,33 @@ ${compList}
 ${expList}
 </learner_explanations>`
 
+  const controller = new AbortController()
+  const handle: InflightCoverageHandle = {
+    fingerprint: fp,
+    promise: Promise.resolve({ totalCore: 0, coveredCount: 0, gaps: [] }),
+    controller,
+    priority,
+    promoteCurrent: null,
+    promote() {
+      if (this.priority === 'interactive') { return }
+      this.priority = 'interactive'
+      this.promoteCurrent?.()
+    },
+    hasBackgroundOwner: priority === 'background',
+    interactiveWaiters: 0,
+  }
+
   const run = (async () => {
     const out = await askAgent<{
       results: Array<{ index: number; status: 'covered' | 'partial' | 'uncovered'; hint: string }>
-    }>(COVERAGE_SYSTEM, COVERAGE_SCHEMA, prompt, FAST_MODEL)
+    }>(COVERAGE_SYSTEM, COVERAGE_SCHEMA, prompt, FAST_MODEL, {
+      priority: handle.priority,
+      signal: handle.controller.signal,
+      onQueued: (promote) => {
+        handle.promoteCurrent = promote
+        if (handle.priority === 'interactive') { promote() }
+      },
+    })
 
     const resultByIndex = new Map(out.results.map((r) => [r.index, r]))
     let coveredCount = 0
@@ -479,28 +667,33 @@ ${expList}
     })
 
     const result: GapCheck = { totalCore: core.length, coveredCount, gaps }
-    coverageCache.set(key, { fingerprint: fp, result })
+    if (!handle.controller.signal.aborted) {
+      coverageCache.set(key, { fingerprint: fp, result })
+    }
     return result
   })().finally(() => {
-    if (inflightCoverage.get(key)?.fingerprint === fp) { inflightCoverage.delete(key) }
+    if (inflightCoverage.get(key) === handle) { inflightCoverage.delete(key) }
   })
 
-  inflightCoverage.set(key, { fingerprint: fp, promise: run })
-  return run
+  handle.promise = run
+  inflightCoverage.set(key, handle)
+  return attachCoverageWaiter(key, handle, priority, signal)
 }
 
 // Best-effort background extraction when a node gets an article.
 export function prefetchComponents(nodeId: string, domainId: string | null): void {
   const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
   if (!node?.articleTitle) { return }
-  void ensureComponents(node, domainId).catch((error: unknown) => {
+  void ensureComponents(node, domainId, { priority: 'background' }).catch((error: unknown) => {
+    if (isAbortError(error)) { return }
     warning('[components] background extract failed for "{term}": {error}', { term: node.term, error: errorMessage(error) })
   })
 }
 
 // Best-effort background coverage check when an explanation is added/changed.
 export function prefetchGapCheck(nodeId: string, domainId: string | null): void {
-  void checkNodeGaps(nodeId, domainId).catch((error: unknown) => {
+  void checkNodeGaps(nodeId, domainId, { priority: 'background' }).catch((error: unknown) => {
+    if (isAbortError(error)) { return }
     warning('[components] background gap check failed for {nodeId}: {error}', { nodeId, error: errorMessage(error) })
   })
 }
