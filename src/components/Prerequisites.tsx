@@ -53,7 +53,6 @@ export function PrerequisitesView({
   const buildsOn = tab === 'prerequisites' ? g.buildsOn : []
   const leadsTo = tab === 'leadsTo' ? g.leadsTo : []
   const together = tab === 'prerequisites' ? g.together : []
-  const waiting = rows.filter((r) => r.status === 'candidate' && !r.judgedAt).length
 
   const section = (title: string, hint: string, items: Array<Prerequisite>, other: (r: Prerequisite) => [string, string]) =>
     items.length > 0 && (
@@ -127,13 +126,7 @@ export function PrerequisitesView({
           {busy && <Loader2Icon className="size-3 animate-spin" />}
           {busy ? 'Finding prerequisites…' : 'Find prerequisites'}
         </Button>
-        <span>
-          {busy
-            ? 'Judges up to 20 pairs, twice each; this takes a few minutes.'
-            : waiting > 0
-              ? `${waiting} pairs across the graph are waiting to be judged.`
-              : 'Checks every pair of nodes.'}
-        </span>
+        <span>{busy ? 'Checking every pair of nodes…' : 'Checks every pair of nodes.'}</span>
       </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>

@@ -1,24 +1,20 @@
-// Prerequisite edges: "A is a prerequisite of B". Plan: docs/plans/prerequisite-edges.md.
-// suggestPrerequisites() runs Steps 2–7: reference counts and definition sentences
-// pick candidate pairs, the agent judges up to JUDGE_LIMIT of them, then cycles are
-// broken and edges implied by a longer path are marked 'implied'.
+// Prerequisite edges: "A is a prerequisite of B".
+// suggestPrerequisites() computes prerequisite edges deterministically from the
+// cached articles using lead-sentence definitions, Introduction mentions, and
+// reference asymmetry, then breaks cycles and marks transitively implied edges.
 
 import { randomUUID } from 'node:crypto'
-import { and, eq, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
-import { errorMessage } from '../shared/errorMessage.ts'
 import type { JudgedPassage, Prerequisite } from '../shared/types.ts'
-import { createAbortError, isAbortError } from './agentLimiter.ts'
 import { displayTitle, linkStats } from './articleLinks.ts'
+import type { IntroParagraph, IntroTarget } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
 import { db } from './db.ts'
 import { nodeDomains, shareDomain } from './domains.ts'
-import { askAgent, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
-import { edges, nodes, prerequisites } from './schema.ts'
+import { candidateDirection } from './prerequisiteHeuristic.ts'
+import { nodes, prerequisites } from './schema.ts'
 import { getArticle, resolveRedirects } from './wikipedia.ts'
-
-const JUDGE_LIMIT = 20
-const JUDGE_CONCURRENCY = 3
 
 type Row = typeof prerequisites.$inferSelect
 type NodeRow = typeof nodes.$inferSelect
@@ -30,14 +26,21 @@ interface ArticleFacts {
   node: LinkedNode
   title: string
   revision: number | null
-  // Display title (after redirect resolution) -> link count.
+  // Display title (after redirect resolution) -> body link count.
   links: Map<string, number>
+  // Display title (after redirect resolution) -> Introduction link count.
+  introLinks: Map<string, number>
+  // Display title -> first Introduction sentence + paragraph id that links it.
+  introTargets: Map<string, IntroTarget>
+  introParagraphs: Array<IntroParagraph>
   // Display title -> lead sentence that links it.
   leadLinks: Map<string, string>
   leadSentences: Array<string>
+  // Introduction text, lowercased, for counting mentions.
+  introText: string
   // Body text, lowercased, for counting mentions.
   text: string
-  // Multi-word names of this node, lowercased (Step 2).
+  // Multi-word names of this node, lowercased.
   terms: Array<string>
 }
 
@@ -45,27 +48,22 @@ interface ArticleFacts {
 interface PairSignals {
   a: ArticleFacts
   b: ArticleFacts
+  aId: string
+  bId: string
   // References to a in b's article (a is upstream of b), and the reverse.
   refsBToA: number
   refsAToB: number
+  // References to a in b's Introduction, and the reverse.
+  introBToA: number
+  introAToB: number
   // b's lead sentence that mentions a, and the reverse.
   defBToA: string | null
   defAToB: string | null
 }
 
-type SuggestResult = { judged: number; rows: Array<Prerequisite> }
+type SuggestResult = { rows: Array<Prerequisite> }
 let current: Promise<SuggestResult> | null = null
 let next: Promise<SuggestResult> | null = null
-const inflightPairControllers = new Map<string, { controller: AbortController; preId: string; depId: string }>()
-
-export function cancelNodePrerequisites(nodeId: string): void {
-  for (const [id, entry] of inflightPairControllers.entries()) {
-    if (entry.preId === nodeId || entry.depId === nodeId) {
-      inflightPairControllers.delete(id)
-      if (!entry.controller.signal.aborted) { entry.controller.abort('Node deleted') }
-    }
-  }
-}
 
 // One run at a time. A request during a run gets a single follow-up run, shared by
 // every request that arrives before it starts, so a burst of new articles costs
@@ -86,9 +84,13 @@ export function schedulePrerequisites(): Promise<SuggestResult> {
   return next
 }
 
-// only: judge just these row ids (for re-checking specific pairs from a script).
-export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: Array<string>): Promise<SuggestResult> {
-  const facts = await loadFacts()
+export async function suggestPrerequisites(): Promise<SuggestResult> {
+  const loaded = await loadFacts()
+  // Filter to nodes still present after awaiting loadFacts(), so a delete mid-load
+  // cannot cause a foreign-key error partway through the write loop.
+  const live = new Set(db.select({ id: nodes.id }).from(nodes).all().map((n) => n.id))
+  const facts = loaded.filter((f) => live.has(f.node.id))
+
   const domainsOf = nodeDomains()
   const pairs = new Map<string, PairSignals>()
   for (let i = 0; i < facts.length; i++) {
@@ -100,7 +102,6 @@ export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: Arra
     }
   }
 
-  // Step 5: candidates.
   const existing = new Map(
     db
       .select()
@@ -113,57 +114,30 @@ export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: Arra
     if (row?.userLabel) { continue }
     const dir = candidateDirection(s)
     if (!dir) {
-      if (row?.status === 'candidate') { db.delete(prerequisites).where(eq(prerequisites.id, row.id)).run() }
+      if (row) { db.delete(prerequisites).where(eq(prerequisites.id, row.id)).run() }
       continue
     }
-    if (row && row.status !== 'candidate') {
-      // Judged: keep the judged direction, refresh the counts in that direction.
-      db.update(prerequisites)
-        .set({ ...directed(s, row.prerequisiteId), signal: row.signal })
-        .where(eq(prerequisites.id, row.id))
-        .run()
-      continue
+    const values = {
+      ...directed(s, dir),
+      verdict: 'prerequisite' as const,
+      status: 'confirmed' as const,
+      sources: [
+        { title: s.a.node.articleTitle, revision: s.a.revision },
+        { title: s.b.node.articleTitle, revision: s.b.revision },
+      ],
+      model: null,
+      judgedAt: null,
     }
-    const values = directed(s, dir)
     if (row) { db.update(prerequisites).set(values).where(eq(prerequisites.id, row.id)).run() }
     else {
       db.insert(prerequisites)
-        .values({ id: randomUUID(), pairKey: key, status: 'candidate', createdAt: new Date().toISOString(), ...values })
+        .values({ id: randomUUID(), pairKey: key, createdAt: new Date().toISOString(), ...values })
         .run()
     }
   }
 
-  // Step 6: judge, highest confidence first. A pair is skipped when it was judged
-  // against the articles' current revisions.
-  const revisions = new Map(facts.map((f) => [f.title, f.revision]))
-  const queue = db
-    .select()
-    .from(prerequisites)
-    .all()
-    .filter((r) => !r.userLabel && r.status !== 'dismissed' && pairs.has(r.pairKey))
-    .filter((r) => (only ? only.includes(r.id) : !judgedAgainst(r, revisions)))
-    .sort((x, y) => confidence(y) - confidence(x))
-    .slice(0, judgeLimit)
-  let judged = 0
-  await inBatches(queue, JUDGE_CONCURRENCY, async (row) => {
-    try {
-      const pair = pairs.get(row.pairKey)
-      if (!pair) { return }
-      const outcome = await judgePrerequisite(row, pair)
-      const { changes } = db
-        .update(prerequisites)
-        .set(outcome)
-        .where(and(eq(prerequisites.id, row.id), isNull(prerequisites.userLabel)))
-        .run()
-      if (changes > 0) { judged++ }
-    } catch (error) {
-      if (isAbortError(error)) { return }
-      warning('prerequisite judge failed for {pairKey}: {error}', { pairKey: row.pairKey, error: errorMessage(error) })
-    }
-  })
-
   settleGraph()
-  return { judged, rows: listPrerequisites() }
+  return { rows: listPrerequisites() }
 }
 
 export function listPrerequisites(): Array<Prerequisite> {
@@ -199,11 +173,6 @@ export function listPrerequisites(): Array<Prerequisite> {
 export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boolean {
   const row = db.select().from(prerequisites).where(eq(prerequisites.id, id)).get()
   if (!row) { return false }
-  const inflight = inflightPairControllers.get(id)
-  if (inflight) {
-    inflightPairControllers.delete(id)
-    if (!inflight.controller.signal.aborted) { inflight.controller.abort(`Prerequisite ${action}ed`) }
-  }
   const set: Partial<Row> =
     action === 'dismiss'
       ? { status: 'dismissed', userLabel: 'dismissed' }
@@ -213,6 +182,7 @@ export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boole
           refsBToA: row.refsAToB,
           refsAToB: row.refsBToA,
           definitionQuote: null,
+          passages: null,
           status: 'confirmed',
           userLabel: 'flipped',
         }
@@ -243,7 +213,7 @@ export function prerequisiteDepth(): Map<string, number> {
   return depth
 }
 
-// ---- Step 2: facts per article ----
+// ---- Facts per article ----
 
 async function loadFacts(): Promise<Array<ArticleFacts>> {
   const out: Array<ArticleFacts> = []
@@ -268,17 +238,31 @@ async function loadFacts(): Promise<Array<ArticleFacts>> {
     const canonical = (t: string) => resolved.get(t) ?? t
     const links = new Map<string, number>()
     for (const [t, v] of stats.counts) { links.set(canonical(t), (links.get(canonical(t)) ?? 0) + v.count) }
+    const introLinks = new Map<string, number>()
+    for (const [t, v] of stats.introCounts) { introLinks.set(canonical(t), (introLinks.get(canonical(t)) ?? 0) + v.count) }
+    const introTargets = new Map<string, IntroTarget>()
+    for (const [t, target] of stats.introTargets) {
+      if (!introTargets.has(canonical(t))) { introTargets.set(canonical(t), target) }
+    }
     const leadLinks = new Map<string, string>()
     for (const [t, sentence] of stats.leadTargets) {
       if (!leadLinks.has(canonical(t))) { leadLinks.set(canonical(t), sentence) }
     }
+    const introText = stats.introParagraphs
+      .flatMap((p) => p.sentences)
+      .join(' ')
+      .toLowerCase()
     out.push({
       node,
       title: displayTitle(article.title),
       revision: article.revision,
       links,
+      introLinks,
+      introTargets,
+      introParagraphs: stats.introParagraphs,
       leadLinks,
       leadSentences: stats.leadSentences,
+      introText,
       text: articleParagraphs(article.html)
         .map((p) => p.text)
         .join('\n')
@@ -301,13 +285,13 @@ function mentionTerms(node: NodeRow, articleTitle: string): Array<string> {
   return [...new Set(names)].filter((n) => n.split(/\s+/).length >= 2)
 }
 
-// Whole-phrase matches of `of`'s names in `in_`'s text. Longer node names that
+// Whole-phrase matches of `of`'s names in `sourceText`. Longer node names that
 // contain the phrase are masked first, so "electric potential energy" does not
 // count as a mention of "electric potential".
-function mentions(of: ArticleFacts, in_: ArticleFacts, all: Array<ArticleFacts>): number {
+function mentions(of: ArticleFacts, sourceText: string, all: Array<ArticleFacts>): number {
   let total = 0
   for (const term of of.terms) {
-    let text = in_.text
+    let text = sourceText
     for (const other of all) {
       for (const longer of other.terms) {
         if (longer !== term && longer.includes(term)) { text = text.replace(phrase(longer), ' ') }
@@ -322,14 +306,18 @@ function phrase(term: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${term.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\\p{L}\\p{N}])`, 'giu')
 }
 
-// ---- Steps 3–5: signals and candidates ----
+// ---- Signals and heuristic direction ----
 
 function signals(a: ArticleFacts, b: ArticleFacts, all: Array<ArticleFacts>): PairSignals {
   return {
     a,
     b,
-    refsBToA: Math.max(b.links.get(a.title) ?? 0, mentions(a, b, all)),
-    refsAToB: Math.max(a.links.get(b.title) ?? 0, mentions(b, a, all)),
+    aId: a.node.id,
+    bId: b.node.id,
+    refsBToA: Math.max(b.links.get(a.title) ?? 0, mentions(a, b.text, all)),
+    refsAToB: Math.max(a.links.get(b.title) ?? 0, mentions(b, a.text, all)),
+    introBToA: Math.max(b.introLinks.get(a.title) ?? 0, mentions(a, b.introText, all)),
+    introAToB: Math.max(a.introLinks.get(b.title) ?? 0, mentions(b, a.introText, all)),
     defBToA: definition(a, b),
     defAToB: definition(b, a),
   }
@@ -342,21 +330,27 @@ function definition(of: ArticleFacts, in_: ArticleFacts): string | null {
   return in_.leadSentences.find((s) => of.terms.some((t) => phrase(t).test(s))) ?? null
 }
 
-// The prerequisite node's id when the pair is a candidate, else null.
-function candidateDirection(s: PairSignals): string | null {
-  const aFirst = s.a.node.id
-  const bFirst = s.b.node.id
-  if (s.defBToA && !s.defAToB) { return aFirst }
-  if (s.defAToB && !s.defBToA) { return bFirst }
-  if (s.defBToA && s.defAToB) { return s.refsAToB > s.refsBToA ? bFirst : aFirst }
-  if (s.refsBToA >= 2 && s.refsBToA >= 3 * s.refsAToB) { return aFirst }
-  if (s.refsAToB >= 2 && s.refsAToB >= 3 * s.refsBToA) { return bFirst }
-  return null
+// Deterministic Grounding Span from `dep`'s Introduction pointing at `pre`.
+function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<JudgedPassage> {
+  const linked = dep.introTargets.get(pre.title)
+  if (linked?.paragraphId) {
+    return [{ articleTitle: dep.node.articleTitle, sectionTitle: 'Introduction', paragraphId: linked.paragraphId, quote: linked.sentence }]
+  }
+  for (const para of dep.introParagraphs) {
+    if (!para.id) { continue }
+    const sent = para.sentences.find((s) => pre.terms.some((t) => phrase(t).test(s)))
+    if (sent) {
+      return [{ articleTitle: dep.node.articleTitle, sectionTitle: 'Introduction', paragraphId: para.id, quote: sent }]
+    }
+  }
+  return []
 }
 
 // Row values for the pair pointing prerequisiteId -> the other node.
 function directed(s: PairSignals, prerequisiteId: string) {
   const aFirst = prerequisiteId === s.a.node.id
+  const pre = aFirst ? s.a : s.b
+  const dep = aFirst ? s.b : s.a
   const refsBToA = aFirst ? s.refsBToA : s.refsAToB
   const refsAToB = aFirst ? s.refsAToB : s.refsBToA
   const definitionQuote = aFirst ? s.defBToA : s.defAToB
@@ -364,11 +358,12 @@ function directed(s: PairSignals, prerequisiteId: string) {
   const signal = definitionQuote ? (asymmetry ? 'both' : 'definition') : 'asymmetry'
   return {
     prerequisiteId,
-    dependentId: aFirst ? s.b.node.id : s.a.node.id,
+    dependentId: dep.node.id,
     refsBToA,
     refsAToB,
     definitionQuote,
     signal,
+    passages: introPassage(pre, dep),
   }
 }
 
@@ -380,171 +375,7 @@ function pairKey(x: string, y: string): string {
   return [x, y].sort().join(':')
 }
 
-function judgedAgainst(r: Row, revisions: Map<string, number | null>): boolean {
-  const { sources } = r
-  return !!sources && sources.length > 0 && sources.every((s) => revisions.get(displayTitle(s.title)) === s.revision)
-}
-
-// ---- Step 6: the judge ----
-
-const SYSTEM_PROMPT = `You decide whether one concept is a prerequisite of another, using two source articles.
-
-The question is which concept a learner must understand first. A concept must come first when the other cannot be understood, at the level of its article's introduction, without it.
-
-learn_first:
-- "X": X must be understood before Y. Y's article relies on X; X does not rely on Y.
-- "Y": Y must be understood before X. X's article relies on Y; Y does not rely on X.
-- "together": each is usually taught through the other (for example, electric current and the flow of charge).
-- "independent": neither is needed to understand the other.
-
-Passages:
-- Give 1 or 2 passages. Each copies text exactly, character for character, from a single paragraph, and names that paragraph's id (for example "mwCw").
-- Prefer a passage where the dependent concept's article uses the prerequisite without explaining it.
-
-You also get hints computed from the articles: how often each article refers to the other, and opening sentences that mention the other concept. A hint may come from the learner's own notes. Use the hints, but decide from the article text, and override the hints when the text disagrees.`
-
-const SCHEMA = {
-  type: 'object',
-  properties: {
-    learn_first: { type: 'string', enum: ['X', 'Y', 'together', 'independent'] },
-    passages: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { paragraphId: { type: 'string' }, quote: { type: 'string' } },
-        required: ['paragraphId', 'quote'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['learn_first', 'passages'],
-  additionalProperties: false,
-}
-
-interface RawVerdict {
-  learn_first: 'X' | 'Y' | 'together' | 'independent'
-  passages: Array<{ paragraphId: string; quote: string }>
-}
-
-// Returns the row update. The pair is judged twice. When the two verdicts disagree,
-// the pair is recorded as learned together (verdict 'mutual'): an unstable direction
-// is not shown as a prerequisite. When neither judgment has a passage found in the
-// articles, the row stays a candidate; its sources are still stored, so it is not
-// re-judged until an article changes.
-async function judgePrerequisite(row: Row, s: PairSignals): Promise<Partial<Row>> {
-  const controller = new AbortController()
-  inflightPairControllers.set(row.id, { controller, preId: row.prerequisiteId, depId: row.dependentId })
-  try {
-    const pre = s.a.node.id === row.prerequisiteId ? s.a : s.b
-    const dep = pre === s.a ? s.b : s.a
-    const sources = await loadSources([pre.node.articleTitle, dep.node.articleTitle])
-    if (controller.signal.aborted) { throw createAbortError(controller.signal.reason) }
-    if (sources.length < 2) { throw new Error('Both articles are needed') }
-    const runs = await Promise.all([
-      judgeOnce(row, pre, dep, sources, controller.signal),
-      judgeOnce(row, pre, dep, sources, controller.signal),
-    ])
-    const base = {
-      sources: sources.map(({ title, revision }) => ({ title, revision })),
-      model: JUDGE_MODEL,
-      judgedAt: new Date().toISOString(),
-    }
-    const valid = runs.filter((r) => r.passages.length > 0)
-    if (valid.length === 0) { return { ...base, status: 'candidate', verdict: null, passages: null } }
-
-    const passages = valid.flatMap((r) => r.passages).slice(0, 2)
-    if (valid.length === 2 && valid[0].first !== valid[1].first) {
-      return { ...base, status: 'rejected', verdict: 'mutual', passages }
-    }
-    const first = valid[0].first
-    if (first === 'independent') { return { ...base, status: 'rejected', verdict: 'independent', passages } }
-    if (first === 'together') { return { ...base, status: 'rejected', verdict: 'mutual', passages } }
-    if (first === 'pre') { return { ...base, status: 'confirmed', verdict: 'prerequisite', passages } }
-    return {
-      ...base,
-      ...directed(s, dep.node.id),
-      signal: row.signal,
-      status: 'confirmed',
-      verdict: 'reversed',
-      passages,
-    }
-  } finally {
-    if (inflightPairControllers.get(row.id)?.controller === controller) { inflightPairControllers.delete(row.id) }
-  }
-}
-
-// One judgment. first: 'pre' when the row's prerequisite comes first, 'dep' when the
-// row's dependent does.
-async function judgeOnce(
-  row: Row,
-  pre: ArticleFacts,
-  dep: ArticleFacts,
-  sources: Awaited<ReturnType<typeof loadSources>>,
-  signal: AbortSignal,
-): Promise<{ first: 'pre' | 'dep' | 'together' | 'independent'; passages: Array<JudgedPassage> }> {
-  // Random order, so the model cannot read the direction from the order shown.
-  const swapped = Math.random() < 0.5
-  const [x, y] = swapped ? [dep, pre] : [pre, dep]
-  // References to f in the other node's article.
-  const refsTo = (f: ArticleFacts) => (f === pre ? row.refsBToA : row.refsAToB)
-  const hints = [
-    `- The article on Y refers to X ${refsTo(x)} times; the article on X refers to Y ${refsTo(y)} times.`,
-    ...[
-      [x, y],
-      [y, x],
-    ].flatMap(([of, in_]) => {
-      const d = definition(of, in_)
-      return d
-        ? [`- The opening of the article on ${in_ === x ? 'X' : 'Y'} mentions ${of === x ? 'X' : 'Y'}: "${d}"`]
-        : []
-    }),
-    ...userDescriptions(pre.node.id, dep.node.id).map(
-      (d) => `- The learner's own note on how they relate: "${d.replaceAll('"', "'")}"`,
-    ),
-  ]
-  const ordered = swapped ? [...sources].reverse() : sources
-  const prompt = `X is "${x.node.term}". Y is "${y.node.term}".
-
-Hints:
-${hints.join('\n')}
-
-${ordered.map(renderSource).join('\n\n')}`
-
-  let feedback = ''
-  let raw: RawVerdict | null = null
-  let passages: Array<JudgedPassage> = []
-  for (let attempt = 0; attempt < 2; attempt++) {
-    raw = await askAgent<RawVerdict>(SYSTEM_PROMPT, SCHEMA, prompt + feedback, JUDGE_MODEL, {
-      priority: 'background',
-      signal,
-    })
-    passages = raw.passages
-      .map((p) => locatePassage(p.paragraphId, p.quote, sources))
-      .filter((p): p is JudgedPassage => !!p)
-    if (passages.length > 0) { break }
-    feedback = `\n\nYour previous answer's passages were not found verbatim in the articles. Copy the text exactly from one paragraph.`
-  }
-  if (!raw) { throw new Error('Prerequisite judge returned no verdict') }
-  const lf = raw.learn_first
-  const first = lf === 'X' || lf === 'Y' ? ((lf === 'X') !== swapped ? 'pre' : 'dep') : lf
-  return { first, passages }
-}
-
-function userDescriptions(x: string, y: string): Array<string> {
-  return db
-    .select()
-    .from(edges)
-    .all()
-    .flatMap((e) =>
-      e.description && ((e.sourceId === x && e.targetId === y) || (e.sourceId === y && e.targetId === x)) ? [e.description] : [],
-    )
-}
-
-async function inBatches<T>(items: Array<T>, size: number, run: (item: T) => Promise<void>) {
-  for (let i = 0; i < items.length; i += size) { await Promise.all(items.slice(i, i + size).map(run)) }
-}
-
-// ---- Step 7: cycles and redundant edges ----
+// ---- Cycles and redundant edges ----
 
 export function settleGraph() {
   db.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()

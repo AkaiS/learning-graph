@@ -13,7 +13,7 @@ import { addMember, createDomain, deleteDomain, listDomains, removeMember } from
 import { answerQuestion } from './answer.ts'
 import { checkNodeGaps, invalidateCoverage, invalidateNode, prefetchComponents, prefetchGapCheck } from './components.ts'
 import { judge } from './judge.ts'
-import { cancelNodePrerequisites, labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
+import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
 import { articleOpens, edges, explanations, feedback, judgments, nodes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
@@ -161,7 +161,6 @@ app.delete('/nodes/:id', (c) => {
   // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
   settleGraph()
   invalidateNode(id)
-  cancelNodePrerequisites(id)
   return c.body(null, 204)
 })
 
@@ -331,8 +330,7 @@ app.post('/questions/:id/answer', async (c) => {
   }
 })
 
-// Prerequisite edges (docs/plans/prerequisite-edges.md). suggest judges up to 20
-// pairs per run, so it can take a few minutes.
+// Prerequisite edges computed heuristically from cached articles.
 app.post('/prerequisites/suggest', async (c) => {
   try {
     return c.json(await schedulePrerequisites())

@@ -1,14 +1,7 @@
-// Replays the PrerequisiteLabels.tla counterexamples against the real code:
+// Replays the PrerequisiteLabels.tla interleavings against the real code:
 // suggestPrerequisites() and labelPrerequisite() from server/prerequisite.ts on a
-// scratch SQLite file. Only askAgent (the Claude call in server/judge.ts) is
-// replaced, by a stub that waits until the test has sent the user's label.
-//
-// The path is the one the UI allows (flip and dismiss are shown on confirmed rows):
-//   1. Run 1 confirms "A before B".
-//   2. A's article gets a new revision, so run 2 queues the pair again.
-//   3. While run 2's judge call is in flight, the user dismisses (or flips) the row.
-//   4. The judge's verdict is written over the row.
-// Each test asserts what the user expects.
+// scratch SQLite file. Only getArticle (in server/wikipedia.ts) is wrapped to
+// pause during loadFacts() while the user sends a dismiss or flip request.
 //
 // Run: node --experimental-test-module-mocks --import tsx --test verification/prerequisites/labelRace.replay.ts
 
@@ -21,22 +14,20 @@ import { mock, test } from 'node:test'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-label-race-'))
 process.env.LG_DB_PATH = path.join(dir, 'replay.db')
 
-let answer: 'A' | 'B' | 'independent' = 'A'
 let gate: Promise<void> | null = null
-let judgeCalled: () => void = () => {}
+let loadCalled: () => void = () => {}
 
 // Imported after LG_DB_PATH is set, so db.ts opens the scratch file.
-const realJudge = await import('../../server/judge.ts')
-mock.module(new URL('../../server/judge.ts', import.meta.url).href, {
+const realWiki = await import('../../server/wikipedia.ts')
+mock.module(new URL('../../server/wikipedia.ts', import.meta.url).href, {
   namedExports: {
-    ...realJudge,
-    // The judge prompt says `X is "<term>". Y is "<term>".` in random order.
-    askAgent: async (_system: string, _schema: unknown, prompt: string) => {
-      judgeCalled()
-      if (gate) { await gate }
-      const x = /X is "([^"]+)"/.exec(prompt)?.[1]
-      const learnFirst = answer === 'independent' ? 'independent' : x === answer ? 'X' : 'Y'
-      return { learn_first: learnFirst, passages: [{ paragraphId: 'pB', quote: 'B is a quantity defined in terms of A' }] }
+    ...realWiki,
+    getArticle: async (title: string) => {
+      if (gate) {
+        loadCalled()
+        await gate
+      }
+      return realWiki.getArticle(title)
     },
   },
 })
@@ -44,7 +35,6 @@ mock.module(new URL('../../server/judge.ts', import.meta.url).href, {
 const { db } = await import('../../server/db.ts')
 const { articles, nodes, prerequisites } = await import('../../server/schema.ts')
 const { labelPrerequisite, suggestPrerequisites } = await import('../../server/prerequisite.ts')
-const { eq } = await import('drizzle-orm')
 // seed() empties tables: refuse to run on any file but the scratch one.
 assert.equal(db.$client.name, process.env.LG_DB_PATH)
 
@@ -67,30 +57,28 @@ function seed() {
   ]).run()
   db.insert(articles).values([
     article('A', '<p id="pA">A is a basic quantity that many other ideas use.</p>', 1),
-    // B's lead links A, so Step 5 makes "A before B" a candidate.
+    // B's lead links A, so the heuristic confirms "A before B".
     article('B', '<p id="pB">B is a quantity defined in terms of <a rel="mw:WikiLink" href="./A">A</a> and time.</p>', 1),
   ]).run()
 }
 
-// Run 1 confirms the pair; then A's article changes so run 2 re-judges it, and
-// run 2 is started with its judge call held until `label` has run.
+// Run 1 confirms the pair; then run 2 pauses inside loadFacts() while `label` runs.
 async function raceRun2(label: (id: string) => void) {
   seed()
-  answer = 'A'
   gate = null
   await suggestPrerequisites()
   const row = db.select().from(prerequisites).get()
   assert.equal(row?.status, 'confirmed', 'run 1 confirms A before B')
   assert.equal(row?.prerequisiteId, 'a')
+  assert.equal(row?.passages?.length, 1, 'run 1 populates deterministic Introduction passage')
   if (!row) { return }
 
-  db.update(articles).set({ revision: 2 }).where(eq(articles.title, 'A')).run()
   let release: (() => void) | undefined
   gate = new Promise<void>((resolve) => {
     release = resolve
   })
   const called = new Promise<void>((resolve) => {
-    judgeCalled = resolve
+    loadCalled = resolve
   })
   const run2 = suggestPrerequisites()
   await called
@@ -100,18 +88,18 @@ async function raceRun2(label: (id: string) => void) {
   return db.select().from(prerequisites).where(eq(prerequisites.id, row.id)).get()
 }
 
-await test('a pair dismissed during a run stays dismissed (DismissedStaysDismissed)', async () => {
+const { eq } = await import('drizzle-orm')
+
+await test('a pair dismissed during loadFacts stays dismissed (DismissedStaysDismissed)', async () => {
   const after = await raceRun2((id) => {
-    answer = 'A'
     assert.ok(labelPrerequisite(id, 'dismiss'))
   })
   assert.equal(after?.userLabel, 'dismissed')
   assert.equal(after?.status, 'dismissed')
 })
 
-await test('a pair flipped during a run keeps the flip (FlipKept)', async () => {
+await test('a pair flipped during loadFacts keeps the flip (FlipKept)', async () => {
   const after = await raceRun2((id) => {
-    answer = 'independent'
     assert.ok(labelPrerequisite(id, 'flip'))
   })
   assert.equal(after?.userLabel, 'flipped')

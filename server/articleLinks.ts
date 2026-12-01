@@ -33,9 +33,25 @@ export function articleLinks(html: string): Array<ArticleLink> {
   return [...found.values()]
 }
 
+export interface IntroTarget {
+  paragraphId: string | null
+  sentence: string
+}
+
+export interface IntroParagraph {
+  id: string | null
+  sentences: Array<string>
+}
+
 export interface LinkStats {
   // Every body-paragraph link, counted. Keys are display titles before redirect resolution.
   counts: Map<string, { count: number; redirect: boolean }>
+  // Links in Introduction paragraphs, counted.
+  introCounts: Map<string, { count: number; redirect: boolean }>
+  // First Introduction sentence + paragraphId linking each target.
+  introTargets: Map<string, IntroTarget>
+  // All Introduction paragraphs (with length >= 20), split into sentences.
+  introParagraphs: Array<IntroParagraph>
   // Links in the first two sentences of the first Introduction paragraph, with the sentence.
   leadTargets: Map<string, string>
   // Those two sentences, for matching plain-text mentions.
@@ -46,6 +62,9 @@ export interface LinkStats {
 // articleLinks() above keeps only the first link per target; this counts all of them.
 export function linkStats(html: string): LinkStats {
   const counts: LinkStats['counts'] = new Map()
+  const introCounts: LinkStats['introCounts'] = new Map()
+  const introTargets = new Map<string, IntroTarget>()
+  const introParagraphs: Array<IntroParagraph> = []
   const leadTargets = new Map<string, string>()
   let leadSentences: Array<string> | null = null
   for (const p of parse(html).querySelectorAll('p')) {
@@ -53,8 +72,12 @@ export function linkStats(html: string): LinkStats {
     const section = sectionTitle(p)
     if (SKIPPED_SECTIONS.has(section.toLowerCase())) { continue }
     const text = elementText(p)
+    const isIntro = section === 'Introduction' && text.length >= 20
+    const paragraphId = p.getAttribute('id') ?? null
+    const introSents = isIntro ? splitSentences(text) : null
+    if (introSents) { introParagraphs.push({ id: paragraphId, sentences: introSents }) }
     // The lead sentences when this paragraph is the lead, else null.
-    const lead: Array<string> | null = !leadSentences && section === 'Introduction' && text.length >= 20 ? splitSentences(text).slice(0, 2) : null
+    const lead: Array<string> | null = !leadSentences && introSents ? introSents.slice(0, 2) : null
     if (lead) { leadSentences = lead }
     for (const a of p.querySelectorAll('a[rel="mw:WikiLink"]')) {
       const href = /^\.\/([^#?]+)/.exec(a.getAttribute('href') ?? '')?.[1]
@@ -64,6 +87,15 @@ export function linkStats(html: string): LinkStats {
       const redirect = a.classList.contains('mw-redirect')
       const prev = counts.get(target)
       counts.set(target, { count: (prev?.count ?? 0) + 1, redirect: prev?.redirect || redirect })
+      if (introSents) {
+        const prevIntro = introCounts.get(target)
+        introCounts.set(target, { count: (prevIntro?.count ?? 0) + 1, redirect: prevIntro?.redirect || redirect })
+        if (!introTargets.has(target)) {
+          const label = elementText(a)
+          const sentence = introSents.find((s) => s.includes(label)) ?? text
+          introTargets.set(target, { paragraphId, sentence })
+        }
+      }
       if (lead && !leadTargets.has(target)) {
         const label = elementText(a)
         const sentence = lead.find((s) => s.includes(label))
@@ -71,7 +103,7 @@ export function linkStats(html: string): LinkStats {
       }
     }
   }
-  return { counts, leadTargets, leadSentences: leadSentences ?? [] }
+  return { counts, introCounts, introTargets, introParagraphs, leadTargets, leadSentences: leadSentences ?? [] }
 }
 
 export function splitSentences(text: string): Array<string> {
