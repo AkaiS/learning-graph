@@ -22,7 +22,7 @@ const signal = (r: (typeof rows)[number]) => SIGNAL_NAMES.get(r.signal) ?? r.sig
 const groups = new Map<string, typeof rows>([['all', rows]])
 for (const r of rows) { groups.set(signal(r), [...(groups.get(signal(r)) ?? []), r]) }
 
-console.log('Judged prerequisite edges (confirmed or implied, plus any the user dismissed or flipped)\n')
+console.log('Proposed prerequisite edges (confirmed or implied, plus any the user dismissed or flipped)\n')
 for (const [name, group] of groups) {
   const wrong = group.filter((r) => r.userLabel).length
   const pct = group.length ? Math.round((100 * (group.length - wrong)) / group.length) : 0

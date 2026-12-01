@@ -13,12 +13,9 @@
 (*                                                                         *)
 (* Node.js runs one synchronous block at a time, and better-sqlite3 calls  *)
 (* are synchronous. So each action below is one block of code between two  *)
-(* `await`s. A user request is handled in one block, because               *)
-(* labelPrerequisite() and DELETE /nodes/:id never await after reading.    *)
-(*                                                                         *)
-(* Signals, article text, revisions, domains and the judge's verdicts are  *)
-(* not modelled; each is a nondeterministic choice, which covers every     *)
-(* value the real code can produce.                                        *)
+(* `await`s. suggestPrerequisites() awaits loadFacts(), then filters to    *)
+(* live nodes, writes heuristic rows, and runs settleGraph() in one sync   *)
+(* block. labelPrerequisite() and DELETE /nodes/:id never await.           *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -30,29 +27,25 @@ CONSTANTS
 
 (* Code variants. Each one names a change to the real code, used to show   *)
 (* that an invariant fails when the code it guards is broken.              *)
-(*   "no_judge_label_guard"  Step 6 loses `isNull(prerequisites.userLabel)`*)
-(*                           on its update, overwriting labels sent mid-run*)
-(*   "no_step5_label_skip"   Step 5 loses `if (row?.userLabel) continue`.  *)
+(*   "no_step5_label_skip"   suggest loop loses `if (row?.userLabel) ...`. *)
 (*   "no_cycle_break"        settleGraph() loses its findCycle loop.       *)
 (*   "no_settle_on_delete"   DELETE /nodes/:id loses its settleGraph().    *)
 (*   "no_settle_on_flip"     labelPrerequisite() loses its settleGraph().  *)
-ASSUME Changes \subseteq {"no_judge_label_guard", "no_step5_label_skip",
+ASSUME Changes \subseteq {"no_step5_label_skip",
                           "no_cycle_break", "no_settle_on_delete",
                           "no_settle_on_flip"}
 
 VARIABLES
   rows,      \* [Pairs -> Row]: the prerequisites table, one row per pairKey
   live,      \* node ids still in the nodes table
-  phase,     \* "idle" | "loading" (awaiting loadFacts) | "judging" (Step 6)
+  phase,     \* "idle" | "loading" (awaiting loadFacts)
   facts,     \* nodes whose article loadFacts() read in the current run
-  pending,   \* queued pairs whose judgePrerequisite() has not returned
-  snapPre,   \* [Pairs -> node]: row.prerequisiteId when the row was queued
   runs,      \* runs started
   userActs,  \* user requests handled
   userLabel, \* ghost: the label the user's last request gave each pair
   userPre    \* ghost: the prerequisiteId the user's last flip set
 
-vars == <<rows, live, phase, facts, pending, snapPre, runs, userActs, userLabel, userPre>>
+vars == <<rows, live, phase, facts, runs, userActs, userLabel, userPre>>
 
 Pairs == {p \in SUBSET Nodes : Cardinality(p) = 2}
 Other(p, n) == CHOOSE m \in p : m # n
@@ -121,8 +114,6 @@ Init ==
   /\ live = Nodes
   /\ phase = "idle"
   /\ facts = {}
-  /\ pending = {}
-  /\ snapPre = [p \in Pairs |-> CHOOSE n \in p : TRUE]
   /\ runs = 0
   /\ userActs = 0
   /\ userLabel = [p \in Pairs |-> "none"]
@@ -138,77 +129,31 @@ StartRun ==
        /\ facts' = F
        /\ phase' = "loading"
        /\ runs' = runs + 1
-  /\ UNCHANGED <<rows, live, pending, snapPre, userActs, userLabel, userPre>>
+  /\ UNCHANGED <<rows, live, userActs, userLabel, userPre>>
 
-\* Step 5 for one pair. d is the outcome of candidateDirection(): "skip" (the
-\* pair is not in `pairs`, e.g. no shared domain), "none" (no candidate), or
+\* Suggest loop for one pair. d is the outcome of candidateDirection(): "skip"
+\* (not in `pairs`, e.g. no shared domain), "none" (no heuristic edge), or
 \* the prerequisite node id.
-Step5Row(r, p, d) ==
+SuggestRow(r, p, d) ==
   IF d = "skip" THEN r
   ELSE IF r.on /\ r.label # "none" /\ "no_step5_label_skip" \notin Changes THEN r
-  ELSE IF d = "none" THEN (IF r.on /\ r.status = "candidate" THEN Absent(p) ELSE r)
-  ELSE IF r.on /\ r.status # "candidate" THEN r       \* judged: counts refreshed only
+  ELSE IF d = "none" THEN Absent(p)
   ELSE [on |-> TRUE, pre |-> d, dep |-> Other(p, d),
-        status |-> "candidate", label |-> r.label]
+        status |-> "confirmed", label |-> r.label]
 
-(* After loadFacts() returns: Step 5 and the Step 6 queue in one sync block. *)
-(* A pair with a node deleted during loadFacts() has no row (FK cascade); if *)
-(* Step 5 inserts it, the FK check throws, the run rejects without          *)
-(* settleGraph(), and only the writes before it in the loop happened.       *)
-Step5AndQueue ==
+(* After loadFacts() returns: filter to live nodes, upsert/delete unlabeled *)
+(* rows, and run settleGraph() in one synchronous block.                    *)
+ApplyAndSettle ==
   /\ phase = "loading"
-  /\ \E D \in [PairsOf(facts) -> {"skip", "none"} \cup Nodes] :
-       /\ \A p \in PairsOf(facts) : D[p] \in {"skip", "none"} \cup p
-       /\ LET Dead == {p \in PairsOf(facts) : ~(p \subseteq live) /\ D[p] \in p}
-              New(Done) == [p \in Pairs |-> IF p \in Done /\ p \subseteq live
-                                             THEN Step5Row(rows[p], p, D[p])
-                                             ELSE rows[p]]
-          IN IF Dead # {}
-             THEN \E Done \in SUBSET PairsOf(facts) :
-                    /\ rows' = New(Done)
-                    /\ phase' = "idle"
-                    /\ pending' = {}
-                    /\ UNCHANGED snapPre
-             ELSE LET R == New(PairsOf(facts)) IN
-                  \* queue: no userLabel, not dismissed, in `pairs`, not judged
-                  \* against the current revisions, top JUDGE_LIMIT: any subset.
-                  \E Q \in SUBSET {p \in PairsOf(facts) :
-                                     R[p].on /\ R[p].label = "none"
-                                     /\ R[p].status # "dismissed"} :
-                    /\ rows' = R
-                    /\ phase' = "judging"
-                    /\ pending' = Q
-                    /\ snapPre' = [p \in Pairs |-> IF p \in Q THEN R[p].pre ELSE snapPre[p]]
+  /\ LET ActiveFacts == facts \cap live
+     IN \E D \in [PairsOf(ActiveFacts) -> {"skip", "none"} \cup Nodes] :
+          /\ \A p \in PairsOf(ActiveFacts) : D[p] \in {"skip", "none"} \cup p
+          /\ LET New == [p \in Pairs |-> IF p \in PairsOf(ActiveFacts)
+                                         THEN SuggestRow(rows[p], p, D[p])
+                                         ELSE rows[p]]
+             IN /\ rows' \in Settle(New)
+                /\ phase' = "idle"
   /\ UNCHANGED <<live, facts, runs, userActs, userLabel, userPre>>
-
-(* judgePrerequisite() returns for one queued pair and the inBatches        *)
-(* callback writes its outcome with                                         *)
-(*   db.update(prerequisites).set(outcome)                                  *)
-(*     .where(and(eq(prerequisites.id, ...), isNull(prerequisites.userLabel))) *)
-(* The outcome was computed from the row as it was when queued (snapPre).   *)
-JudgeWrite ==
-  /\ phase = "judging"
-  /\ \E p \in pending :
-       /\ pending' = pending \ {p}
-       /\ \E v \in {"throws", "candidate", "rejected", "prerequisite", "reversed"} :
-            rows' =
-              IF v = "throws" \/ ~rows[p].on THEN rows
-              ELSE IF rows[p].label # "none" /\ "no_judge_label_guard" \notin Changes THEN rows
-              ELSE IF v = "candidate"    THEN [rows EXCEPT ![p].status = "candidate"]
-              ELSE IF v = "rejected"     THEN [rows EXCEPT ![p].status = "rejected"]
-              ELSE IF v = "prerequisite" THEN [rows EXCEPT ![p].status = "confirmed"]
-              ELSE [rows EXCEPT ![p].pre = Other(p, snapPre[p]),
-                                ![p].dep = snapPre[p],
-                                ![p].status = "confirmed"]
-  /\ UNCHANGED <<live, phase, facts, snapPre, runs, userActs, userLabel, userPre>>
-
-\* The last line of suggestPrerequisites(): settleGraph(), then return.
-EndRun ==
-  /\ phase = "judging"
-  /\ pending = {}
-  /\ rows' \in Settle(rows)
-  /\ phase' = "idle"
-  /\ UNCHANGED <<live, facts, pending, snapPre, runs, userActs, userLabel, userPre>>
 
 UserTurn == userActs < MaxUserActs /\ userActs' = userActs + 1
 
@@ -223,7 +168,7 @@ Flip ==
           IN IF "no_settle_on_flip" \in Changes THEN rows' = R ELSE rows' \in Settle(R)
        /\ userLabel' = [userLabel EXCEPT ![p] = "flipped"]
        /\ userPre' = [userPre EXCEPT ![p] = rows[p].dep]
-  /\ UNCHANGED <<live, phase, facts, pending, snapPre, runs>>
+  /\ UNCHANGED <<live, phase, facts, runs>>
 
 \* PATCH /prerequisites/:id {action: 'dismiss'}.
 Dismiss ==
@@ -232,7 +177,7 @@ Dismiss ==
        /\ rows[p].on
        /\ rows' \in Settle([rows EXCEPT ![p].status = "dismissed", ![p].label = "dismissed"])
        /\ userLabel' = [userLabel EXCEPT ![p] = "dismissed"]
-  /\ UNCHANGED <<live, phase, facts, pending, snapPre, runs, userPre>>
+  /\ UNCHANGED <<live, phase, facts, runs, userPre>>
 
 \* DELETE /nodes/:id: the FK cascade deletes the node's rows, then settleGraph().
 DeleteNode ==
@@ -242,14 +187,14 @@ DeleteNode ==
        /\ LET R == [p \in Pairs |-> IF n \in p THEN Absent(p) ELSE rows[p]]
           IN IF "no_settle_on_delete" \in Changes THEN rows' = R ELSE rows' \in Settle(R)
        /\ userLabel' = [p \in Pairs |-> IF n \in p THEN "none" ELSE userLabel[p]]
-  /\ UNCHANGED <<phase, facts, pending, snapPre, runs, userPre>>
+  /\ UNCHANGED <<phase, facts, runs, userPre>>
 
 \* Nothing left to explore within the bounds.
 Done ==
   /\ phase = "idle" /\ runs = MaxRuns /\ userActs = MaxUserActs
   /\ UNCHANGED vars
 
-Next == StartRun \/ Step5AndQueue \/ JudgeWrite \/ EndRun
+Next == StartRun \/ ApplyAndSettle
         \/ Flip \/ Dismiss \/ DeleteNode \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -260,11 +205,9 @@ Spec == Init /\ [][Next]_vars
 TypeOK ==
   /\ rows \in [Pairs -> Row]
   /\ live \subseteq Nodes
-  /\ phase \in {"idle", "loading", "judging"}
-  /\ pending \subseteq Pairs
+  /\ phase \in {"idle", "loading"}
 
-\* A pair the user dismissed or flipped keeps that label (schema.ts:
-\* "Never re-judged after that").
+\* A pair the user dismissed or flipped keeps that label.
 LabelKept ==
   \A p \in Pairs : (userLabel[p] # "none" /\ p \subseteq live) =>
     rows[p].on /\ rows[p].label = userLabel[p]

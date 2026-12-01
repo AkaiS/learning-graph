@@ -321,8 +321,7 @@ app.post('/questions/:id/answer', async (c) => {
   }
 })
 
-// Prerequisite edges (docs/plans/prerequisite-edges.md). suggest judges up to 20
-// pairs per run, so it can take a few minutes.
+// Prerequisite edges computed heuristically from cached articles.
 app.post('/prerequisites/suggest', async (c) => {
   try {
     return c.json(await schedulePrerequisites())

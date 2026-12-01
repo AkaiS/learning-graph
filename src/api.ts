@@ -115,7 +115,7 @@ export const api = {
   deleteEntry: (kind: EntryKind, id: string) => request<void>(`/${kind}/${id}`, { method: 'DELETE' }),
   listPrerequisites: () => request<Array<Prerequisite>>('/prerequisites'),
   suggestPrerequisites: () =>
-    request<{ judged: number; rows: Array<Prerequisite> }>('/prerequisites/suggest', { method: 'POST' }),
+    request<{ rows: Array<Prerequisite> }>('/prerequisites/suggest', { method: 'POST' }),
   labelPrerequisite: (id: string, action: 'dismiss' | 'flip') =>
     request<Array<Prerequisite>>(`/prerequisites/${id}`, json('PATCH', { action })),
   answerQuestion: (id: string) => request<QuestionAnswer>(`/questions/${id}/answer`, { method: 'POST' }),

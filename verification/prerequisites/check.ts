@@ -40,15 +40,9 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   { file: 'server/db.ts', action: 'DeleteNode (FK cascade)', snippet: "sqlite.pragma('foreign_keys = ON')" },
   { file: 'server/schema.ts', action: 'DeleteNode (FK cascade)', snippet: ".references(() => nodes.id, { onDelete: 'cascade' }),\n    // B" },
   { file: 'server/prerequisite.ts', action: 'one run at a time', snippet: 'next ??= current' },
-  { file: 'server/prerequisite.ts', action: 'Step5Row label skip', snippet: 'if (row?.userLabel) { continue }' },
-  { file: 'server/prerequisite.ts', action: 'Step5AndQueue queue filter', snippet: ".filter((r) => !r.userLabel && r.status !== 'dismissed' && pairs.has(r.pairKey))" },
-  {
-    file: 'server/prerequisite.ts',
-    action: 'JudgeWrite (guards update with isNull(userLabel))',
-    snippet:
-      '      const outcome = await judgePrerequisite(row, pair)\n      const { changes } = db\n        .update(prerequisites)\n        .set(outcome)\n        .where(and(eq(prerequisites.id, row.id), isNull(prerequisites.userLabel)))\n        .run()',
-  },
-  { file: 'server/prerequisite.ts', action: 'EndRun', snippet: '  settleGraph()\n  return { judged, rows: listPrerequisites() }' },
+  { file: 'server/prerequisite.ts', action: 'ApplyAndSettle live filter', snippet: 'const live = new Set(db.select({ id: nodes.id }).from(nodes).all().map((n) => n.id))' },
+  { file: 'server/prerequisite.ts', action: 'SuggestRow label skip', snippet: 'if (row?.userLabel) { continue }' },
+  { file: 'server/prerequisite.ts', action: 'ApplyAndSettle end', snippet: '  settleGraph()\n  return { rows: listPrerequisites() }' },
   {
     file: 'server/prerequisite.ts',
     action: 'Flip / Dismiss settle',
@@ -68,7 +62,7 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
 ]
 
 // Every write to the prerequisites table, by file. A new writer is a new action the model lacks.
-const WRITERS = { 'server/prerequisite.ts': 9 } satisfies Counts
+const WRITERS = { 'server/prerequisite.ts': 7 } satisfies Counts
 const WRITER_DIRS = ['server', 'evals', 'shared']
 // Every caller of suggestPrerequisites(), by file, outside // comments: the definition and schedulePrerequisites().
 const SUGGEST_CALLS = { 'server/prerequisite.ts': 2 } satisfies Counts
@@ -110,9 +104,8 @@ const BASELINE: Array<Run> = [
 ]
 
 const MUTANTS: Array<Run> = [
-  { name: 'no-judge-label-guard-dismiss', changes: ['no_judge_label_guard'], invariants: ['DismissedStaysDismissed'], expect: 'fail', why: 'Step 6 without isNull(userLabel) guard (dismiss)' },
-  { name: 'no-judge-label-guard-flip', changes: ['no_judge_label_guard'], invariants: ['FlipKept'], expect: 'fail', why: 'Step 6 without isNull(userLabel) guard (flip)' },
-  { name: 'no-step5-label-skip', changes: ['no_step5_label_skip'], invariants: ['FlipKept'], expect: 'fail', why: 'Step 5 without its userLabel skip' },
+  { name: 'no-step5-label-skip-dismiss', changes: ['no_step5_label_skip'], invariants: ['DismissedStaysDismissed'], expect: 'fail', why: 'Suggest loop without userLabel skip (dismiss)' },
+  { name: 'no-step5-label-skip-flip', changes: ['no_step5_label_skip'], invariants: ['FlipKept'], expect: 'fail', why: 'Suggest loop without userLabel skip (flip)' },
   { name: 'no-cycle-break', changes: ['no_cycle_break'], invariants: ['AcyclicWhenIdle'], expect: 'fail', why: 'settleGraph() without findCycle' },
   { name: 'no-settle-on-delete', changes: ['no_settle_on_delete'], invariants: ['ImpliedHasPathWhenIdle'], expect: 'fail', why: 'DELETE /nodes/:id without settleGraph()' },
   { name: 'no-settle-on-flip', changes: ['no_settle_on_flip'], invariants: ['AcyclicWhenIdle'], expect: 'fail', why: 'labelPrerequisite() without settleGraph()' },
