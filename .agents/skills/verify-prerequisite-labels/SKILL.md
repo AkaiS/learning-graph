@@ -17,16 +17,9 @@ description: Model-check the prerequisite rows (TLA+ model of suggestPrerequisit
 | `AcyclicWhenIdle` | When no suggest run is in progress, the `confirmed` and `implied` rows have no cycle. | `prerequisiteDepth()` and the practice order in `server/practice.ts` assume a DAG. |
 | `ImpliedHasPathWhenIdle` | When no run is in progress, every `implied` row's ends are joined by a path of `confirmed` rows. | The UI hides `implied` rows, so an ordering disappears. |
 
-## Known finding F1 (open at the sync commit)
+## Resolved finding F1
 
-`DismissedStaysDismissed` and `FlipKept` fail on the current code. The path, from `/statechart` on the model and replayed on the real code by `labelRace.replay.ts`:
-
-1. A suggest run (`schedulePrerequisites()`) confirms "A before B".
-2. A's article gets a new revision, so the next run queues the pair in Step 6.
-3. While `judgePrerequisite()` for that pair awaits the Claude call, the user presses dismiss (or flip). `labelPrerequisite()` writes the label at once.
-4. The judge returns. The `inBatches` callback writes `outcome` with `db.update(prerequisites).set(outcome)` without reading the row again. A dismissed row becomes `confirmed` again. A flipped row becomes `rejected` (verdict independent or mutual), or `confirmed` with a direction the user did not pick.
-
-The cause: the Step 6 queue filter `!r.userLabel` runs once, before the awaits. The proposed fix is to re-read the row after `judgePrerequisite()` returns and skip the write when `userLabel` is set. The model variant `judge_rechecks_label` is that fix, and with it every invariant holds. Do not change product code for F1 unless the user asks.
+Previously, `DismissedStaysDismissed` and `FlipKept` failed when the user pressed dismiss or flip while `judgePrerequisite()` was awaiting Claude in Step 6, because the `inBatches` callback wrote `outcome` with `db.update(prerequisites).set(outcome)` without checking `userLabel`. Step 6 now guards the update with `and(eq(prerequisites.id, row.id), isNull(prerequisites.userLabel))`, and `no_judge_label_guard` in `MUTANTS` confirms both invariants fail without that guard. `labelRace.replay.ts` replays both paths on the real code.
 
 ## When to use
 

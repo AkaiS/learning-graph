@@ -44,8 +44,9 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   { file: 'server/prerequisite.ts', action: 'Step5AndQueue queue filter', snippet: ".filter((r) => !r.userLabel && r.status !== 'dismissed' && pairs.has(r.pairKey))" },
   {
     file: 'server/prerequisite.ts',
-    action: 'JudgeWrite (no re-read of the row before writing)',
-    snippet: '      const outcome = await judgePrerequisite(row, pair)\n      db.update(prerequisites).set(outcome).where(eq(prerequisites.id, row.id)).run()',
+    action: 'JudgeWrite (guards update with isNull(userLabel))',
+    snippet:
+      '      const outcome = await judgePrerequisite(row, pair)\n      const { changes } = db\n        .update(prerequisites)\n        .set(outcome)\n        .where(and(eq(prerequisites.id, row.id), isNull(prerequisites.userLabel)))\n        .run()',
   },
   { file: 'server/prerequisite.ts', action: 'EndRun', snippet: '  settleGraph()\n  return { judged, rows: listPrerequisites() }' },
   {
@@ -77,10 +78,7 @@ type Invariant = (typeof ALL)[number]
 
 // Known findings: invariants the code at SYNC_COMMIT breaks. Keep a finding here
 // until the code is fixed; never weaken the invariant instead.
-const FINDINGS: Partial<Record<Invariant, string>> = {
-  DismissedStaysDismissed: 'F1: a judge verdict written during a run overwrites a dismiss sent during that run',
-  FlipKept: 'F1: a judge verdict written during a run overwrites a flip sent during that run',
-}
+const FINDINGS: Partial<Record<Invariant, string>> = {}
 
 type Counts = Record<string, number>
 
@@ -112,8 +110,9 @@ const BASELINE: Array<Run> = [
 ]
 
 const MUTANTS: Array<Run> = [
-  { name: 'fix', changes: ['judge_rechecks_label'], invariants: ALL, expect: 'pass', why: 'the proposed F1 fix holds every invariant' },
-  { name: 'fix-no-step5-skip', changes: ['judge_rechecks_label', 'no_step5_label_skip'], invariants: ['FlipKept'], expect: 'fail', why: 'Step 5 without its userLabel skip' },
+  { name: 'no-judge-label-guard-dismiss', changes: ['no_judge_label_guard'], invariants: ['DismissedStaysDismissed'], expect: 'fail', why: 'Step 6 without isNull(userLabel) guard (dismiss)' },
+  { name: 'no-judge-label-guard-flip', changes: ['no_judge_label_guard'], invariants: ['FlipKept'], expect: 'fail', why: 'Step 6 without isNull(userLabel) guard (flip)' },
+  { name: 'no-step5-label-skip', changes: ['no_step5_label_skip'], invariants: ['FlipKept'], expect: 'fail', why: 'Step 5 without its userLabel skip' },
   { name: 'no-cycle-break', changes: ['no_cycle_break'], invariants: ['AcyclicWhenIdle'], expect: 'fail', why: 'settleGraph() without findCycle' },
   { name: 'no-settle-on-delete', changes: ['no_settle_on_delete'], invariants: ['ImpliedHasPathWhenIdle'], expect: 'fail', why: 'DELETE /nodes/:id without settleGraph()' },
   { name: 'no-settle-on-flip', changes: ['no_settle_on_flip'], invariants: ['AcyclicWhenIdle'], expect: 'fail', why: 'labelPrerequisite() without settleGraph()' },
