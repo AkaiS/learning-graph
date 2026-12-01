@@ -1,16 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
-import { api } from '@/api'
+import { useState } from 'react'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import type { EntryKind, GapCheck, GraphNode, SourceAnchor } from '@/api'
-import { useChecks } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { AnchorChip, EntryComposer, EntryList } from '@/components/node-panel/EntryList'
 import { ClaimButton, GapCheckBanner } from '@/components/node-panel/GapCheckBanner'
 import { NodeHeader } from '@/components/node-panel/NodeHeader'
 import { useNodeEntries } from '@/components/node-panel/useNodeEntries'
-import type { SetEntries } from '@/components/node-panel/useNodeEntries'
 import { cn } from '@/lib/utils'
-import { errorMessage } from '../../shared/errorMessage'
 
 const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
   {
@@ -40,8 +36,12 @@ interface Props {
   onRename: (id: string, term: string) => void
   // Sets (true) or withdraws (false) the node's understanding claim.
   onClaim: (id: string, claimed: boolean) => void
-  // A gap check completed for a node (null clears any stored gaps).
-  onGapChecked: (id: string, gapCheck: GapCheck | null) => void
+  // True while the selected node has a gap check in flight.
+  checkingGaps: boolean
+  // The selected node's last failed gap check.
+  gapError: string | null
+  // Runs the gap check that comes before a claim; with no gaps it claims.
+  onCheckGaps: (id: string, domainId: string | null) => Promise<void>
   // A note was saved, judged or deleted: the node's NodeStatus may have changed.
   onExplanationsChanged: () => void
   // Active domain id for scoping the completeness check at claim time.
@@ -58,28 +58,14 @@ interface Props {
   domainRow: ReactNode
 }
 
-// How a gap check that finishes reaches the mounted SelectedNodePanel's banner.
-interface GapSink {
-  nodeId: string
-  showResult: (gapCheck: GapCheck | null) => void
-  showError: (message: string) => void
-}
-
-// Holds the state that stays when the user selects another node: the open tab, the
-// draft, judge and answer calls, and gap checks. SelectedNodePanel holds the rest.
+// Holds the state that stays when the user selects another node: the open tab and the
+// draft. SelectedNodePanel holds the rest.
 export function NodePanel(props: Props) {
-  const { node, pendingAnchor, onClearAnchor, onClaim, onGapChecked, activeDomainId } = props
+  const { node, pendingAnchor, onClearAnchor } = props
   const [tab, setTab] = useState<EntryKind>('explanations')
   // Key of the open extra tab, or null when an entry tab is open.
   const [extraTab, setExtraTab] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const checks = useChecks()
-  // Ids of the nodes with a gap check in flight.
-  const [checkingNodes, setCheckingNodes] = useState<Set<string>>(() => new Set())
-  // A gap check or judge call can finish after the user switched nodes and back. Its
-  // result goes to the SelectedNodePanel mounted at that time, through these refs.
-  const shownGapsRef = useRef<GapSink | null>(null)
-  const shownEntriesRef = useRef<SetEntries | null>(null)
 
   if (!node) {
     return (
@@ -88,26 +74,6 @@ export function NodePanel(props: Props) {
         {pendingAnchor && <AnchorChip anchor={pendingAnchor} onClear={onClearAnchor} />}
       </div>
     )
-  }
-
-  async function checkGaps(targetId: string) {
-    setCheckingNodes((prev) => new Set(prev).add(targetId))
-    try {
-      const result = await api.checkGaps(targetId, activeDomainId)
-      const gapCheck = result.gaps.length === 0 ? null : result
-      onGapChecked(targetId, gapCheck)
-      if (!gapCheck) { onClaim(targetId, true) }
-      if (shownGapsRef.current?.nodeId === targetId) { shownGapsRef.current.showResult(gapCheck) }
-    } catch (error_) {
-      if (shownGapsRef.current?.nodeId === targetId) { shownGapsRef.current.showError(errorMessage(error_)) }
-    } finally {
-      setCheckingNodes((prev) => {
-        if (!prev.has(targetId)) { return prev }
-        const next = new Set(prev)
-        next.delete(targetId)
-        return next
-      })
-    }
   }
 
   return (
@@ -121,11 +87,6 @@ export function NodePanel(props: Props) {
       setExtraTab={setExtraTab}
       draft={draft}
       setDraft={setDraft}
-      checks={checks}
-      checkingGaps={checkingNodes.has(node.id)}
-      onCheckGaps={checkGaps}
-      shownGapsRef={shownGapsRef}
-      shownEntriesRef={shownEntriesRef}
     />
   )
 }
@@ -152,12 +113,10 @@ function SelectedNodePanel({
   setExtraTab,
   draft,
   setDraft,
-  checks,
   checkingGaps,
+  gapError,
   onCheckGaps,
-  shownGapsRef,
-  shownEntriesRef,
-}: Omit<Props, 'node' | 'onGapChecked'> & {
+}: Omit<Props, 'node'> & {
   node: GraphNode
   tab: EntryKind
   setTab: Dispatch<SetStateAction<EntryKind>>
@@ -165,37 +124,22 @@ function SelectedNodePanel({
   setExtraTab: Dispatch<SetStateAction<string | null>>
   draft: string
   setDraft: Dispatch<SetStateAction<string>>
-  checks: ReturnType<typeof useChecks>
-  checkingGaps: boolean
-  onCheckGaps: (nodeId: string) => Promise<void>
-  shownGapsRef: RefObject<GapSink | null>
-  shownEntriesRef: RefObject<SetEntries | null>
 }) {
   const openExtra = extraTabs.find((t) => t.key === extraTab)
-  const [gapCheck, setGapCheck] = useState<GapCheck | null>(node.lastGapCheck ?? null)
-  const [gapError, setGapError] = useState<string | null>(null)
-  const [revealedHints, setRevealedHints] = useState<Set<string>>(() => new Set())
-  const { entries, error, listRef, save, remove, checkExplanation, answerQuestion } = useNodeEntries({
+  // A resolved gap check replaces node.lastGapCheck, so it shows even after a dismiss.
+  const [dismissedGapCheck, setDismissedGapCheck] = useState<GapCheck | null>(null)
+  const gapCheck = node.lastGapCheck === dismissedGapCheck ? null : node.lastGapCheck
+  // componentIds whose hint is shown, for the gap check they were revealed on.
+  const [hints, setHints] = useState<{ forCheck: GapCheck | null; ids: Set<string> }>({
+    forCheck: null,
+    ids: new Set(),
+  })
+  const revealedHints = hints.forCheck === node.lastGapCheck ? hints.ids : new Set<string>()
+  const { entries, error, listRef, checks, save, remove, checkExplanation, answerQuestion } = useNodeEntries({
     nodeId: node.id,
     activeDomainId,
-    checks,
     onExplanationsChanged,
-    shownEntriesRef,
   })
-
-  useLayoutEffect(() => {
-    shownGapsRef.current = {
-      nodeId: node.id,
-      showResult: (result) => {
-        setRevealedHints(new Set())
-        setGapCheck(result)
-      },
-      showError: setGapError,
-    }
-    return () => {
-      shownGapsRef.current = null
-    }
-  }, [shownGapsRef, node.id])
 
   // tab is always one of TABS' kinds, so the fallback never applies.
   const active = TABS.find((t) => t.kind === tab) ?? TABS[0]
@@ -219,24 +163,19 @@ function SelectedNodePanel({
   }
 
   function startClaim() {
-    if (checkingGaps) { return }
-    setGapError(null)
-    void onCheckGaps(node.id)
+    void onCheckGaps(node.id, activeDomainId)
   }
 
   function claimAnyway() {
-    setGapCheck(null)
-    setGapError(null)
+    setDismissedGapCheck(node.lastGapCheck)
     onClaim(node.id, true)
   }
 
   function toggleHint(componentId: string) {
-    setRevealedHints((prev) => {
-      const next = new Set(prev)
-      if (next.has(componentId)) { next.delete(componentId) }
-      else { next.add(componentId) }
-      return next
-    })
+    const ids = new Set(revealedHints)
+    if (ids.has(componentId)) { ids.delete(componentId) }
+    else { ids.add(componentId) }
+    setHints({ forCheck: node.lastGapCheck, ids })
   }
 
   return (
@@ -300,7 +239,7 @@ function SelectedNodePanel({
             onOpenPassage={onOpenPassage}
             onClaimAnyway={claimAnyway}
             onRecheck={startClaim}
-            onDismiss={() => setGapCheck(null)}
+            onDismiss={() => setDismissedGapCheck(node.lastGapCheck)}
           />
         )}
       </div>

@@ -343,7 +343,9 @@ function Workspace() {
                       onClearAnchor={() => setPendingAnchor(null)}
                       onRename={graph.renameNode}
                       onExplanationsChanged={refreshPractice}
-                      onGapChecked={graph.recordGapCheck}
+                      checkingGaps={!!selected && graph.checkingGapNodes.has(selected.id)}
+                      gapError={(selected && graph.gapCheckErrors[selected.id]) ?? null}
+                      onCheckGaps={graph.checkGaps}
                       onClaim={graph.claimUnderstanding}
                       activeDomainId={domain?.id ?? null}
                       readerTitle={readerTitle}

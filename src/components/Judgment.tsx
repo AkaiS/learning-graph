@@ -1,5 +1,5 @@
 import { BookOpenIcon, LoaderIcon, ScaleIcon } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import type { JudgedPassage, Judgment, Verdict } from '@/api'
 import { Button } from '@/components/ui/button'
 import { MathText } from '@/components/MathText'
@@ -65,26 +65,48 @@ export function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOp
   )
 }
 
+interface ChecksState {
+  busy: Set<string>
+  errors: Record<string, string>
+}
+
+// Module-scoped so a call keeps its state when the panel that started it unmounts.
+let checksState: ChecksState = { busy: new Set(), errors: {} }
+const checksListeners = new Set<() => void>()
+
+function setChecks(update: (s: ChecksState) => ChecksState) {
+  checksState = update(checksState)
+  for (const listener of checksListeners) { listener() }
+}
+
+function subscribeChecks(listener: () => void) {
+  checksListeners.add(listener)
+  return () => {
+    checksListeners.delete(listener)
+  }
+}
+
+// Ignores a call for an id that already has one in flight.
+async function check<T = Judgment>(id: string, run: () => Promise<T>, onJudged: (j: T) => void) {
+  if (checksState.busy.has(id)) { return }
+  setChecks(({ busy, errors: { [id]: _old, ...errors } }) => ({ busy: new Set(busy).add(id), errors }))
+  try {
+    onJudged(await run())
+  } catch (error) {
+    setChecks((s) => ({ ...s, errors: { ...s.errors, [id]: errorMessage(error) } }))
+  } finally {
+    setChecks((s) => {
+      const busy = new Set(s.busy)
+      busy.delete(id)
+      return { ...s, busy }
+    })
+  }
+}
+
 // Tracks which items have a judge call running, so a check started by saving
 // and one started from the Check button show the same state.
 export function useChecks() {
-  const [busy, setBusy] = useState<Set<string>>(new Set())
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const check = useCallback(async <T = Judgment,>(id: string, run: () => Promise<T>, onJudged: (j: T) => void) => {
-    setBusy((b) => new Set(b).add(id))
-    setErrors(({ [id]: _old, ...rest }) => rest)
-    try {
-      onJudged(await run())
-    } catch (error) {
-      setErrors((e) => ({ ...e, [id]: errorMessage(error) }))
-    } finally {
-      setBusy((b) => {
-        const next = new Set(b)
-        next.delete(id)
-        return next
-      })
-    }
-  }, [])
+  const { busy, errors } = useSyncExternalStore(subscribeChecks, () => checksState)
   return { busy, errors, check }
 }
 
