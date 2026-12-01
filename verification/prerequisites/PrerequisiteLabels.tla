@@ -30,14 +30,13 @@ CONSTANTS
 
 (* Code variants. Each one names a change to the real code, used to show   *)
 (* that an invariant fails when the code it guards is broken.              *)
-(*   "judge_rechecks_label"  the judge write in Step 6 skips a row that    *)
-(*                           has a userLabel by the time the verdict       *)
-(*                           arrives (the proposed fix).                   *)
+(*   "no_judge_label_guard"  Step 6 loses `isNull(prerequisites.userLabel)`*)
+(*                           on its update, overwriting labels sent mid-run*)
 (*   "no_step5_label_skip"   Step 5 loses `if (row?.userLabel) continue`.  *)
 (*   "no_cycle_break"        settleGraph() loses its findCycle loop.       *)
 (*   "no_settle_on_delete"   DELETE /nodes/:id loses its settleGraph().    *)
 (*   "no_settle_on_flip"     labelPrerequisite() loses its settleGraph().  *)
-ASSUME Changes \subseteq {"judge_rechecks_label", "no_step5_label_skip",
+ASSUME Changes \subseteq {"no_judge_label_guard", "no_step5_label_skip",
                           "no_cycle_break", "no_settle_on_delete",
                           "no_settle_on_flip"}
 
@@ -184,7 +183,8 @@ Step5AndQueue ==
 
 (* judgePrerequisite() returns for one queued pair and the inBatches        *)
 (* callback writes its outcome with                                         *)
-(*   db.update(prerequisites).set(outcome).where(eq(prerequisites.id, ...)) *)
+(*   db.update(prerequisites).set(outcome)                                  *)
+(*     .where(and(eq(prerequisites.id, ...), isNull(prerequisites.userLabel))) *)
 (* The outcome was computed from the row as it was when queued (snapPre).   *)
 JudgeWrite ==
   /\ phase = "judging"
@@ -193,7 +193,7 @@ JudgeWrite ==
        /\ \E v \in {"throws", "candidate", "rejected", "prerequisite", "reversed"} :
             rows' =
               IF v = "throws" \/ ~rows[p].on THEN rows
-              ELSE IF "judge_rechecks_label" \in Changes /\ rows[p].label # "none" THEN rows
+              ELSE IF rows[p].label # "none" /\ "no_judge_label_guard" \notin Changes THEN rows
               ELSE IF v = "candidate"    THEN [rows EXCEPT ![p].status = "candidate"]
               ELSE IF v = "rejected"     THEN [rows EXCEPT ![p].status = "rejected"]
               ELSE IF v = "prerequisite" THEN [rows EXCEPT ![p].status = "confirmed"]

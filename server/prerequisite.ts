@@ -4,7 +4,7 @@
 // broken and edges implied by a longer path are marked 'implied'.
 
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
 import { errorMessage } from '../shared/errorMessage.ts'
 import type { JudgedPassage, Prerequisite } from '../shared/types.ts'
@@ -139,8 +139,12 @@ export async function suggestPrerequisites(judgeLimit = JUDGE_LIMIT, only?: Arra
       const pair = pairs.get(row.pairKey)
       if (!pair) { return }
       const outcome = await judgePrerequisite(row, pair)
-      db.update(prerequisites).set(outcome).where(eq(prerequisites.id, row.id)).run()
-      judged++
+      const { changes } = db
+        .update(prerequisites)
+        .set(outcome)
+        .where(and(eq(prerequisites.id, row.id), isNull(prerequisites.userLabel)))
+        .run()
+      if (changes > 0) { judged++ }
     } catch (error) {
       warning('prerequisite judge failed for {pairKey}: {error}', { pairKey: row.pairKey, error: errorMessage(error) })
     }

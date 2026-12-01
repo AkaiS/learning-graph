@@ -8,7 +8,7 @@
 //   2. A's article gets a new revision, so run 2 queues the pair again.
 //   3. While run 2's judge call is in flight, the user dismisses (or flips) the row.
 //   4. The judge's verdict is written over the row.
-// Each test asserts what the user expects. On the code at the sync commit both fail.
+// Each test asserts what the user expects.
 //
 // Run: node --experimental-test-module-mocks --import tsx --test verification/prerequisites/labelRace.replay.ts
 
