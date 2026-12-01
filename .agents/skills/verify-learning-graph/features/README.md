@@ -31,7 +31,7 @@ Each feature file starts with an H1 and one paragraph that describes the behavio
 
 - [Concepts and notes](./concept-notes.md): add a concept from the graph toolbar, write Notes and Questions, rename it, and check that they persist. Journey: `journeys/concept-notes.mjs`. **Verified.**
 - [Feedback issues](./feedback.md): save an issue from the header with the current selection as context. Journey: `journeys/feedback.mjs`. **Verified.**
-- [Wikipedia reader](./reader.md): search, open an article, navigate back and forward, add the article or a selected phrase as a node. Not yet driven.
-- [Edges and graph views](./edges.md): connect two concepts, describe, reverse and delete the edge, switch between `My edges` and `Prerequisites`. Not yet driven.
+- [Wikipedia reader](./reader.md): search, open an article, navigate back and forward, refresh, add the article or a selected phrase as a node. Journey: `journeys/reader.mjs`. **Verified.**
+- [Edges and graph views](./edges.md): connect two concepts, describe, reverse and delete the edge, switch between `My edges` and `Prerequisites`. Journey: `journeys/edges.mjs`. **Verified.**
 
 Not in this seed map: Domains (`Manage domains` dialog, `Domain` select), To do and Practice tabs, Prerequisite suggestions, the `Check` judgment, `I understand this` and gap checks, and Question answering. Every one of these except Domains calls the Claude Agent SDK.

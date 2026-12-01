@@ -83,11 +83,11 @@ Do not create state through `POST /api/...` and then claim that a UI journey wor
 
 - **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article.
 - **Claude Agent SDK (the user's subscription).** These actions start Claude calls:
-  - opening the Notes tab of a node that has an article (`prefetchComponents`)
-  - saving a Note on such a node (`prefetchGapCheck`)
-  - `Check`, `I understand this`, `Suggest prerequisites`, answering a Question, and Practice grading
+  - creating or linking a node with an `articleTitle`, or opening its Notes tab (`prefetchComponents`)
+  - saving a Note (`prefetchGapCheck` + automatic `judge`), saving an Edge description (automatic `judge`), or saving a Question (automatic `answer`) on a node that has or matches a Wikipedia article
+  - `Check`, `I understand this`, `Find prerequisites`, `Answer` / `Re-answer`, and Practice grading
 
-  Use concept terms with no Wikipedia match (the journeys use terms that start with `Qzxv`). With such a term, the node keeps `articleTitle: null` and no Claude call starts. Run a journey that calls Claude only when the task is about that feature.
+  Use concept terms with no Wikipedia match (the journeys use terms that start with `Qzxv`). With such a term, the node keeps `articleTitle: null` and no Claude call starts (automatic `judge`/`answer` calls return HTTP `502` with no source article). Run a journey that calls Claude only when the task is about that feature.
 
 ## Cleanup
 
@@ -109,5 +109,8 @@ ls "$RUN_DIR/evidence"
 | `scripts/lib.mjs` | imported by journeys | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/feedback.mjs RUN_DIR` | | yes |
+| `journeys/edges.mjs RUN_DIR` | | yes |
+| `journeys/reader.mjs RUN_DIR` | | yes |
+| `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

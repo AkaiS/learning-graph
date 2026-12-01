@@ -27,6 +27,6 @@ check "db file is this run's" "grep -q 'API listening on http://localhost:$API_P
 check "GET $API_URL/graph" "curl -sf $API_URL/graph"
 check "web :$WEB_PORT serves the app" "curl -sf $WEB_URL/ | grep -q 'id=\"root\"'"
 check "web proxy reaches this run's API" \
-  "test \"\$(curl -sf $WEB_URL/api/graph)\" = \"\$(curl -sf $API_URL/graph)\""
+  "a=\$(curl -sf $API_URL/graph) && w=\$(curl -sf $WEB_URL/api/graph) && test -n \"\$a\" && test \"\$w\" = \"\$a\""
 echo "graph: $(curl -s "$API_URL/graph" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const g=JSON.parse(s);console.log(g.nodes.length+" nodes, "+g.edges.length+" edges, "+g.domains.length+" domains")})')"
 exit $fail
