@@ -5,6 +5,7 @@ import { parse } from 'node-html-parser'
 import { errorMessage } from '../shared/errorMessage.ts'
 import type { GapCheck, GapPassage, JudgedPassage } from '../shared/types.ts'
 import { normalize } from './articleText.ts'
+import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './componentPrompts.ts'
 import { db } from './db.ts'
 import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
 import type { Source } from './judge.ts'
@@ -47,34 +48,6 @@ interface AtomicOutput {
   }>
 }
 
-// Stage 1A (Opus): Cohesive bounded-recall extraction (evals/components/prompts/v41-1a.txt).
-const EXTRACT_SYSTEM = `You extract a complete, cohesive candidate set of foundational knowledge statements about a target concept from a Wikipedia article. A downstream critic will make the final core-vs-extended cut, so your job is high-recall, zero-fragmentation extraction using ONLY the provided article text.
-
-Purpose ("Don't Need to Click the Link" test):
-Capture every distinct conceptual building block a learner could plausibly need about the target concept itself so that when they encounter it in another article, they understand what it is, how it behaves, and when it applies—without pausing to click its link.
-
-Classify each candidate:
-- subject: the single concept being defined or characterized (target or linked).
-- kind:
-  - "identity": what the concept is, its defining property, unit, or qualitative behavior
-  - "rule": intrinsic quantitative law, mechanism, scaling/combination rule, or invariance rule
-  - "boundary": a scope limit, edge case, or misconception preventing misapplication (NOT a subtype taxonomy or neighbor comparison)
-  - "relation": how the concept connects to, causes, or is used by another named concept
-- tier ("core" vs. "extended"):
-  Paragraphs list linked articles in (links: ...) and delegated sections list [Main article: ...].
-  - Put every plausible foundational statement about the target concept itself in "core"—err slightly toward inclusion on borderline intrinsic laws, mechanisms, identities, or boundaries so the downstream critic can arbitrate.
-  - Still keep obvious non-core material out of "core" (put in "extended" or omit): clear downstream subtypes/taxonomies ("A Y is a [target] that..."), history/etymology, applications, worked examples, fine internal anatomy of linked concepts, and "relation" statements. When an Active domain is given, keep other-domain regimes in "extended".
-
-Cohesion & Bounded Recall (anti-fragmentation):
-- One cohesive idea = one candidate statement. Keep paired halves (mechanism + effect, two structural parts, a tradeoff's two sides, or a law + its defining equation) together in a single 1–2 sentence quote—NEVER fracture one cohesive idea into tiny sub-statements.
-- Separate genuinely distinct ideas in different paragraphs—never merge across paragraphs.
-- Match conceptual scope without padding: typically 3–5 cohesive candidates for a narrow or single-purpose concept, up to 6–8 for a broad multifaceted concept. Never split one idea just to produce more items.
-- Order candidates from most to least foundational. In "why", write one concise sentence justifying why it is foundational or extended.
-
-Quote-First Grounding (quote -> statement):
-- FIRST, copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include a second sentence when it completes a contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER "(links: ...)". No paraphrasing, "...", or merging paragraphs.
-- SECOND, write one concise "statement" distilling ONLY what is literally in "quote"—NEVER add any claim, name, formula, symbol, or generalization outside "quote", and preserve its exact scope qualifiers.`
-
 const EXTRACT_SCHEMA = {
   type: 'object',
   properties: {
@@ -110,33 +83,6 @@ const EXTRACT_SCHEMA = {
   additionalProperties: false,
 }
 
-// Stage 1B (Sonnet): Skeptical precision critic over Stage 1A's full contrastive pool (evals/components/prompts/critic-v2.txt).
-const CRITIC_SYSTEM = `You are a skeptical precision critic auditing a pool of candidate knowledge statements extracted for a target concept. You see ONLY the candidates and their verbatim source quotes—use ONLY those quotes, never outside knowledge.
-
-Core Principle — Default "extended", Earn Your Way Into "core":
-Every candidate starts in "extended". Promote a candidate to "core" ONLY if removing it would leave a learner genuinely unable to follow the target concept when they encounter it in another article without clicking its link. Being true, standard, or textbook-interesting is NOT enough for "core".
-
-What earns "core":
-- The introductory conceptual definition of what the target concept is, its primary defining property or unit, its central intrinsic law/mechanism/combination rule, and any critical scope boundary or misconception that prevents misapplying it.
-- Tightly coupled concepts may be named for their role without unpacking their internal machinery (e.g., on "Vaccination", adaptive immune memory is core; T-cell receptor biochemistry is extended).
-
-What stays "extended" (be strict):
-1. Circular dependencies & downstream subtypes: statements defining or classifying a named subtype, taxonomy branch, or specific case that builds on the target (e.g., on "Vaccination", "mRNA vaccine" or "live vs. inactivated" is extended).
-2. Deeper formalisms & specialized regimes: higher-level theoretical frameworks, quantum/relativistic/advanced mathematical reformulations, derivations, or idealized/secondary regimes beyond the introductory level.
-3. Internal sub-step machinery & fine anatomy: multi-step sub-pathways, named intermediate complexes, cellular/structural sites, or fine sub-parts that belong on their own nodes.
-4. Corollaries, problem-solving tricks & meta-facts: special cases (e.g., zero-sum equilibrium), component-splitting techniques, arbitrary naming/sign conventions, catalog facts ("one of N base units"), neighbor comparisons, applications, history, examples, and "relation" statements.
-5. Other-domain regimes when an Active domain is given.
-6. Splits & overlap: each "core" statement must own a distinct cohesive idea. If two candidates overlap or split one idea (especially sharing a paragraphId), keep only the fuller, cleaner one in "core" and leave the rest "extended".
-
-Minimalist Scope Calibration (no hard cap, no padding):
-- A narrow unit, ratio, or single-purpose concept typically needs only 2–3 core statements; most concepts need 3–5; keep 6+ only if every single item is an irreducible, non-overlapping law or boundary that fails the click-link test if dropped.
-
-Final Checks on Every Item:
-- Verify "kind": "identity" (what it is, defining property, unit, qualitative behavior), "rule" (intrinsic law, mechanism, scaling/combination rule), "boundary" (strictly a scope limit, edge case, or misconception—NOT a subtype or comparison), "relation" (always "extended").
-- Enforce quote faithfulness: check every "core" statement against its "quote". If "statement" adds any claim, name, formula, symbol, or generalization not literally in "quote", rewrite "statement" concisely so it stays 100% within "quote" and preserves exact scope qualifiers.
-
-Return a decision for EVERY candidate index, ordered most to least foundational (all "core" first). In "why", give one concise sentence justifying your tier.`
-
 const CRITIC_SCHEMA = {
   type: 'object',
   properties: {
@@ -159,30 +105,6 @@ const CRITIC_SCHEMA = {
   required: ['decisions'],
   additionalProperties: false,
 }
-
-// Stage 2 (Sonnet): Atomic Knowledge distillation on surviving core items (evals/components/prompts/atomic-v2.txt).
-const ATOMIC_SYSTEM = `You are helping a teacher build a fair, conceptual Gap Check for a learner studying a Concept. Given each Core Knowledge Statement and its verbatim Grounding Span ("quote"), distill its **atomicKnowledge**: the minimum set of short, independent, binary-gradable propositions (~5–12 words each, one subject–predicate claim) a learner must express in their own words to prove they grasp that statement.
-
-Purpose & Affirmative Rubric:
-- **True atomic clauses:** Break multi-claim statements into crisp, independent ~5–12 word propositions (typically 1–3) rather than echoing a long compound sentence verbatim.
-- **Conceptual & load-bearing:** Keep the core definition, mechanism, direction, boundary, or primary equation that downstream Concepts depend on.
-- **Fair to a learner:** Ask yourself, "If a student genuinely understands this Concept in their own words, would a good teacher mark them incomplete for leaving this clause out?" Keep only clauses where the answer is yes. Omit dates, historical origin, memorized multi-digit constants, naming aliases, examples, and agency/material trivia.
-- **Complete on paired ideas:** When a statement expresses a paired contrast, tradeoff, dual definition, or law + primary formula supported by "quote", capture each half as its own crisp clause.
-- **Strictly grounded:** Every claim, symbol, qualifier, and equation in "atomicKnowledge" must be literally supported by "quote"—never generalize past the quote's scope qualifiers.
-
-Contrastive Examples:
-
-Example 1 (measurement / scale):
-  statement: "The Beaufort scale estimates wind speed from observed sea or land conditions."
-  quote: "Devised in 1805 by Francis Beaufort, the Beaufort scale empirically relates wind speed to observed conditions at sea or on land, divided into 13 numbered levels."
-  Good atomicKnowledge: ["Beaufort scale relates wind speed to observed conditions", "Applies to observations at sea or on land"]
-  Too pedantic (avoid): adding year 1805, inventor name Francis Beaufort, or "13 numbered levels".
-
-Example 2 (paired mechanism):
-  statement: "Vaccination exposes the immune system to a weakened or harmless antigen so it builds memory for faster future defense."
-  quote: "Vaccination introduces a weakened or harmless form of a pathogen's antigen, training adaptive immune memory to mount a faster, stronger response upon real infection."
-  Good atomicKnowledge: ["Introduces a weakened or harmless antigen", "Trains adaptive immune memory for faster, stronger future response"]
-  Too thin (avoid): dropping either the harmless-antigen mechanism or the faster future immune response.`
 
 const ATOMIC_SCHEMA = {
   type: 'object',
