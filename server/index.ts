@@ -6,11 +6,12 @@ import { Hono } from 'hono'
 import { routePath } from 'hono/route'
 import { errorMessage } from '../shared/errorMessage.ts'
 import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, NodeEntry, QuestionAnswer, SourceAnchor } from '../shared/types.ts'
+import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
-import { checkNodeGaps, invalidateCoverage, prefetchComponents, prefetchGapCheck } from './components.ts'
+import { checkNodeGaps, invalidateCoverage, invalidateNode, prefetchComponents, prefetchGapCheck } from './components.ts'
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
@@ -99,7 +100,7 @@ app.patch('/nodes/:id', async (c) => {
   if (Object.keys(set).length === 0) { return c.json({ error: 'nothing to update' }, 400) }
   const row = db.update(nodes).set(set).where(eq(nodes.id, c.req.param('id'))).returning().get()
   if (row && body.articleTitle !== undefined) {
-    invalidateCoverage(row.id)
+    invalidateNode(row.id)
     if (row.articleTitle) { prefetchComponents(row.id, null) }
   }
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
@@ -135,13 +136,19 @@ app.post('/nodes/:id/check-gaps', async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json<{ domainId?: string | null }>().catch(() => ({ domainId: null }))
   try {
-    const result = await checkNodeGaps(id, body.domainId ?? null)
+    const result = await checkNodeGaps(id, body.domainId ?? null, { signal: c.req.raw.signal })
     db.update(nodes)
       .set({ lastGapCheck: result.gaps.length > 0 ? result : null })
       .where(eq(nodes.id, id))
       .run()
     return c.json(result)
   } catch (error) {
+    if (isAbortError(error)) {
+      return new Response(JSON.stringify({ error: errorMessage(error) }), {
+        status: 499,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
     const msg = errorMessage(error)
     const status = msg === 'Node not found' ? 404 : msg.startsWith('Write a note') ? 400 : 502
     return c.json({ error: msg }, status)
@@ -149,9 +156,11 @@ app.post('/nodes/:id/check-gaps', async (c) => {
 })
 
 app.delete('/nodes/:id', (c) => {
+  const id = c.req.param('id')
   db.delete(nodes).where(eq(nodes.id, c.req.param('id'))).run()
   // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
   settleGraph()
+  invalidateNode(id)
   return c.body(null, 204)
 })
 
@@ -538,4 +547,13 @@ app.route('/', practiceRoutes)
 
 const port = Number(process.env.API_PORT ?? 3001)
 // oxlint-disable-next-line no-console -- startup message telling the developer where the API is listening
-serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}`))
+const server = serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}`))
+
+function shutdown(signal: string) {
+  agentLimiter.abortAll(`Server shutting down (${signal})`)
+  server.close(() => process.exit(0))
+  setTimeout(() => process.exit(0), 3000).unref()
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'))
+process.on('SIGTERM', () => shutdown('SIGTERM'))

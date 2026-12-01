@@ -95,8 +95,8 @@ export const api = {
     request<GraphEdge>('/edges', json('POST', { sourceId, targetId })),
   claimUnderstanding: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'PUT' }),
   withdrawClaim: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'DELETE' }),
-  checkGaps: (id: string, domainId: string | null) =>
-    request<GapCheck>(`/nodes/${id}/check-gaps`, json('POST', { domainId })),
+  checkGaps: (id: string, domainId: string | null, signal?: AbortSignal) =>
+    request<GapCheck>(`/nodes/${id}/check-gaps`, { ...json('POST', { domainId }), signal }),
   updateEdge: (id: string, patch: { description?: string | null; reverse?: boolean }) =>
     request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
   suggestEdges: () => request<{ edges: Array<GraphEdge>; nodes: Array<GraphNode> }>('/edges/suggest', { method: 'POST' }),
@@ -124,8 +124,8 @@ export const api = {
   searchTitles: (q: string, signal?: AbortSignal) =>
     request<Array<TitleSuggestion>>(`/search?q=${encodeURIComponent(q)}`, { signal }),
   getPractice: () => request<Practice>('/practice'),
-  startChallenge: (targetKind: PracticeTargetKind, targetId: string) =>
-    request<Challenge>('/challenges', json('POST', { targetKind, targetId })),
+  startChallenge: (targetKind: PracticeTargetKind, targetId: string, signal?: AbortSignal) =>
+    request<Challenge>('/challenges', { ...json('POST', { targetKind, targetId }), signal }),
   answerChallenge: (id: string, answer: string) =>
     request<Challenge>(`/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>

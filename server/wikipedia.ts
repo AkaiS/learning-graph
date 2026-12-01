@@ -65,12 +65,15 @@ export interface TitleSuggestion {
 // Thrown when Wikipedia answers 429. retryAfter is in seconds, from the
 // Retry-After header, or null when Wikipedia sent none.
 export class WikipediaRateLimitError extends Error {
-  constructor(public retryAfter: number | null) {
+  retryAfter: number | null
+
+  constructor(retryAfter: number | null) {
     super(
       retryAfter
         ? `Wikipedia is rate-limiting this app's searches. Try again in ${retryAfter} s.`
         : "Wikipedia is rate-limiting this app's searches. Try again in a few seconds.",
     )
+    this.retryAfter = retryAfter
   }
 }
 

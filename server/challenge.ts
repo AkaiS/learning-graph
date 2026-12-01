@@ -1,5 +1,6 @@
 import type { ChallengeMode, JudgedPassage, Verdict } from '../shared/types.ts'
-import { askAgent, judge, loadSources, locatePassage, renderSource } from './judge.ts'
+import { createAbortError } from './agentLimiter.ts'
+import { askAgent, judge, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
 import type { Source } from './judge.ts'
 
 // What a challenge is about: a node, or an edge between two nodes.
@@ -22,10 +23,15 @@ export interface WrittenChallenge {
   sourcePassage: JudgedPassage | null
 }
 
-export async function writeChallenge(mode: ChallengeMode, subject: ChallengeSubject): Promise<WrittenChallenge> {
+export async function writeChallenge(
+  mode: ChallengeMode,
+  subject: ChallengeSubject,
+  signal?: AbortSignal,
+): Promise<WrittenChallenge> {
+  if (signal?.aborted) { throw createAbortError(signal.reason) }
   if (mode === 'recall') { return { prompt: recallPrompt(subject), bannedWords: [], sourcePassage: null } }
-  if (mode === 'articulate') { return writeArticulate(subject) }
-  return writeApply(subject)
+  if (mode === 'articulate') { return writeArticulate(subject, signal) }
+  return writeApply(subject, signal)
 }
 
 function recallPrompt(s: ChallengeSubject): string {
@@ -51,12 +57,14 @@ const ARTICULATE_SCHEMA = {
   additionalProperties: false,
 }
 
-async function writeArticulate(s: ChallengeSubject): Promise<WrittenChallenge> {
+async function writeArticulate(s: ChallengeSubject, signal?: AbortSignal): Promise<WrittenChallenge> {
   const about = s.pair ? `The relationship from "${s.pair[0]}" to "${s.pair[1]}"` : `The concept "${s.label}"`
   const out = await askAgent<{ bannedWords: Array<string> }>(
     ARTICULATE_SYSTEM,
     ARTICULATE_SCHEMA,
     `${about}.\n\n<notes>\n${s.notes.join('\n')}\n</notes>`,
+    JUDGE_MODEL,
+    { signal },
   )
   const names = new Set((s.pair ?? [s.label]).map((n) => n.toLowerCase()))
   const banned = [...new Set(out.bannedWords.map((w) => w.trim().toLowerCase()))]
@@ -93,8 +101,9 @@ const APPLY_SCHEMA = {
   additionalProperties: false,
 }
 
-async function writeApply(s: ChallengeSubject): Promise<WrittenChallenge> {
+async function writeApply(s: ChallengeSubject, signal?: AbortSignal): Promise<WrittenChallenge> {
   const sources = withoutUsedParagraphs(await loadSources(s.articleTitles), s.usedQuotes)
+  if (signal?.aborted) { throw createAbortError(signal.reason) }
   if (sources.every((x) => x.paragraphs.length === 0)) { throw new Error('No unused article passages to write a scenario from') }
   const about = s.pair
     ? `The scenario must involve how "${s.pair[0]}" relates to "${s.pair[1]}".`
@@ -106,6 +115,8 @@ async function writeApply(s: ChallengeSubject): Promise<WrittenChallenge> {
       APPLY_SYSTEM,
       APPLY_SCHEMA,
       prompt + feedback,
+      JUDGE_MODEL,
+      { signal },
     )
     const passage = locatePassage(out.paragraphId, out.quote, sources)
     if (passage && out.question.trim()) { return { prompt: out.question.trim(), bannedWords: [], sourcePassage: passage } }
