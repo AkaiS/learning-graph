@@ -230,8 +230,8 @@ export function TitleSearch({ currentTitle, loading = false, onOpen }: Props) {
                 aria-selected={i === highlight}
                 className={cn('cursor-pointer px-3 py-1.5 text-sm', i === highlight && 'bg-accent')}
                 onMouseEnter={() => setHighlight(i)}
-                // mousedown, not click: the input's blur would close the list first.
-                onMouseDown={(e) => {
+                // pointerdown, not click: the input's blur would close the list first.
+                onPointerDown={(e) => {
                   e.preventDefault()
                   open(s.title)
                 }}

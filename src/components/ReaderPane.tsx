@@ -6,6 +6,7 @@ import {
   Loader2Icon,
   PlusIcon,
   RefreshCwIcon,
+  XIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
@@ -26,6 +27,9 @@ interface Props {
   onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
   onSelectNode: (id: string) => void
   onArticleChange: (title: string | null) => void
+  // Phone layout: a text selection fills a bar docked under the article (Android's
+  // selection menu covers anything placed next to the selection).
+  phone: boolean
 }
 
 interface HistoryEntry {
@@ -44,7 +48,7 @@ interface SelectionState {
   left: number
 }
 
-export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArticleChange }: Props) {
+export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArticleChange, phone }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
   const [history, setHistory] = useState<Array<HistoryEntry>>([])
   const [index, setIndex] = useState(-1)
@@ -159,6 +163,33 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     void load(title, { kind: 'push', highlight })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest])
+
+  // Phone: there is no mouseup after a long-press selection, so follow the selection itself.
+  useEffect(() => {
+    if (!phone) { return }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onChange = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        const sel = window.getSelection()
+        const text = sel?.toString().trim() ?? ''
+        const inArticle =
+          !!sel && sel.rangeCount > 0 && !!contentRef.current?.contains(sel.getRangeAt(0).commonAncestorContainer)
+        setSelection(text && inArticle ? { text, top: 0, left: 0 } : null)
+      }, 200)
+    }
+    document.addEventListener('selectionchange', onChange)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('selectionchange', onChange)
+    }
+  }, [phone])
+
+  function addSelection() {
+    if (!selection) { return }
+    onAddNode(selection.text, false)
+    clearSelection()
+  }
 
   useEffect(() => onArticleChange(article?.title ?? null), [article?.title]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -306,13 +337,13 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
             <div
               ref={contentRef}
               onClick={handleClick}
-              onMouseUp={handleMouseUp}
+              onMouseUp={phone ? undefined : handleMouseUp}
               dangerouslySetInnerHTML={{ __html: html }}
             />
           </article>
         )}
 
-        {selection && article && (
+        {!phone && selection && article && (
           <div
             className="absolute z-10 flex gap-1 rounded-md border bg-popover p-1 shadow-md"
             style={{ top: selection.top, left: selection.left }}
@@ -323,16 +354,32 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
               variant="ghost"
               disabled={selection.text.length > 80}
               title={selection.text.length > 80 ? 'Select a shorter phrase to add it as a node' : undefined}
-              onClick={() => {
-                onAddNode(selection.text, false)
-                clearSelection()
-              }}
+              onClick={addSelection}
             >
               <PlusIcon /> Add as node
             </Button>
           </div>
         )}
       </div>
+      {phone && selection && article && (
+        <div className="flex items-center gap-2 border-t bg-background px-3 py-2">
+          <span className="min-w-0 flex-1 truncate text-sm">“{selection.text}”</span>
+          <Button
+            size="sm"
+            disabled={selection.text.length > 80}
+            // pointerdown, not click: the tap would clear the selection first.
+            onPointerDown={(e) => {
+              e.preventDefault()
+              addSelection()
+            }}
+          >
+            <PlusIcon /> Add as node
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Clear selection" onClick={clearSelection}>
+            <XIcon />
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

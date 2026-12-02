@@ -162,6 +162,12 @@ function Workspace() {
     })
   }
 
+  // The ⋯ menu's Delete node, with the confirmation GraphPane shows for the Delete key.
+  function confirmDeleteNode(id: string) {
+    const node = nodes.find((n) => n.id === id)
+    if (node && window.confirm(`Delete "${node.term}"? Its notes and edges are deleted too.`)) { deleteNodes([id]) }
+  }
+
   function deleteEdges(ids: Array<string>) {
     graph.deleteEdges(ids, () => {
       if (selectedEdgeId && ids.includes(selectedEdgeId)) { setSelectedEdgeId(null) }
@@ -232,6 +238,7 @@ function Workspace() {
         onAddNode={addNode}
         onSelectNode={showNode}
         onArticleChange={setReaderTitle}
+        phone={phone}
       />
     </div>
   )
@@ -311,6 +318,7 @@ function Workspace() {
         onOpenPassage={openPassage}
         onOpenNodeArticle={openNodeArticle}
         onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
+        onDelete={confirmDeleteNode}
         domainRow={
           selected && (
             <DomainMembership

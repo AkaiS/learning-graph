@@ -1,4 +1,4 @@
-import { BookOpenIcon, LinkIcon, MoreHorizontalIcon } from 'lucide-react'
+import { BookOpenIcon, LinkIcon, MoreHorizontalIcon, Trash2Icon } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -12,6 +12,8 @@ interface Props {
   onRename: (id: string, term: string) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
+  // Asks for confirmation, then deletes the node with its notes and edges.
+  onDelete: (id: string) => void
   domainRow: ReactNode
 }
 
@@ -22,6 +24,7 @@ export function NodeHeader({
   onRename,
   onOpenNodeArticle,
   onLinkArticle,
+  onDelete,
   domainRow,
 }: Props) {
   const [name, setName] = useState(node.term)
@@ -70,6 +73,9 @@ export function NodeHeader({
           )}
         </MenuSection>
         <MenuSection title="Domains">{domainRow}</MenuSection>
+        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onDelete(node.id)}>
+          <Trash2Icon /> Delete node
+        </Button>
       </NodeMenu>
     </div>
   )
