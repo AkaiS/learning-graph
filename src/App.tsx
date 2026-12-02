@@ -11,7 +11,8 @@ import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
 import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { DesktopLayout } from '@/components/layouts/DesktopLayout'
+import type { BottomTab } from '@/components/layouts/types'
 import { useGraphData } from '@/hooks/useGraphData'
 
 export default function App() {
@@ -64,8 +65,8 @@ function Workspace() {
     highlight?: PassageTarget
   } | null>(null)
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
-  const [bottomTab, setBottomTab] = useState<'selection' | 'practice' | 'todo'>('selection')
-  // GraphPane's view, kept here only so a feedback issue can record it.
+  const [bottomTab, setBottomTab] = useState<BottomTab>('selection')
+  // GraphPane's view: 'edges' or 'prerequisites'. A feedback issue records it.
   const [graphView, setGraphView] = useState<'edges' | 'prerequisites'>('edges')
   // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
@@ -146,6 +147,12 @@ function Workspace() {
     if (node?.articleTitle && node.articleTitle !== readerTitle) { openArticle(node.articleTitle) }
   }
 
+  function deleteNodes(ids: Array<string>) {
+    graph.deleteNodes(ids, () => {
+      if (selectedId && ids.includes(selectedId)) { setSelectedId(null) }
+    })
+  }
+
   function deleteEdges(ids: Array<string>) {
     graph.deleteEdges(ids, () => {
       if (selectedEdgeId && ids.includes(selectedEdgeId)) { setSelectedEdgeId(null) }
@@ -193,8 +200,129 @@ function Workspace() {
   const edgeSource = selectedEdge && nodes.find((n) => n.id === selectedEdge.sourceId)
   const edgeTarget = selectedEdge && nodes.find((n) => n.id === selectedEdge.targetId)
 
+  const tabCount = (kinds: ReadonlyArray<string>) =>
+    shownPractice ? shownPractice.items.filter((i) => kinds.includes(i.kind)).length : null
+  const tabCounts = { todo: tabCount(TODO_KINDS), practice: tabCount(PRACTICE_KINDS) }
+
+  function selectBottomTab(tab: BottomTab) {
+    setBottomTab(tab)
+    if (tab !== 'selection') { refreshPractice() }
+  }
+
+  const reader = (
+    <div className="relative h-full">
+      {challengeOpen && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/90 backdrop-blur-md">
+          <p className="text-sm text-muted-foreground">The reader is hidden while you answer a challenge.</p>
+        </div>
+      )}
+      <ReaderPane
+        openRequest={openRequest}
+        nodes={nodes}
+        onAddNode={addNode}
+        onSelectNode={showNode}
+        onArticleChange={setReaderTitle}
+      />
+    </div>
+  )
+
+  const graphPane = (
+    <div ref={graphRef} className="h-full">
+      <GraphPane
+        nodes={shownNodes}
+        domain={domain}
+        centerRequest={centerRequest}
+        mastery={practice?.mastery ?? {}}
+        edges={shownEdges}
+        prerequisites={prerequisites}
+        status={practice?.nodeStatus ?? {}}
+        selectedId={selectedId}
+        selectedEdgeId={selectedEdgeId}
+        view={graphView}
+        onViewChange={setGraphView}
+        onSelect={clickNode}
+        onSelectEdge={selectEdge}
+        onOpenNode={openNodeArticle}
+        onAddNode={(term) => addNode(term, true)}
+        onMoveNode={graph.moveNode}
+        onMoveNodes={graph.moveNodes}
+        onConnect={(sourceId, targetId) => graph.createEdge(sourceId, targetId, (edge) => selectEdge(edge.id))}
+        onDeleteNodes={deleteNodes}
+        onDeleteEdges={deleteEdges}
+      />
+    </div>
+  )
+
+  const panel =
+    bottomTab !== 'selection' ? (
+      <PracticePanel
+        key={bottomTab}
+        practice={shownPractice}
+        kinds={bottomTab === 'todo' ? TODO_KINDS : PRACTICE_KINDS}
+        onRefresh={refreshPractice}
+        onSelectNode={selectNode}
+        onSelectEdge={selectEdge}
+        onOpenPassage={openPassage}
+        onChallengeOpen={setChallengeOpen}
+      />
+    ) : selectedEdge && edgeSource && edgeTarget ? (
+      <EdgePanel
+        edge={selectedEdge}
+        source={edgeSource}
+        target={edgeTarget}
+        onDefine={(description) => graph.patchEdge(selectedEdge.id, { description })}
+        onReverse={() => void graph.patchEdge(selectedEdge.id, { reverse: true })}
+        onDelete={() => deleteEdges([selectedEdge.id])}
+        onOpenPassage={openPassage}
+        onJudged={(judgment) => graph.setEdgeJudgment(selectedEdge.id, judgment)}
+        onSelectNode={selectNode}
+      />
+    ) : (
+      <NodePanel
+        node={selected}
+        onRename={graph.renameNode}
+        onNotesChanged={refreshPractice}
+        checkingUnderstanding={!!selected && graph.checkingUnderstandingNodes.has(selected.id)}
+        understandingCheckError={(selected && graph.understandingCheckErrors[selected.id]) ?? null}
+        onCheckUnderstanding={graph.checkUnderstanding}
+        onMarkUnderstood={graph.markUnderstood}
+        activeDomainId={domain?.id ?? null}
+        readerTitle={readerTitle}
+        onOpenPassage={openPassage}
+        onOpenNodeArticle={openNodeArticle}
+        onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
+        domainRow={
+          selected && (
+            <DomainMembership
+              node={selected}
+              domains={domains}
+              onToggle={(domainId, member) => graph.toggleDomainMember(domainId, selected.id, member)}
+            />
+          )
+        }
+        extraTabs={(['prerequisites', 'leadsTo'] as const).map((tab) => ({
+          key: tab,
+          label: tab === 'leadsTo' ? 'Leads to' : 'Prerequisites',
+          count: selected ? prerequisiteCount(prerequisites, selected.id, tab) : 0,
+          view: (
+            <PrerequisitesView
+              tab={tab}
+              nodeId={selected?.id ?? ''}
+              rows={prerequisites}
+              busy={graph.prerequisiteBusy}
+              error={graph.prerequisiteError}
+              onSuggest={() => void graph.suggestPrerequisites()}
+              onLabel={graph.labelPrerequisite}
+              onSelectNode={selectNode}
+              onOpenPassage={openPassage}
+            />
+          ),
+        }))}
+      />
+    )
+
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex items-center justify-between border-b px-3 py-1.5">
         <div className="flex items-center gap-4">
           <span className="text-sm font-semibold">Learning Graph</span>
@@ -234,154 +362,15 @@ function Workspace() {
           />
         </div>
       </header>
-      <ResizablePanelGroup orientation="horizontal" className="flex-1">
-        <ResizablePanel defaultSize="55" minSize="25" className="relative">
-          {challengeOpen && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/90 backdrop-blur-md">
-              <p className="text-sm text-muted-foreground">The reader is hidden while you answer a challenge.</p>
-            </div>
-          )}
-          <ReaderPane
-            openRequest={openRequest}
-            nodes={nodes}
-            onAddNode={addNode}
-            onSelectNode={showNode}
-            onArticleChange={setReaderTitle}
-          />
-        </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel defaultSize="45" minSize="25">
-          <ResizablePanelGroup orientation="vertical">
-            <ResizablePanel defaultSize="55" minSize="20">
-              <div ref={graphRef} className="h-full">
-                <GraphPane
-                  nodes={shownNodes}
-                  domain={domain}
-                  centerRequest={centerRequest}
-                  mastery={practice?.mastery ?? {}}
-                  edges={shownEdges}
-                  prerequisites={prerequisites}
-                  status={practice?.nodeStatus ?? {}}
-                  selectedId={selectedId}
-                  selectedEdgeId={selectedEdgeId}
-                  onSelect={clickNode}
-                  onSelectEdge={selectEdge}
-                  onOpenNode={openNodeArticle}
-                  onAddNode={(term) => addNode(term, true)}
-                  onMoveNode={graph.moveNode}
-                  onMoveNodes={graph.moveNodes}
-                  onConnect={(sourceId, targetId) => graph.createEdge(sourceId, targetId, (edge) => selectEdge(edge.id))}
-                  onDeleteNodes={(ids) =>
-                    graph.deleteNodes(ids, () => {
-                      if (selectedId && ids.includes(selectedId)) { setSelectedId(null) }
-                    })
-                  }
-                  onDeleteEdges={deleteEdges}
-                  onViewChange={setGraphView}
-                />
-              </div>
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize="45" minSize="20">
-              <div className="flex h-full flex-col">
-                <div className="flex gap-1 border-b px-2 pt-1 text-xs">
-                  {(['selection', 'todo', 'practice'] as const).map((tab) => (
-                    <button
-                      type="button"
-                      key={tab}
-                      className={
-                        bottomTab === tab
-                          ? 'border-b-2 border-foreground px-2 py-1 font-medium'
-                          : 'px-2 py-1 text-muted-foreground hover:text-foreground'
-                      }
-                      onClick={() => {
-                        setBottomTab(tab)
-                        if (tab !== 'selection') { refreshPractice() }
-                      }}
-                    >
-                      {tab === 'selection'
-                        ? 'Selection'
-                        : `${tab === 'todo' ? 'To do' : 'Practice'}${
-                            shownPractice
-                              ? ` (${shownPractice.items.filter((i) => (tab === 'todo' ? TODO_KINDS : PRACTICE_KINDS).includes(i.kind)).length})`
-                              : ''
-                          }`}
-                    </button>
-                  ))}
-                </div>
-                <div className="min-h-0 flex-1">
-                  {bottomTab !== 'selection' ? (
-                    <PracticePanel
-                      key={bottomTab}
-                      practice={shownPractice}
-                      kinds={bottomTab === 'todo' ? TODO_KINDS : PRACTICE_KINDS}
-                      onRefresh={refreshPractice}
-                      onSelectNode={selectNode}
-                      onSelectEdge={selectEdge}
-                      onOpenPassage={openPassage}
-                      onChallengeOpen={setChallengeOpen}
-                    />
-                  ) : selectedEdge && edgeSource && edgeTarget ? (
-                    <EdgePanel
-                      edge={selectedEdge}
-                      source={edgeSource}
-                      target={edgeTarget}
-                      onDefine={(description) => graph.patchEdge(selectedEdge.id, { description })}
-                      onReverse={() => void graph.patchEdge(selectedEdge.id, { reverse: true })}
-                      onDelete={() => deleteEdges([selectedEdge.id])}
-                      onOpenPassage={openPassage}
-                      onJudged={(judgment) => graph.setEdgeJudgment(selectedEdge.id, judgment)}
-                      onSelectNode={selectNode}
-                    />
-                  ) : (
-                    <NodePanel
-                      node={selected}
-                      onRename={graph.renameNode}
-                      onNotesChanged={refreshPractice}
-                      checkingUnderstanding={!!selected && graph.checkingUnderstandingNodes.has(selected.id)}
-                      understandingCheckError={(selected && graph.understandingCheckErrors[selected.id]) ?? null}
-                      onCheckUnderstanding={graph.checkUnderstanding}
-                      onMarkUnderstood={graph.markUnderstood}
-                      activeDomainId={domain?.id ?? null}
-                      readerTitle={readerTitle}
-                      onOpenPassage={openPassage}
-                      onOpenNodeArticle={openNodeArticle}
-                      onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
-                      domainRow={
-                        selected && (
-                          <DomainMembership
-                            node={selected}
-                            domains={domains}
-                            onToggle={(domainId, member) => graph.toggleDomainMember(domainId, selected.id, member)}
-                          />
-                        )
-                      }
-                      extraTabs={(['prerequisites', 'leadsTo'] as const).map((tab) => ({
-                        key: tab,
-                        label: tab === 'leadsTo' ? 'Leads to' : 'Prerequisites',
-                        count: selected ? prerequisiteCount(prerequisites, selected.id, tab) : 0,
-                        view: (
-                          <PrerequisitesView
-                            tab={tab}
-                            nodeId={selected?.id ?? ''}
-                            rows={prerequisites}
-                            busy={graph.prerequisiteBusy}
-                            error={graph.prerequisiteError}
-                            onSuggest={() => void graph.suggestPrerequisites()}
-                            onLabel={graph.labelPrerequisite}
-                            onSelectNode={selectNode}
-                            onOpenPassage={openPassage}
-                          />
-                        ),
-                      }))}
-                    />
-                  )}
-                </div>
-              </div>
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      <DesktopLayout
+        reader={reader}
+        graph={graphPane}
+        panel={panel}
+        challengeOpen={challengeOpen}
+        bottomTab={bottomTab}
+        tabCounts={tabCounts}
+        onBottomTab={selectBottomTab}
+      />
     </div>
   )
 }

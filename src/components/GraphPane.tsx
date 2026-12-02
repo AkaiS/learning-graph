@@ -39,8 +39,11 @@ interface Props {
   onConnect: (sourceId: string, targetId: string) => void
   onDeleteNodes: (ids: Array<string>) => void
   onDeleteEdges: (ids: Array<string>) => void
-  // Told when the user switches between the 'edges' and 'prerequisites' views.
-  onViewChange?: (view: 'edges' | 'prerequisites') => void
+  // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
+  // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
+  // The rows are computed, not saved, so switching back restores the saved positions.
+  view: 'edges' | 'prerequisites'
+  onViewChange: (view: 'edges' | 'prerequisites') => void
 }
 
 const edgeTypes = { floating: FloatingEdge }
@@ -60,7 +63,7 @@ declare module 'react' {
 const pair = (p: Prerequisite) => ({ source: p.prerequisiteId, target: p.dependentId })
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
+  const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId, view } = props
   const [rfNodes, setRfNodes] = useState<Array<Node>>([])
   const [rfEdges, setRfEdges] = useState<Array<Edge>>([])
   const [term, setTerm] = useState('')
@@ -69,10 +72,6 @@ export function GraphPane(props: Props) {
   const paneHeight = useStore((s) => s.height)
   const zoom = useStore((s) => s.transform[2])
 
-  // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
-  // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
-  // The rows are computed, not saved, so switching back restores the saved positions.
-  const [view, setView] = useState<'edges' | 'prerequisites'>('edges')
   // The node at the other end of the selected edge from the selected node. It gets
   // the node-edge-partner outline in index.css.
   const selectedEdge = selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) : undefined
@@ -369,10 +368,7 @@ export function GraphPane(props: Props) {
               role="tab"
               aria-selected={view === key}
               title={hint}
-              onClick={() => {
-                setView(key)
-                props.onViewChange?.(key)
-              }}
+              onClick={() => props.onViewChange(key)}
               className={cn(
                 'rounded px-2.5 py-1 text-muted-foreground hover:text-foreground',
                 view === key && 'bg-muted font-medium text-foreground',
