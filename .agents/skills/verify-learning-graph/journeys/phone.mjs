@@ -29,8 +29,6 @@ const navItem = (name) => nav.getByRole('button', { name: new RegExp(`^${name}`)
 const node = (term) => page.locator('.react-flow__node', { hasText: term })
 const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
 
-// The shown screen is the one slot without inert; the other two are inert and hidden.
-// The page itself never scrolls sideways.
 async function checkScreen(expected, label) {
   const state = await page.evaluate(() => ({
     hash: location.hash,
@@ -39,7 +37,6 @@ async function checkScreen(expected, label) {
       inert: el.inert,
       visibility: getComputedStyle(el).visibility,
     })),
-    // The slot drawn at the middle of the screen (a hidden pane's content must not show through).
     onTop: document
       .elementFromPoint(innerWidth / 2, innerHeight / 2)
       ?.closest('[data-phone-screen]')

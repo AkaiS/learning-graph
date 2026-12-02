@@ -8,14 +8,12 @@ import { cn } from '@/lib/utils'
 
 const SCREENS: Array<PhoneScreen> = ['reader', 'graph', 'panel']
 
-// The bar's items: two screens, then the panel screen's three tabs.
 type NavKey = 'reader' | 'graph' | BottomTab
 
-// One pane at a time, picked in the bottom bar. All three stay mounted and laid out
-// (hidden with visibility, not display), so the reader keeps its scroll position and
-// the graph keeps a real size for React Flow and for placing new nodes. The shown pane
-// is opaque and on top because React Flow sets visibility: visible on each node, which
-// shows through a hidden parent.
+// All three panes stay mounted and laid out (hidden with visibility, not display), so
+// the reader keeps its scroll position and the graph keeps a real size for React Flow
+// and for placing new nodes. The shown pane is opaque and on top because React Flow
+// sets visibility: visible on each node, which shows through a hidden parent.
 export function PhoneLayout({
   reader,
   graph,

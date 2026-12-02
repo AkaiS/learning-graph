@@ -2,7 +2,6 @@ import { BOTTOM_TABS, tabLabel } from '@/components/layouts/types'
 import type { LayoutProps } from '@/components/layouts/types'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 
-// Reader on the left; graph above the bottom tabs on the right.
 export function DesktopLayout({ reader, graph, panel, bottomTab, tabCounts, onBottomTab }: LayoutProps) {
   return (
     <ResizablePanelGroup orientation="horizontal" className="flex-1">

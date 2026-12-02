@@ -57,7 +57,7 @@ The required capability is a browser control that can navigate, fill fields, cli
 ```bash
 node $S/journeys/concept-notes.mjs "$RUN_DIR"
 node $S/journeys/feedback.mjs "$RUN_DIR"
-node $S/journeys/phone.mjs "$RUN_DIR"   # 412x915 touch viewport
+node $S/journeys/phone.mjs "$RUN_DIR"
 ```
 
 `phone.mjs` drives the phone layout. Pass page options such as a touch viewport as the third argument to `session()` in `scripts/lib.mjs`.

@@ -49,7 +49,7 @@ interface Props {
   onOpenPassage: (target: PassageTarget) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
-  onDelete: (id: string) => void
+  onRequestDelete: (id: string) => void
   // Tabs after Notes and Questions (Prerequisites, Leads to): content and the number shown.
   extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
   // Shown in the ⋯ menu: the node's domains.
@@ -99,7 +99,7 @@ function SelectedNodePanel({
   onOpenPassage,
   onOpenNodeArticle,
   onLinkArticle,
-  onDelete,
+  onRequestDelete,
   extraTabs,
   domainRow,
   tab,
@@ -171,7 +171,7 @@ function SelectedNodePanel({
           onRename={onRename}
           onOpenNodeArticle={onOpenNodeArticle}
           onLinkArticle={onLinkArticle}
-          onDelete={onDelete}
+          onRequestDelete={onRequestDelete}
           domainRow={domainRow}
         />
         <div role="tablist" className="mt-1 flex flex-wrap items-center gap-1">

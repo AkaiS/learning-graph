@@ -12,8 +12,7 @@ interface Props {
   onRename: (id: string, term: string) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
-  // Asks for confirmation, then deletes the node with its notes and edges.
-  onDelete: (id: string) => void
+  onRequestDelete: (id: string) => void
   domainRow: ReactNode
 }
 
@@ -24,7 +23,7 @@ export function NodeHeader({
   onRename,
   onOpenNodeArticle,
   onLinkArticle,
-  onDelete,
+  onRequestDelete,
   domainRow,
 }: Props) {
   const [name, setName] = useState(node.term)
@@ -73,7 +72,7 @@ export function NodeHeader({
           )}
         </MenuSection>
         <MenuSection title="Domains">{domainRow}</MenuSection>
-        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onDelete(node.id)}>
+        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onRequestDelete(node.id)}>
           <Trash2Icon /> Delete node
         </Button>
       </NodeMenu>

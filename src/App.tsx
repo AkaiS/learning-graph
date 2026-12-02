@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { Domain, GraphNode, PracticeItem } from '@/api'
 import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
+import type { GraphView } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import { FeedbackButton } from '@/components/Feedback'
 import type { PassageTarget } from '@/components/Judgment'
@@ -17,6 +18,7 @@ import type { BottomTab } from '@/components/layouts/types'
 import { useGraphData } from '@/hooks/useGraphData'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { usePhoneScreen } from '@/hooks/usePhoneScreen'
+import { confirmNodeDelete } from '@/lib/utils'
 
 export default function App() {
   return (
@@ -69,15 +71,13 @@ function Workspace() {
   } | null>(null)
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [bottomTab, setBottomTab] = useState<BottomTab>('selection')
-  // GraphPane's view: 'edges' or 'prerequisites'. A feedback issue records it.
-  const [graphView, setGraphView] = useState<'edges' | 'prerequisites'>('edges')
+  const [graphView, setGraphView] = useState<GraphView>('edges')
   // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
   // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
   const phone = usePhoneLayout()
-  // The pane the phone layout shows. Always 'reader' on desktop, where setScreen does nothing.
   const [screen, setScreen] = usePhoneScreen(phone)
   const { screenToFlowPosition } = useReactFlow()
 
@@ -162,10 +162,9 @@ function Workspace() {
     })
   }
 
-  // The ⋯ menu's Delete node, with the confirmation GraphPane shows for the Delete key.
   function confirmDeleteNode(id: string) {
     const node = nodes.find((n) => n.id === id)
-    if (node && window.confirm(`Delete "${node.term}"? Its notes and edges are deleted too.`)) { deleteNodes([id]) }
+    if (node && confirmNodeDelete([node.term])) { deleteNodes([id]) }
   }
 
   function deleteEdges(ids: Array<string>) {
@@ -318,7 +317,7 @@ function Workspace() {
         onOpenPassage={openPassage}
         onOpenNodeArticle={openNodeArticle}
         onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
-        onDelete={confirmDeleteNode}
+        onRequestDelete={confirmDeleteNode}
         domainRow={
           selected && (
             <DomainMembership

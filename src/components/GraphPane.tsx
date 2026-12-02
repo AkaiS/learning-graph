@@ -10,7 +10,7 @@ import { forceLayout } from '@/lib/forceLayout'
 import { radialLayout } from '@/lib/radialLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, confirmNodeDelete } from '@/lib/utils'
 
 interface Props {
   // The domain's members (or every node when domain is null) and the edges between them.
@@ -42,13 +42,15 @@ interface Props {
   // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
   // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
   // The rows are computed, not saved, so switching back restores the saved positions.
-  view: 'edges' | 'prerequisites'
-  onViewChange: (view: 'edges' | 'prerequisites') => void
-  // Present in the phone layout: taps only (no drag, no handles), a selection bar under
-  // the canvas with Read, Notes and Connect, and the add-concept input behind a + button.
-  // onShowPanel switches to the panel screen.
+  view: GraphView
+  onViewChange: (view: GraphView) => void
   phone?: { onShowPanel: () => void }
 }
+
+export type GraphView = 'edges' | 'prerequisites'
+
+const MIN_ZOOM = 0.2
+const PHONE_MIN_ZOOM = 0.05
 
 const edgeTypes = { floating: FloatingEdge }
 
@@ -72,9 +74,7 @@ export function GraphPane(props: Props) {
   const [rfEdges, setRfEdges] = useState<Array<Edge>>([])
   const [term, setTerm] = useState('')
   const { phone } = props
-  // Phone: the add-concept row under the toolbar is open.
-  const [adding, setAdding] = useState(false)
-  // Phone: Connect was tapped on this node; the next node tapped becomes the edge's target.
+  const [addRowOpen, setAddRowOpen] = useState(false)
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
   const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
   const paneWidth = useStore((s) => s.width)
@@ -91,8 +91,6 @@ export function GraphPane(props: Props) {
         : selectedEdge.sourceId
       : null
   const fittedView = useRef(view)
-  // Connecting only applies to the user's edges.
-  const connecting = view === 'edges' ? connectFrom : null
 
   const confirmed = prerequisites.filter((p) => p.status === 'confirmed')
   const together = prerequisites.filter((p) => p.verdict === 'mutual' && p.status === 'rejected')
@@ -275,7 +273,6 @@ export function GraphPane(props: Props) {
             opacity: faded ? 0.15 : 1,
             filter: chosen ? `drop-shadow(0 0 4px ${INCIDENT_EDGE_COLOR})` : undefined,
           },
-          // A fingertip needs a wider target than a pointer.
           interactionWidth: (faded ? 6 : 16) * (phone ? 2 : 1),
         }
       }),
@@ -289,12 +286,12 @@ export function GraphPane(props: Props) {
     if (!term.trim()) { return }
     props.onAddNode(term)
     setTerm('')
-    setAdding(false)
+    setAddRowOpen(false)
   }
 
   function clickNode(id: string) {
-    if (!connecting) { return props.onSelect(id) }
-    if (id !== connecting) { props.onConnect(connecting, id) }
+    if (!connectFrom) { return props.onSelect(id) }
+    if (id !== connectFrom) { props.onConnect(connectFrom, id) }
     setConnectFrom(null)
   }
 
@@ -336,15 +333,13 @@ export function GraphPane(props: Props) {
       deleteKeyCode={view === 'edges' ? ['Backspace', 'Delete'] : null}
       onBeforeDelete={async ({ nodes: doomed }) => {
         if (doomed.length === 0) { return true }
-        const names = doomed.map((n) => `"${String(n.data.term)}"`).join(', ')
-        return window.confirm(`Delete ${names}? Its notes and edges are deleted too.`)
+        return confirmNodeDelete(doomed.map((n) => String(n.data.term)))
       }}
       onNodesDelete={(ns) => props.onDeleteNodes(ns.map((n) => n.id))}
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
       edgeTypes={edgeTypes}
       fitView
-      // A phone is narrow enough that a Domain's graph is wider than the screen at 0.2.
-      minZoom={phone ? 0.05 : 0.2}
+      minZoom={phone ? PHONE_MIN_ZOOM : MIN_ZOOM}
       style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
       proOptions={{ hideAttribution: true }}
     >
@@ -355,10 +350,10 @@ export function GraphPane(props: Props) {
           <div className="flex gap-1 rounded-md border bg-background p-1 shadow-sm">
             <Button
               size="icon-sm"
-              variant={adding ? 'secondary' : 'outline'}
+              variant={addRowOpen ? 'secondary' : 'outline'}
               aria-label="Add a concept"
-              aria-expanded={adding}
-              onClick={() => setAdding((a) => !a)}
+              aria-expanded={addRowOpen}
+              onClick={() => setAddRowOpen((open) => !open)}
             >
               <PlusIcon />
             </Button>
@@ -427,9 +422,9 @@ export function GraphPane(props: Props) {
 
   const termOf = (id: string) => nodes.find((n) => n.id === id)?.term ?? '?'
   const selectedNode = selectedId ? nodes.find((n) => n.id === selectedId) : undefined
-  const bar = connecting ? (
+  const bar = connectFrom ? (
     <>
-      <span className="min-w-0 flex-1 text-sm">Tap the node “{termOf(connecting)}” points at</span>
+      <span className="min-w-0 flex-1 text-sm">Tap the node “{termOf(connectFrom)}” points at</span>
       <Button size="sm" variant="outline" onClick={() => setConnectFrom(null)}>
         Cancel
       </Button>
@@ -465,7 +460,7 @@ export function GraphPane(props: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      {adding && (
+      {addRowOpen && (
         <form className="flex gap-2 border-b p-2" onSubmit={addTerm}>
           <Input
             autoFocus
