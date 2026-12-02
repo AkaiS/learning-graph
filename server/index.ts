@@ -9,6 +9,7 @@ import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, No
 import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
+import { deleteNode } from './deleteNode.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
 import { checkNodeUnderstanding, invalidateCoverage, invalidateNode, prefetchSourceClaims, prefetchUnderstandingCheck } from './sourceClaims.ts'
@@ -158,8 +159,8 @@ app.post('/nodes/:id/check-understanding', async (c) => {
 app.delete('/nodes/:id', (c) => {
   const id = c.req.param('id')
   // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
-  db.transaction((tx) => {
-    tx.delete(nodes).where(eq(nodes.id, id)).run()
+  db.transaction(() => {
+    deleteNode(id)
     settleGraph()
   })
   invalidateNode(id)

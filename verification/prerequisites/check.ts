@@ -57,7 +57,7 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   {
     file: 'server/index.ts',
     action: 'DeleteNode settle',
-    snippet: "  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.\n  db.transaction((tx) => {\n    tx.delete(nodes).where(eq(nodes.id, id)).run()\n    settleGraph()\n  })",
+    snippet: "  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.\n  db.transaction(() => {\n    deleteNode(id)\n    settleGraph()\n  })",
   },
 ]
 
