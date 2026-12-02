@@ -1,0 +1,1922 @@
+[
+  {
+    "term": "Force",
+    "articleTitle": "Force",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of force",
+        "statement": "A force is an action that can change an object's velocity or shape, resist other forces, or change pressure in a fluid.",
+        "kind": "identity",
+        "mustInclude": [
+          "a force can change an object's velocity or shape"
+        ],
+        "paragraphId": "mwCQ",
+        "quote": "In physics, a force is an action that can cause an object to change its velocity or its shape, or to resist other forces, or to cause changes of pressure in a fluid."
+      },
+      {
+        "label": "Vector nature and SI unit newton",
+        "statement": "Force is a vector quantity with both magnitude and direction, measured in the SI unit newton (N).",
+        "kind": "identity",
+        "mustInclude": [
+          "force is a vector with magnitude and direction",
+          "the SI unit of force is the newton (N)"
+        ],
+        "paragraphId": "mwCQ",
+        "quote": "Because the magnitude and direction of a force are both important, force is a vector quantity (force vector). The SI unit of force is the newton (N), and force is often represented by the symbol F."
+      },
+      {
+        "label": "Force changes motion, not sustains it",
+        "statement": "Force is needed to change an object's motion (accelerate it), not to maintain constant velocity.",
+        "kind": "boundary",
+        "mustInclude": [
+          "force changes motion rather than sustaining constant velocity"
+        ],
+        "paragraphId": "mwgQ",
+        "quote": "Galileo's idea that force is needed to change motion rather than to sustain it, further improved upon by Isaac Beeckman, René Descartes, and Pierre Gassendi, became a key principle of Newtonian physics."
+      },
+      {
+        "label": "Net force equals rate of change of momentum",
+        "statement": "Net force equals the rate of change of momentum; for constant mass, acceleration is proportional to net force and inversely proportional to mass.",
+        "kind": "rule",
+        "mustInclude": [
+          "net force equals rate of change of momentum",
+          "for constant mass, acceleration is proportional to net force"
+        ],
+        "paragraphId": "mw2g",
+        "quote": "Newton's second law states that the net force acting upon an object is equal to the rate at which its momentum changes with time. If the mass of the object is constant, this law implies that the acceleration of an object is directly proportional to the net force acting on the object, is in the direction of the net force, and is inversely proportional to the mass of the object."
+      },
+      {
+        "label": "Forces add as vectors",
+        "statement": "Multiple forces acting on a point particle combine by vector addition into a resultant net force.",
+        "kind": "rule",
+        "mustInclude": [
+          "forces combine by vector addition into a net force"
+        ],
+        "paragraphId": "mwAYo",
+        "quote": "When two forces act on a point particle, the resulting force, the resultant (also called the net force), can be determined by following the parallelogram rule of vector addition: the addition of two vectors represented by sides of a parallelogram, gives an equivalent resultant vector that is equal in magnitude and direction to the transversal of the parallelogram."
+      },
+      {
+        "label": "Equal and opposite force pairs",
+        "statement": "Whenever one body exerts a force on another, the second body simultaneously exerts an equal and opposite force on the first.",
+        "kind": "rule",
+        "mustInclude": [
+          "forces occur in equal and opposite pairs between two bodies"
+        ],
+        "paragraphId": "mwAQw",
+        "quote": "Whenever one body exerts a force on another, the latter simultaneously exerts an equal and opposite force on the first."
+      },
+      {
+        "label": "Zero net force means equilibrium",
+        "statement": "When multiple forces act on a body and the net force is zero, the body is in equilibrium.",
+        "kind": "rule",
+        "mustInclude": [
+          "a body is in equilibrium when net force is zero"
+        ],
+        "paragraphId": "mwGg",
+        "quote": "In the case of multiple forces, if the net force on an extended body is zero the body is in equilibrium."
+      }
+    ]
+  },
+  {
+    "term": "Electric charge",
+    "articleTitle": "Electric charge",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition and symbol",
+        "statement": "Electric charge (symbol q or Q) is a physical property of matter that causes it to experience a force in an electromagnetic field.",
+        "kind": "identity",
+        "mustInclude": [
+          "matter with charge experiences a force in an electromagnetic field"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "Electric charge (symbols: q, Q) is a physical property of matter that causes it to experience a force when placed in an electromagnetic field."
+      },
+      {
+        "label": "Two signs; like repel, unlike attract",
+        "statement": "Electric charge can be positive or negative; like charges repel each other and unlike charges attract.",
+        "kind": "identity",
+        "mustInclude": [
+          "electric charge can be positive or negative",
+          "like charges repel and unlike charges attract"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "Electric charge can be positive or negative. Like charges repel each other and unlike charges attract each other."
+      },
+      {
+        "label": "SI unit coulomb",
+        "statement": "The SI unit of electric charge is the coulomb (C).",
+        "kind": "identity",
+        "mustInclude": [
+          "the SI unit of electric charge is the coulomb (C)"
+        ],
+        "paragraphId": "mwmA",
+        "quote": "The SI unit of quantity of electric charge is the coulomb (symbol: C)."
+      },
+      {
+        "label": "Quantization of charge",
+        "statement": "Free electric charge comes only in integer multiples of the elementary charge e.",
+        "kind": "rule",
+        "mustInclude": [
+          "charge is quantized in integer multiples of elementary charge e"
+        ],
+        "paragraphId": "mwYw",
+        "quote": "The charges of free-standing particles are integer multiples of the elementary charge e; we say that electric charge is quantized."
+      },
+      {
+        "label": "Carriers and net charge in matter",
+        "statement": "In ordinary matter, electrons carry negative charge and protons carry positive charge, so net charge depends on their balance.",
+        "kind": "identity",
+        "mustInclude": [
+          "electrons carry negative charge and protons carry positive charge",
+          "net charge depends on the balance of electrons and protons"
+        ],
+        "paragraphId": "mwGw",
+        "quote": "In ordinary matter, negative charge is carried by electrons, and positive charge is carried by the protons in the nuclei of atoms. If there are more electrons than protons in a piece of matter, it will have a negative charge, if there are fewer it will have a positive charge, and if there are equal numbers it will be neutral."
+      },
+      {
+        "label": "Conservation of charge",
+        "statement": "In an isolated system, total electric charge remains constant over time.",
+        "kind": "rule",
+        "mustInclude": [
+          "total electric charge in an isolated system stays constant"
+        ],
+        "paragraphId": "mwGw",
+        "quote": "In an isolated system, the total charge stays the same - the amount of positive charge minus the amount of negative charge does not change over time."
+      }
+    ]
+  },
+  {
+    "term": "Electrostatic induction",
+    "articleTitle": "Electrostatic induction",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of electrostatic induction",
+        "statement": "Electrostatic induction is a redistribution of electric charge in an object caused by nearby charges.",
+        "kind": "identity",
+        "mustInclude": [
+          "electrostatic induction redistributes electric charge within an object",
+          "redistribution is caused by nearby electric charges"
+        ],
+        "paragraphId": "mwBw",
+        "quote": "Electrostatic induction, also known as \"electrostatic influence\" or simply \"influence\" in Europe and Latin America, is a redistribution of electric charge in an object that is caused by the influence of nearby charges."
+      },
+      {
+        "label": "Mechanism of charge separation",
+        "statement": "Bringing a charged object near a conductor separates its internal charges by attracting mobile electrons toward a positive charge.",
+        "kind": "rule",
+        "mustInclude": [
+          "a nearby charged object separates internal charges in a conductor",
+          "mobile electrons move toward an external positive charge"
+        ],
+        "paragraphId": "mwQA",
+        "quote": "When a charged object is brought near an uncharged, electrically conducting object, such as a piece of metal, the force of the nearby charge due to Coulomb's law causes a separation of these internal charges. For example, if a positive charge is brought near the object (see picture of cylindrical electrode near electrostatic machine), the electrons in the metal will be attracted toward it and move to the side of the object facing it."
+      },
+      {
+        "label": "Net charge conserved and effect reversible",
+        "statement": "Induction only rearranges existing charge without changing the object's net charge, and the separation disappears when the inducing charge is removed.",
+        "kind": "rule",
+        "mustInclude": [
+          "induction does not change the object's net charge",
+          "induced charge separation disappears when the external charge is removed"
+        ],
+        "paragraphId": "mwSQ",
+        "quote": "Since this process is just a redistribution of the charges that were already in the object, it doesn't change the total charge on the object; it still has no net charge. This induction effect is reversible; if the nearby charge is removed, the attraction between the positive and negative internal charges causes them to intermingle again."
+      },
+      {
+        "label": "Induced charges cancel the interior field",
+        "statement": "Charges redistribute in a conductor until the induced charges cancel the external electric field inside it, bringing charge motion to a stop.",
+        "kind": "rule",
+        "mustInclude": [
+          "induced charges cancel the external electric field inside the conductor"
+        ],
+        "paragraphId": "mwhw",
+        "quote": "This process continues until very quickly (within a fraction of a second) an equilibrium is reached in which the induced charges are exactly the right size and shape to cancel the external electric field throughout the interior of the metal object."
+      }
+    ]
+  },
+  {
+    "term": "Electric field",
+    "articleTitle": "Electric field",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Physical field surrounding electric charges",
+        "statement": "An electric field is a physical field surrounding charged particles that describes their capacity to exert forces on other charges.",
+        "kind": "identity",
+        "mustInclude": [
+          "an electric field surrounds electrically charged particles",
+          "it describes their capacity to exert forces on other charges"
+        ],
+        "paragraphId": "mwCQ",
+        "quote": "An electric field (sometimes called E-field) is a physical field that surrounds electrically charged particles such as electrons. In classical electromagnetism, the electric field of a single charge (or group of charges) describes their capacity to exert attractive or repulsive forces on another charged object."
+      },
+      {
+        "label": "Vector field definition and SI unit",
+        "statement": "The electric field is a vector field giving the force per unit charge on a positive test charge, measured in V/m (or N/C).",
+        "kind": "identity",
+        "mustInclude": [
+          "electric field is a vector field of force per unit charge",
+          "its SI unit is the volt per meter (V/m)"
+        ],
+        "paragraphId": "mwHA",
+        "quote": "The electric field is defined as a vector field that associates to each point in space the force per unit of charge exerted on an infinitesimal positive test charge at rest at that point. The SI unit for the electric field is the volt per meter (V/m), which is equal to the newton per coulomb (N/C)."
+      },
+      {
+        "label": "Force on a charge F = qE",
+        "statement": "A charge q placed in an electric field E experiences an electric force F = qE.",
+        "kind": "rule",
+        "mustInclude": [
+          "force on charge q in field E is F = qE"
+        ],
+        "paragraphId": "mw5w",
+        "quote": "The Coulomb force on a charge \\(q\\) at any point in space is equal to the product of the charge and the electric field at that point \\[\\mathbf{F} = q\\mathbf{E} .\\]"
+      },
+      {
+        "label": "Point-charge field direction and inverse-square falloff",
+        "statement": "The electric field of a point charge points away from positive charges and toward negative charges, with strength falling off as 1/r².",
+        "kind": "rule",
+        "mustInclude": [
+          "field points away from positive and toward negative charges",
+          "point-charge field strength falls off as 1/r²"
+        ],
+        "paragraphId": "mw3Q",
+        "quote": "From the above formula it can be seen that the electric field due to a point charge is everywhere directed away from the charge if it is positive, and toward the charge if it is negative, and its magnitude decreases with the inverse square of the distance from the charge."
+      },
+      {
+        "label": "Superposition of electric fields",
+        "statement": "The total electric field from multiple charges is the vector sum of the electric fields produced by each charge individually.",
+        "kind": "rule",
+        "mustInclude": [
+          "total electric field is the vector sum of individual fields"
+        ],
+        "paragraphId": "mw8w",
+        "quote": "Due to the linearity of Maxwell's equations, electric fields satisfy the superposition principle, which states that the total electric field, at a point, due to a collection of charges is equal to the vector sum of the electric fields at that point due to the individual charges."
+      }
+    ]
+  },
+  {
+    "term": "Electric potential",
+    "articleTitle": "Electric potential",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as scalar potential energy per unit charge",
+        "statement": "Electric potential is a scalar field giving the electric potential energy per unit charge at each point in space (U = qV).",
+        "kind": "identity",
+        "mustInclude": [
+          "electric potential is a scalar field",
+          "it equals electric potential energy per unit charge (U = qV)"
+        ],
+        "paragraphId": "mwCQ",
+        "quote": "Electric potential, also known as the electrostatic potential or electric field potential, is a field of scalar quantities through space, often denoted with the letter \\(\\varphi\\) or \\(V\\), that gives, for each point in space, the electric potential energy per unit of electric charge that a point charge would have if it was located at that point: at every point, a particle of charge \\(q\\) would have the electric potential energy \\(U=qV\\)."
+      },
+      {
+        "label": "SI unit volt",
+        "statement": "The SI unit of electric potential is the volt (V).",
+        "kind": "identity",
+        "mustInclude": [
+          "the SI unit of electric potential is the volt (V)"
+        ],
+        "paragraphId": "mwMg",
+        "quote": "This value can be calculated in either a static (time-invariant) or a dynamic (time-varying) electric field at a specific time with the unit joules per coulomb (J⋅C−1) or volt (V)."
+      },
+      {
+        "label": "Arbitrary zero reference",
+        "statement": "Electric potential is defined only up to an additive constant, so the zero reference position is chosen arbitrarily.",
+        "kind": "boundary",
+        "mustInclude": [
+          "electric potential is defined only up to an additive constant",
+          "the zero reference position is chosen arbitrarily"
+        ],
+        "paragraphId": "mwkw",
+        "quote": "The potential energy and hence, also the electric potential, is only defined up to an additive constant: one must arbitrarily choose a position where the potential energy and the electric potential are zero."
+      },
+      {
+        "label": "Field points toward lower potential",
+        "statement": "The electric field points in the direction of decreasing electric potential.",
+        "kind": "rule",
+        "mustInclude": [
+          "electric field points toward lower electric potential"
+        ],
+        "paragraphId": "mwfw",
+        "quote": "This states that the electric field points \"downhill\" towards lower voltages."
+      },
+      {
+        "label": "Superposition of potentials",
+        "statement": "The total electric potential of multiple charges is the scalar sum of their individual potentials.",
+        "kind": "rule",
+        "mustInclude": [
+          "total electric potential is the scalar sum of individual potentials"
+        ],
+        "paragraphId": "mwuw",
+        "quote": "The electric potential at any location, r, in a system of point charges is equal to the sum of the individual electric potentials due to every point charge in the system."
+      }
+    ]
+  },
+  {
+    "term": "Electric current",
+    "articleTitle": "Electric current",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as flow of charged particles",
+        "statement": "Electric current is a flow of charged particles through a conductor or space, defined as the net rate of flow of electric charge through a surface.",
+        "kind": "identity",
+        "mustInclude": [
+          "electric current is a flow of charged particles",
+          "it is the net rate of electric charge flow through a surface"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "An electric current is a flow of charged particles, such as electrons or ions, through an electrical conductor or space. It is defined as the net rate at which electric charge flows through a surface."
+      },
+      {
+        "label": "SI unit ampere",
+        "statement": "The SI unit of electric current is the ampere (A).",
+        "kind": "identity",
+        "mustInclude": [
+          "the SI unit of electric current is the ampere (A)"
+        ],
+        "paragraphId": "mwKw",
+        "quote": "In the International System of Units (SI), electric current is expressed in units of ampere (sometimes called an \"amp\", symbol A), which is equivalent to one coulomb per second."
+      },
+      {
+        "label": "Charge carriers depend on medium",
+        "statement": "The moving charged particles (charge carriers) depend on the medium, such as electrons in wires or ions in electrolytes.",
+        "kind": "identity",
+        "mustInclude": [
+          "charge carriers are moving charged particles that vary by medium"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "The moving particles are called charge carriers, which may be of several types, depending on the conductor. In electric circuits, the charge carriers are often electrons moving through a wire."
+      },
+      {
+        "label": "Conventional current direction vs. electron flow",
+        "statement": "By convention, current flows in the direction positive charge would move, opposite to electron flow in metallic conductors.",
+        "kind": "boundary",
+        "mustInclude": [
+          "conventional current flows opposite to electron motion in metals"
+        ],
+        "paragraphId": "mwAYg",
+        "quote": "So, in metals where the charge carriers (electrons) are negative, conventional current is in the opposite direction to the overall electron movement."
+      }
+    ]
+  },
+  {
+    "term": "Electrical resistance and conductance",
+    "articleTitle": "Electrical resistance and conductance",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of resistance and conductance",
+        "statement": "Electrical resistance measures opposition to electric current, and its reciprocal is electrical conductance, measuring ease of current flow.",
+        "kind": "identity",
+        "mustInclude": [
+          "resistance measures opposition to electric current flow",
+          "conductance is the reciprocal of resistance"
+        ],
+        "paragraphId": "mwEA",
+        "quote": "The electrical resistance of an object is a measure of its opposition to the flow of electric current. Its reciprocal quantity is electrical conductance, measuring the ease with which an electric current passes."
+      },
+      {
+        "label": "SI units ohm and siemens",
+        "statement": "Electrical resistance is measured in ohms (Ω) and electrical conductance in siemens (S).",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit of resistance is the ohm (Ω)",
+          "SI unit of conductance is the siemens (S)"
+        ],
+        "paragraphId": "mwEA",
+        "quote": "The SI unit of electrical resistance is the ohm (Ω), while electrical conductance is measured in siemens (S)."
+      },
+      {
+        "label": "Defining ratio R = V/I, G = I/V",
+        "statement": "Resistance is the ratio of voltage across an object to the current through it (R = V/I), and conductance is the reciprocal (G = I/V).",
+        "kind": "rule",
+        "mustInclude": [
+          "resistance is the ratio of voltage to current (R = V/I)"
+        ],
+        "paragraphId": "mwJw",
+        "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it, while the conductance G is the reciprocal: \\[R = \\frac{V}{I}, \\qquad G = \\frac{I}{V} = \\frac{1}{R}.\\]"
+      },
+      {
+        "label": "Extensive property depending on material and geometry",
+        "statement": "Resistance and conductance are extensive properties that depend on both the material and the size and shape of an object.",
+        "kind": "identity",
+        "mustInclude": [
+          "resistance depends on both material and geometry",
+          "resistance and conductance are extensive properties"
+        ],
+        "paragraphId": "mwIA",
+        "quote": "The nature of a material is not the only factor in resistance and conductance, however; it also depends on the size and shape of an object because these properties are extensive rather than intensive."
+      },
+      {
+        "label": "Constant for ohmic elements, variable for non-ohmic",
+        "statement": "While resistance is constant for ohmic elements, non-ohmic elements still have a defined resistance that varies with the operating voltage or current.",
+        "kind": "boundary",
+        "mustInclude": [
+          "resistance is constant for ohmic elements",
+          "resistance varies with voltage or current for non-ohmic elements"
+        ],
+        "paragraphId": "mwATY",
+        "quote": "Resistance and conductance can still be defined for non-ohmic elements. However, unlike ohmic resistance, non-linear resistance is not constant but varies with the voltage or current through the device; i.e., its operating point."
+      }
+    ]
+  },
+  {
+    "term": "Dielectric",
+    "articleTitle": "Dielectric",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as polarizable electrical insulator",
+        "statement": "A dielectric is an electrical insulator that can be polarized by an applied electric field.",
+        "kind": "identity",
+        "mustInclude": [
+          "a dielectric is an electrical insulator polarizable by an electric field"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "In electromagnetism, a dielectric (or dielectric medium) is an electrical insulator that can be polarised by an applied electric field."
+      },
+      {
+        "label": "Bound charge shift instead of free current",
+        "statement": "Charges in a dielectric do not flow freely as current; they shift slightly from equilibrium, causing dielectric polarization.",
+        "kind": "rule",
+        "mustInclude": [
+          "charges in a dielectric do not flow freely",
+          "applied electric field shifts bound charges slightly to polarize it"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "When a dielectric material is placed in an electric field, electric charges do not flow through the material as they do in an electrical conductor, because they have no loosely bound, or free, electrons that may drift through the material, but instead they shift, only slightly, from their average equilibrium positions, causing dielectric polarisation."
+      },
+      {
+        "label": "Internal field opposes applied field",
+        "statement": "Dielectric polarization creates an internal electric field that reduces the overall field within the dielectric.",
+        "kind": "rule",
+        "mustInclude": [
+          "polarization creates an internal field that reduces the overall field"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "Because of dielectric polarisation, positive charges are displaced in the direction of the field and negative charges shift in the direction opposite to the field. This creates an internal electric field that reduces the overall field within the dielectric itself."
+      },
+      {
+        "label": "Polarizability expressed by relative permittivity",
+        "statement": "Dielectric materials have high polarizability, expressed by a number called the relative permittivity.",
+        "kind": "identity",
+        "mustInclude": [
+          "dielectric polarizability is quantified by relative permittivity"
+        ],
+        "paragraphId": "mwOQ",
+        "quote": "Although the term insulator implies low electrical conduction, dielectric typically means materials with a high polarizability. The latter is expressed by a number called the relative permittivity."
+      }
+    ]
+  },
+  {
+    "term": "Vertebra",
+    "articleTitle": "Vertebra",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as building block of the spine",
+        "statement": "A vertebra is an irregular bone that stacks with other vertebrae to form the vertebral column (spine) of vertebrates.",
+        "kind": "identity",
+        "mustInclude": [
+          "a vertebra is an irregular bone making up the spine"
+        ],
+        "paragraphId": "mwBw",
+        "quote": "Each vertebra (pl.: vertebrae) is an irregular bone with a complex structure composed of bone and some hyaline cartilage, that make up the vertebral column or spine, of vertebrates."
+      },
+      {
+        "label": "Two main structural parts: body and arch",
+        "statement": "A typical vertebra has two main parts: an anterior vertebral body and a posterior vertebral arch.",
+        "kind": "identity",
+        "mustInclude": [
+          "a vertebra has an anterior vertebral body",
+          "a vertebra has a posterior vertebral arch"
+        ],
+        "paragraphId": "mwLA",
+        "quote": "A typical vertebra has a body (vertebral body), also known as the centrum, which consists of a large anterior middle portion, and a posterior vertebral arch, also called a neural arch."
+      },
+      {
+        "label": "Vertebral foramen protects the spinal cord",
+        "statement": "The vertebral body and vertebral arch form the vertebral foramen, enclosing and protecting the spinal cord.",
+        "kind": "identity",
+        "mustInclude": [
+          "body and arch form an opening that protects the spinal cord"
+        ],
+        "paragraphId": "mwEQ",
+        "quote": "The body of the vertebra and the vertebral arch form the vertebral foramen; the larger, central opening that accommodates the spinal canal, which encloses and protects the spinal cord."
+      },
+      {
+        "label": "Articulation provides strength, flexibility, and movement bounds",
+        "statement": "Vertebrae articulate to give the spine strength and flexibility, while their shape determines range of movement.",
+        "kind": "identity",
+        "mustInclude": [
+          "articulating vertebrae give the spine strength and flexibility",
+          "vertebral shape determines the range of spinal movement"
+        ],
+        "paragraphId": "mwHQ",
+        "quote": "Vertebrae articulate with each other to give strength and flexibility to the spinal column and the shape at their back and front aspects determines the range of movement."
+      }
+    ]
+  },
+  {
+    "term": "Fan-in",
+    "articleTitle": "Fan-in",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition as number of gate inputs",
+        "statement": "Fan-in is the number of inputs that a logic gate can accept.",
+        "kind": "identity",
+        "mustInclude": [
+          "fan-in is the number of inputs a logic gate handles"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "Fan-in is the number of inputs a logic gate can handle."
+      },
+      {
+        "label": "Large fan-in slows physical gates",
+        "statement": "Physical logic gates with a large fan-in tend to be slower because input circuitry increases input capacitance.",
+        "kind": "rule",
+        "mustInclude": [
+          "larger fan-in makes physical logic gates slower",
+          "complex input circuitry increases input capacitance"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "Physical logic gates with a large fan-in tend to be slower than those with a small fan-in. This is because the complexity of the input circuitry increases the input capacitance of the device."
+      },
+      {
+        "label": "Higher fan-in reduces circuit depth",
+        "statement": "Using logic gates with higher fan-in helps reduce the depth of a logic circuit.",
+        "kind": "rule",
+        "mustInclude": [
+          "higher fan-in logic gates reduce overall circuit depth"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "Using logic gates with higher fan-in will help in reducing the depth of a logic circuit; this is because circuit design is realized by the target logic family at a digital level, meaning any large fan-in logic gates are simply the smaller fan-in gates chained together in series at a given depth to widen the circuit instead."
+      }
+    ]
+  },
+  {
+    "term": "Test particle",
+    "articleTitle": "Test particle",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of test particle",
+        "statement": "A test particle is an idealized model whose properties are negligible except the one studied, which is too small to alter the rest of the system.",
+        "kind": "identity",
+        "mustInclude": [
+          "idealized model with negligible properties except the studied one",
+          "studied property is too small to alter the system"
+        ],
+        "paragraphId": "mwAg",
+        "quote": "In physical theories, a test particle, or test charge, is an idealized model of an object whose physical properties (usually mass, charge, or size) are assumed to be negligible except for the property being studied, which is considered to be insufficient to alter the behaviour of the rest of the system."
+      },
+      {
+        "label": "Simplifies physical problems as an approximation",
+        "statement": "The test particle model simplifies physical problems and provides a good approximation for physical phenomena.",
+        "kind": "rule",
+        "mustInclude": [
+          "the test particle model simplifies problems as a good approximation"
+        ],
+        "paragraphId": "mwAg",
+        "quote": "The concept of a test particle often simplifies problems, and can provide a good approximation for physical phenomena."
+      }
+    ]
+  },
+  {
+    "term": "Energy",
+    "articleTitle": "Energy",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as capacity to do work or transfer heat",
+        "statement": "Energy is a quantitative property transferred to a body or physical system, recognizable in the capacity to perform work and in the form of heat and light.",
+        "kind": "identity",
+        "mustInclude": [
+          "energy is a quantitative property transferred to a physical system",
+          "recognizable in capacity to do work, heat, or light"
+        ],
+        "paragraphId": "mwIw",
+        "quote": "Energy (from Ancient Greek ἐνέργεια (enérgeia) 'activity') is the quantitative property that is transferred to a body or to a physical system, recognizable in the capacity to do work and in the form of heat and light."
+      },
+      {
+        "label": "SI unit joule",
+        "statement": "The SI unit of energy is the joule (J).",
+        "kind": "identity",
+        "mustInclude": [
+          "the SI unit of energy is the joule (J)"
+        ],
+        "paragraphId": "mwIw",
+        "quote": "The unit of measurement for energy in the International System of Units (SI) is the joule (J)."
+      },
+      {
+        "label": "Conservation of energy",
+        "statement": "Energy is a conserved quantity: the total energy of an isolated system remains constant over time, though it can convert between forms.",
+        "kind": "rule",
+        "mustInclude": [
+          "total energy of an isolated system remains constant",
+          "energy can be converted between forms"
+        ],
+        "paragraphId": "mwIw",
+        "quote": "Energy is a conserved quantity – the law of conservation of energy states that the total energy of an isolated system remains constant, although it can be converted in form."
+      },
+      {
+        "label": "Fundamental forms: kinetic and potential",
+        "statement": "Total energy can be classified into kinetic energy (from motion), potential energy (from position or field), or combinations of both.",
+        "kind": "identity",
+        "mustInclude": [
+          "kinetic energy comes from motion",
+          "potential energy comes from position or storage in a field"
+        ],
+        "paragraphId": "mwXA",
+        "quote": "The total energy of a system can be subdivided and classified into potential energy, kinetic energy, or combinations of the two in various ways. Kinetic energy is determined by the movement of an object – or the composite motion of the object's components – while potential energy reflects the potential of an object to have motion, generally being based upon the object's position within a field or what is stored within the field itself."
+      },
+      {
+        "label": "Transfer via work or heat in closed systems",
+        "statement": "A closed system's energy stays constant unless energy is transferred in or out as work or heat.",
+        "kind": "rule",
+        "mustInclude": [
+          "energy enters or leaves a closed system as work or heat"
+        ],
+        "paragraphId": "mwBCs",
+        "quote": "In the form of the first law of thermodynamics, this states that a closed system's energy is constant unless energy is transferred in or out as work or heat, and that no energy is lost in transfer."
+      }
+    ]
+  },
+  {
+    "term": "Voltage",
+    "articleTitle": "Voltage",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as electric potential difference between two points",
+        "statement": "Voltage (ΔV, V, or U) is the difference in electric potential between two points, corresponding in a static field to the work per unit charge needed to move a positive test charge from one point to the other.",
+        "kind": "identity",
+        "mustInclude": [
+          "voltage is the electric potential difference between two points",
+          "work per unit charge to move a positive test charge between them"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "Voltage, also known as (electrical) potential difference, electric pressure, or electric tension, is the difference in electric potential between two points. In a static electric field, it corresponds to the work needed per unit of charge to move a positive test charge from the first point to the second point."
+      },
+      {
+        "label": "SI unit volt",
+        "statement": "The SI derived unit for voltage is the volt (V).",
+        "kind": "identity",
+        "mustInclude": [
+          "the SI unit of voltage is the volt (V)"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "In the International System of Units (SI), the derived unit for voltage is the volt (V)."
+      },
+      {
+        "label": "Always relative to two points (reference/ground)",
+        "statement": "Because voltage is a difference between two points, citing a single-point voltage implicitly uses a common reference point such as ground.",
+        "kind": "boundary",
+        "mustInclude": [
+          "voltage is always measured between two points",
+          "single-point voltage implies a common reference such as ground"
+        ],
+        "paragraphId": "mwQg",
+        "quote": "Often a common reference potential such as the ground of the system is used as one of the points. In this case, voltage is often mentioned at a point without completely mentioning the other measurement point."
+      },
+      {
+        "label": "Direction of force and conventional current",
+        "statement": "Positive charges are pulled toward lower voltage and negative charges toward higher voltage, so conventional current in a wire or resistor flows from higher to lower voltage.",
+        "kind": "rule",
+        "mustInclude": [
+          "positive charges are pulled toward lower voltage",
+          "conventional current flows from higher to lower voltage"
+        ],
+        "paragraphId": "mwcQ",
+        "quote": "Voltage is defined so that negatively charged objects are pulled towards higher voltages, while positively charged objects are pulled towards lower voltages. Therefore, the conventional current in a wire or resistor always flows from higher voltage to lower voltage."
+      }
+    ]
+  },
+  {
+    "term": "Ion",
+    "articleTitle": "Ion",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as charged atom or molecule",
+        "statement": "An ion is an atom or molecule with a net electrical charge.",
+        "kind": "identity",
+        "mustInclude": [
+          "an ion is an atom or molecule with net electrical charge"
+        ],
+        "paragraphId": "mwGA",
+        "quote": "An ion (/ˈaɪ.ɒn, -ən/) is an atom or molecule with a net electrical charge."
+      },
+      {
+        "label": "Cations vs. anions",
+        "statement": "A cation is a positively charged ion, while an anion is a negatively charged ion.",
+        "kind": "identity",
+        "mustInclude": [
+          "a cation is a positively charged ion",
+          "an anion is a negatively charged ion"
+        ],
+        "paragraphId": "mwJA",
+        "quote": "A cation is a positively charged ion with fewer electrons than protons (e.g. K+ (potassium ion)) while an anion is a negatively charged ion with more electrons than protons (e.g. Cl− (chloride ion) and OH− (hydroxide ion))."
+      },
+      {
+        "label": "Net charge equals protons minus electrons",
+        "statement": "An ion's net electric charge (in units of elementary charge) equals its number of protons minus its number of electrons.",
+        "kind": "rule",
+        "mustInclude": [
+          "net charge equals number of protons minus electrons"
+        ],
+        "paragraphId": "mwrQ",
+        "quote": "Since the electric charge on a proton is equal in magnitude to the charge on an electron, the net electric charge on an ion (in units of elementary charge) is equal to the number of protons in the ion minus the number of electrons."
+      },
+      {
+        "label": "Formation by ionization",
+        "statement": "Ions form through ionization, the process of gaining or losing electrons from a neutral atom or molecule.",
+        "kind": "rule",
+        "mustInclude": [
+          "ionization forms ions by gaining or losing electrons"
+        ],
+        "paragraphId": "mwAXE",
+        "quote": "The process of gaining or losing electrons from a neutral atom or molecule is called ionization."
+      },
+      {
+        "label": "Opposite ions attract to form ionic compounds",
+        "statement": "Opposite electric charges pull cations and anions together by electrostatic force, forming ionic compounds.",
+        "kind": "rule",
+        "mustInclude": [
+          "cations and anions attract electrostatically to form ionic compounds"
+        ],
+        "paragraphId": "mwJA",
+        "quote": "Opposite electric charges are pulled towards one another by electrostatic force, so cations and anions attract each other and readily form ionic compounds."
+      }
+    ]
+  },
+  {
+    "term": "Magnetism",
+    "articleTitle": "Magnetism",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as attraction/repulsion via magnetic field",
+        "statement": "Magnetism is the class of physical attributes mediated by a magnetic field that lets objects attract or repel each other.",
+        "kind": "identity",
+        "mustInclude": [
+          "magnetism occurs through a magnetic field causing attraction or repulsion"
+        ],
+        "paragraphId": "mwDg",
+        "quote": "Magnetism is the class of physical attributes that occur through a magnetic field, which allows objects to attract or repel each other."
+      },
+      {
+        "label": "Physical sources: electric currents and particle magnetic moments",
+        "statement": "Both electric currents and the magnetic moments of elementary particles give rise to a magnetic field.",
+        "kind": "rule",
+        "mustInclude": [
+          "electric currents give rise to magnetic fields",
+          "magnetic moments of elementary particles give rise to magnetic fields"
+        ],
+        "paragraphId": "mwDg",
+        "quote": "Because both electric currents and magnetic moments of elementary particles give rise to a magnetic field, magnetism is one of two aspects of electromagnetism."
+      },
+      {
+        "label": "Weak magnetism appears non-magnetic in everyday life",
+        "statement": "Magnetic forces on most materials are too weak to feel without instruments, so everyday life calls them non-magnetic.",
+        "kind": "boundary",
+        "mustInclude": [
+          "weak magnetic forces require instruments, so materials seem non-magnetic"
+        ],
+        "paragraphId": "mwHA",
+        "quote": "The force of a magnet on paramagnetic, diamagnetic, and antiferromagnetic materials is usually too weak to be felt and can be detected only by laboratory instruments, so in everyday life, these substances are often described as non-magnetic."
+      },
+      {
+        "label": "Inseparable north and south poles",
+        "statement": "A magnet's north and south poles cannot be separated; cutting a bar magnet in half produces two smaller magnets.",
+        "kind": "boundary",
+        "mustInclude": [
+          "north and south magnetic poles cannot be separated",
+          "cutting a bar magnet produces two smaller bar magnets"
+        ],
+        "paragraphId": "mwAiE",
+        "quote": "Since a bar magnet gets its ferromagnetism from electrons distributed evenly throughout the bar, when a bar magnet is cut in half, each of the resulting pieces is a smaller bar magnet. Even though a magnet is said to have a north pole and a south pole, these two poles cannot be separated from each other."
+      }
+    ]
+  },
+  {
+    "term": "Logic gate",
+    "articleTitle": "Logic gate",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as device performing a Boolean function",
+        "statement": "A logic gate is a device that implements a Boolean function, taking one or more binary inputs and producing a single binary output.",
+        "kind": "identity",
+        "mustInclude": [
+          "a logic gate performs a Boolean function",
+          "maps one or more binary inputs to one binary output"
+        ],
+        "paragraphId": "mwEA",
+        "quote": "A logic gate is a device that performs a Boolean function, a logical operation performed on one or more binary inputs that produces a single binary output."
+      },
+      {
+        "label": "Physical implementation via electronic switches",
+        "statement": "Logic gates are primarily built using diodes or transistors acting as electronic switches.",
+        "kind": "identity",
+        "mustInclude": [
+          "logic gates are built from diodes or transistors as switches"
+        ],
+        "paragraphId": "mwHQ",
+        "quote": "The primary way of building logic gates uses diodes or transistors acting as electronic switches."
+      },
+      {
+        "label": "Composability via cascading",
+        "statement": "Logic gates can be cascaded to compose arbitrary Boolean functions.",
+        "kind": "rule",
+        "mustInclude": [
+          "logic gates can be cascaded to compose arbitrary Boolean functions"
+        ],
+        "paragraphId": "mwNw",
+        "quote": "Logic gates can be cascaded in the same way that Boolean functions can be composed, allowing the construction of a physical model of all of Boolean logic, and therefore, all of the algorithms and mathematics that can be described with Boolean logic."
+      },
+      {
+        "label": "Ideal vs. physical non-ideal gates",
+        "statement": "The term can refer either to an ideal logic gate (zero rise time, unlimited fan-out) or to a non-ideal physical device.",
+        "kind": "boundary",
+        "mustInclude": [
+          "ideal logic gates assume zero rise time and unlimited fan-out",
+          "the term may instead refer to a non-ideal physical device"
+        ],
+        "paragraphId": "mwEA",
+        "quote": "Depending on the context, the term may refer to an ideal logic gate, one that has, for instance, zero rise time and unlimited fan-out, or it may refer to a non-ideal physical device (see ideal and real op-amps for comparison)."
+      }
+    ]
+  },
+  {
+    "term": "Kyphosis",
+    "articleTitle": "Kyphosis",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as excessive convex spinal curvature",
+        "statement": "Kyphosis is an abnormally excessive convex curvature of the spine in the thoracic and sacral regions.",
+        "kind": "identity",
+        "mustInclude": [
+          "kyphosis is abnormally excessive convex curvature of the spine"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "Kyphosis (from Greek κυφός (kyphos) 'hump') is an abnormally excessive convex curvature of the spine as it occurs in the thoracic and sacral regions."
+      },
+      {
+        "label": "Normal vs. pathological curvature threshold",
+        "statement": "A normal thoracic spine has a slight kyphotic curve; curvature exceeding the normal range is kyphosis (hyperkyphosis).",
+        "kind": "boundary",
+        "mustInclude": [
+          "a slight thoracic kyphotic curve is normal",
+          "excessive curvature past the normal range is kyphosis"
+        ],
+        "paragraphId": "mwJg",
+        "quote": "A normal thoracic spine extends from the 1st thoracic to the 12th thoracic vertebra and should have a slight kyphotic angle, ranging from 20° to 45°. When the \"roundness\" of the upper spine increases past 45° it is called kyphosis or \"hyperkyphosis\"."
+      }
+    ]
+  },
+  {
+    "term": "Ampere",
+    "articleTitle": "Ampere",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "SI unit of electric current (1 A = 1 C/s)",
+        "statement": "The ampere (A) is the SI unit of electric current, equal to one coulomb moving past a point per second.",
+        "kind": "identity",
+        "mustInclude": [
+          "the ampere (A) is the SI unit of electric current",
+          "one ampere equals one coulomb passing a point per second"
+        ],
+        "paragraphId": "mwDQ",
+        "quote": "The ampere (symbol: A), [4.1] often shortened to amp, is the unit of electric current in the International System of Units (SI). One ampere is equal to 1 coulomb (C) moving past a point per second."
+      },
+      {
+        "label": "Current (A) vs accumulated charge (C)",
+        "statement": "Amperes measure current, which is a rate, while the total charge that builds up or flows over a period of time is measured in coulombs.",
+        "kind": "boundary",
+        "mustInclude": [
+          "current (a rate) is expressed in amperes",
+          "charge accumulated over time is expressed in coulombs"
+        ],
+        "paragraphId": "mw0w",
+        "quote": "Constant, instantaneous and average current are expressed in amperes (as in \"the charging current is 1.2 A\") and the charge accumulated (or passed through a circuit) over a period of time is expressed in coulombs (as in \"the battery charge is 30000 C\")."
+      }
+    ]
+  },
+  {
+    "term": "Wave",
+    "articleTitle": "Wave",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of a wave",
+        "statement": "A wave is a disturbance away from equilibrium in one or more quantities that travels through space, and periodic waves oscillate repeatedly around the equilibrium value at some frequency.",
+        "kind": "identity",
+        "mustInclude": [
+          "a wave is a propagating disturbance from equilibrium",
+          "periodic waves oscillate repeatedly about equilibrium at some frequency"
+        ],
+        "paragraphId": "mwCw",
+        "quote": "In mathematics and physical science, a wave is a propagating dynamic disturbance (change from equilibrium) of one or more quantities. Periodic waves oscillate repeatedly about an equilibrium (resting) value at some frequency."
+      },
+      {
+        "label": "Propagation by delayed neighbor response",
+        "statement": "A wave is a disturbance in a field that spreads because each region responds after a delay to disturbances next to it, so its effects travel at a finite speed.",
+        "kind": "rule",
+        "mustInclude": [
+          "each region responds after a delay to adjacent disturbances",
+          "wave effects propagate at a finite speed"
+        ],
+        "paragraphId": "mwhQ",
+        "quote": "In physics, a physical quantity that has a value at points in space is called a field, so a wave is disturbance in a field resulting from delayed response to adjacent disturbances. Viewed macroscopically, a wave is the dynamic response of a field caused by effects that can only propagate at a finite speed."
+      },
+      {
+        "label": "Superposition",
+        "statement": "When waves of the same type overlap, the value at any point is the sum of the values each component wave has at that point.",
+        "kind": "rule",
+        "mustInclude": [
+          "same-type waves can superpose at a point",
+          "resulting value is the sum of component waves"
+        ],
+        "paragraphId": "mwAYY",
+        "quote": "Waves of the same type are often superposed and encountered simultaneously at a given point in space and time. The properties at that point are the sum of the properties of each component wave at that point."
+      },
+      {
+        "label": "Waves transport energy",
+        "statement": "Mechanical and electromagnetic waves carry energy, momentum and information from place to place.",
+        "kind": "rule",
+        "mustInclude": [
+          "mechanical and electromagnetic waves transfer energy",
+          "waves also transfer momentum and information"
+        ],
+        "paragraphId": "mwNQ",
+        "quote": "Mechanical and electromagnetic waves transfer energy, momentum and information. In the case of waves in a liquid medium, matter can also be transferred (see Stokes drift)."
+      }
+    ]
+  },
+  {
+    "term": "Covalent bond",
+    "articleTitle": "Covalent bond",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition: shared electron pairs",
+        "statement": "A covalent bond is a chemical bond in which atoms share electrons, forming shared (bonding) electron pairs between them.",
+        "kind": "identity",
+        "mustInclude": [
+          "covalent bond involves atoms sharing electrons",
+          "shared electrons form bonding (shared) pairs"
+        ],
+        "paragraphId": "mwDA",
+        "quote": "A covalent bond is a chemical bond that involves the sharing of electrons to form electron pairs between atoms. These electron pairs are known as shared pairs or bonding pairs."
+      },
+      {
+        "label": "Why sharing stabilizes",
+        "statement": "Covalent bonding is a stable balance of attractive and repulsive forces between atoms that share electrons, and in many molecules this sharing gives each atom the equivalent of a full, stable valence shell.",
+        "kind": "rule",
+        "mustInclude": [
+          "covalent bonding is a stable balance of attraction and repulsion",
+          "sharing gives each atom a full valence shell"
+        ],
+        "paragraphId": "mwDA",
+        "quote": "The stable balance of attractive and repulsive forces between atoms, when they share electrons, is known as covalent bonding. For many molecules, the sharing of electrons allows each atom to attain the equivalent of a full valence shell, corresponding to a stable electronic configuration."
+      },
+      {
+        "label": "Covalent vs ionic character",
+        "statement": "A bond's covalent character, as opposed to ionic character, is greatest when the bonded atoms have similar electronegativities, even if they are different elements.",
+        "kind": "rule",
+        "mustInclude": [
+          "covalent character greatest with similar electronegativities",
+          "applies even between different elements"
+        ],
+        "paragraphId": "mwNg",
+        "quote": "The covalent character of a bond, as opposed to a more ionic nature, is greatest between atoms that have similar electronegativities, regardless of whether the elements are the same as each other."
+      },
+      {
+        "label": "Polar vs nonpolar covalent bonds",
+        "statement": "Covalent bonds between atoms of equal electronegativity are nonpolar, while bonds between atoms of unequal electronegativity are polar.",
+        "kind": "rule",
+        "mustInclude": [
+          "equal electronegativity gives nonpolar covalent bonds",
+          "unequal electronegativity gives polar covalent bonds"
+        ],
+        "paragraphId": "mwhA",
+        "quote": "Two atoms with equal electronegativity will make nonpolar covalent bonds such as H–H. An unequal relationship creates a polar covalent bond such as with H−Cl."
+      }
+    ]
+  },
+  {
+    "term": "pH",
+    "articleTitle": "PH",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Identity of pH",
+        "statement": "pH is a logarithmic scale used to specify how acidic or basic an aqueous solution is.",
+        "kind": "identity",
+        "mustInclude": [
+          "pH is a logarithmic scale",
+          "pH specifies acidity or basicity of aqueous solutions"
+        ],
+        "paragraphId": "mwEQ",
+        "quote": "In chemistry, pH (/piːˈheɪtʃ/ or /piːˈeɪtʃ/; pee-AYCH, sometimes referred to as an acronym of \"Power of Hydrogen\" or \"Potential of Hydrogen\") is a logarithmic scale used to specify the acidity or basicity of aqueous solutions."
+      },
+      {
+        "label": "Formal definition via hydrogen ion activity",
+        "statement": "pH is defined as the base-10 logarithm of the reciprocal of the hydrogen ion activity in a solution.",
+        "kind": "rule",
+        "mustInclude": [
+          "pH is the base-10 log of the reciprocal of hydrogen ion activity"
+        ],
+        "paragraphId": "mw9w",
+        "quote": "The pH of a solution is defined as the decimal logarithm of the reciprocal of the hydrogen ion activity, aH+."
+      },
+      {
+        "label": "Tenfold per unit",
+        "statement": "Because the pH scale is logarithmic, a difference of one pH unit corresponds to a tenfold difference in hydrogen ion concentration.",
+        "kind": "rule",
+        "mustInclude": [
+          "one pH unit equals a tenfold difference in hydrogen ion concentration"
+        ],
+        "paragraphId": "mwA6Y",
+        "quote": "Since pH is a logarithmic scale, a difference of one in pH is equivalent to a tenfold difference in hydrogen ion concentration."
+      },
+      {
+        "label": "Acidic, neutral, basic classification",
+        "statement": "At 25 °C, solutions with pH below 7 are acidic, those above 7 are basic, and pH 7 is neutral, meaning H+ and OH− concentrations are equal.",
+        "kind": "rule",
+        "mustInclude": [
+          "pH below 7 is acidic",
+          "pH above 7 is basic",
+          "pH 7 is neutral: equal H+ and OH− concentrations"
+        ],
+        "paragraphId": "mwZA",
+        "quote": "At 25 °C (77 °F), solutions of which the pH is less than 7 are acidic, and solutions of which the pH is greater than 7 are basic. Solutions with a pH of 7 at 25 °C are neutral (i.e. have the same concentration of H+ ions as OH− ions, i.e. the same as pure water)."
+      },
+      {
+        "label": "Range not limited to 0–14",
+        "statement": "pH is commonly given as 0 to 14, but very concentrated strong acids can go below 0 and very concentrated strong bases can go above 14.",
+        "kind": "boundary",
+        "mustInclude": [
+          "very concentrated strong acids can have pH below 0",
+          "very concentrated strong bases can have pH above 14"
+        ],
+        "paragraphId": "mwZA",
+        "quote": "The pH range is commonly given as 0 to 14, but a pH value can be less than 0 for very concentrated strong acids or greater than 14 for very concentrated strong bases."
+      }
+    ]
+  },
+  {
+    "term": "Photosynthesis",
+    "articleTitle": "Photosynthesis",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition: light energy to chemical energy",
+        "statement": "Photosynthesis is a set of biological processes in which autotrophic organisms that carry photopigments convert light energy, usually sunlight, into chemical energy that fuels their metabolism.",
+        "kind": "identity",
+        "mustInclude": [
+          "converts light energy into chemical energy",
+          "carried out by photopigment-bearing autotrophs",
+          "chemical energy fuels the organism's metabolism"
+        ],
+        "paragraphId": "mwFA",
+        "quote": "Photosynthesis is a system of biological processes by which photopigment-bearing autotrophic organisms, such as most plants, algae and cyanobacteria, convert light energy—typically from sunlight—into the chemical energy necessary to fuel their metabolism."
+      },
+      {
+        "label": "Oxygenic photosynthesis",
+        "statement": "The standard form of photosynthesis is oxygenic photosynthesis, which releases oxygen as a byproduct of splitting water.",
+        "kind": "identity",
+        "mustInclude": [
+          "oxygenic photosynthesis releases oxygen as a byproduct",
+          "oxygen comes from water splitting"
+        ],
+        "paragraphId": "mwFA",
+        "quote": "The term photosynthesis usually refers to oxygenic photosynthesis, a process that releases oxygen as a byproduct of water splitting."
+      },
+      {
+        "label": "Anoxygenic photosynthesis",
+        "statement": "Not all photosynthesis releases oxygen; some organisms perform anoxygenic photosynthesis without producing oxygen.",
+        "kind": "boundary",
+        "mustInclude": [
+          "anoxygenic photosynthesis does not release oxygen"
+        ],
+        "paragraphId": "mwQQ",
+        "quote": "Some organisms also perform anoxygenic photosynthesis, which does not produce oxygen."
+      },
+      {
+        "label": "Two stages: light-dependent and light-independent",
+        "statement": "Photosynthesis happens in two stages: the light-dependent reactions use light energy to make NADPH and ATP, and the light-independent reactions then use those products to capture and reduce carbon dioxide.",
+        "kind": "rule",
+        "mustInclude": [
+          "light-dependent reactions use light to make NADPH and ATP",
+          "light-independent reactions use NADPH and ATP to reduce carbon dioxide"
+        ],
+        "paragraphId": "mwASM",
+        "quote": "In the first stage, light-dependent reactions or light reactions capture the energy of light and use it to make the hydrogen carrier NADPH and the energy-storage molecule ATP. During the second stage, the light-independent reactions use these products to capture and reduce carbon dioxide."
+      },
+      {
+        "label": "Synthesizing food from CO2 and water using light",
+        "statement": "Most photosynthetic organisms synthesize food directly from carbon dioxide and water using energy from light.",
+        "kind": "rule",
+        "mustInclude": [
+          "synthesizes food from carbon dioxide and water using light"
+        ],
+        "paragraphId": "mwvA",
+        "quote": "Most photosynthetic organisms are photoautotrophs, which means that they are able to synthesize food directly from carbon dioxide and water using energy from light."
+      }
+    ]
+  },
+  {
+    "term": "Hash table",
+    "articleTitle": "Hash table",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition and hashing mechanism",
+        "statement": "A hash table is a data structure that implements an associative array (mapping keys to values) by using a hash function to compute an index into an array of buckets where the desired value can be found.",
+        "kind": "identity",
+        "mustInclude": [
+          "hash table implements an associative array (maps keys to values)",
+          "hash function computes an index into an array of buckets"
+        ],
+        "paragraphId": "mwGA",
+        "quote": "In computer science, a hash table is a data structure that implements an associative array, also called a dictionary or simply map; an associative array is an abstract data type that maps keys to values. A hash table uses a hash function to compute an index, also called a hash code, into an array of buckets or slots, from which the desired value can be found."
+      },
+      {
+        "label": "Collisions and their resolution",
+        "statement": "Hash collisions occur when two distinct keys hash to the same index and must be accommodated by the hash table.",
+        "kind": "rule",
+        "mustInclude": [
+          "hash collisions occur when different keys map to the same index"
+        ],
+        "paragraphId": "mwLA",
+        "quote": "Hash collisions, where the hash function generates the same index for more than one key, therefore typically must be accommodated in some way. Common strategies to handle hash collisions include separate chaining, which stores multiple elements in the same slot using linked lists, and open addressing, which searches for the next available slot according to a probing sequence."
+      },
+      {
+        "label": "Constant average-time operations",
+        "statement": "In a well-dimensioned hash table, average lookup time does not depend on the number of stored elements, and insertions and deletions take amortized constant average time.",
+        "kind": "rule",
+        "mustInclude": [
+          "average lookup time is independent of number of elements",
+          "insertions and deletions take amortized constant average time"
+        ],
+        "paragraphId": "mwMw",
+        "quote": "In a well-dimensioned hash table, the average time complexity for each lookup is independent of the number of elements stored in the table. Many hash table designs also allow arbitrary insertions and deletions of key–value pairs, at amortized constant average cost per operation."
+      },
+      {
+        "label": "Load factor",
+        "statement": "A hash table's efficiency depends on its load factor, the ratio of stored elements to available slots, with lower load factors generally yielding faster operations.",
+        "kind": "rule",
+        "mustInclude": [
+          "load factor = stored elements / available slots",
+          "lower load factor generally gives faster operations"
+        ],
+        "paragraphId": "mw0w",
+        "quote": "The efficiency of a hash table depends on the load factor (\\(\\alpha\\)), defined as the ratio of the number of stored elements to the number of available slots, with lower load factors generally yielding faster operations."
+      }
+    ]
+  },
+  {
+    "term": "Inflation",
+    "articleTitle": "Inflation",
+    "domain": null,
+    "split": "dev",
+    "core": [
+      {
+        "label": "Definition of inflation",
+        "statement": "Inflation is an increase in the average price of goods and services, measured in terms of money.",
+        "kind": "identity",
+        "mustInclude": [
+          "inflation is an increase in average prices of goods and services"
+        ],
+        "paragraphId": "mwGg",
+        "quote": "In economics, inflation is an increase in the average price of goods and services in terms of money, though it originally referred to the increase of the money supply (monetary inflation) that can cause such a universal shift."
+      },
+      {
+        "label": "Loss of purchasing power",
+        "statement": "As the general price level rises, each unit of currency buys fewer goods and services, reducing purchasing power.",
+        "kind": "rule",
+        "mustInclude": [
+          "inflation reduces the purchasing power of money"
+        ],
+        "paragraphId": "mwGg",
+        "quote": "When the general price level rises, each unit of currency buys fewer goods and services; consequently, inflation corresponds to a reduction in the purchasing power of money."
+      },
+      {
+        "label": "General trend, not relative price changes",
+        "statement": "Inflation is about the general trend of prices, not changes in the price of any one specific good.",
+        "kind": "boundary",
+        "mustInclude": [
+          "inflation refers to the general trend of prices",
+          "not changes in any specific price"
+        ],
+        "paragraphId": "mwiA",
+        "quote": "Conceptually, inflation refers to the general trend of prices, not changes in any specific price."
+      },
+      {
+        "label": "Inflation rate as the measure",
+        "statement": "Inflation is usually measured by the inflation rate, which is the annualized percentage change in a general price index.",
+        "kind": "rule",
+        "mustInclude": [
+          "inflation is measured by the inflation rate",
+          "inflation rate is the annualized percentage change in a price index"
+        ],
+        "paragraphId": "mwGg",
+        "quote": "The common measure of inflation is the inflation rate, the annualized percentage change in a general price index."
+      },
+      {
+        "label": "Main drivers of inflation",
+        "statement": "Changes in inflation are widely attributed to money supply growth, demand shocks, supply shocks, interest rate cuts, or inflation expectations.",
+        "kind": "rule",
+        "mustInclude": [
+          "demand shocks and supply shocks drive inflation",
+          "money supply changes or inflation expectations also drive inflation"
+        ],
+        "paragraphId": "mwTw",
+        "quote": "Changes in inflation are widely attributed to increases in the money supply, fluctuations in real demand for goods and services (also known as demand shocks, including changes in fiscal or monetary policy), changes in available supplies such as during energy crises (also known as supply shocks), significant decreases in interest rates set by the central bank, or changes in inflation expectations, which may be self-fulfilling."
+      }
+    ]
+  },
+  {
+    "term": "Momentum",
+    "articleTitle": "Momentum",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as mass times velocity (vector)",
+        "statement": "In Newtonian mechanics, momentum is the product of an object's mass and velocity, so it is a vector with both magnitude and direction.",
+        "kind": "identity",
+        "mustInclude": [
+          "momentum equals mass times velocity",
+          "momentum is a vector (magnitude and direction)"
+        ],
+        "paragraphId": "mwMA",
+        "quote": "In Newtonian mechanics, momentum (pl.: momenta or momentums; more specifically linear momentum or translational momentum) is the product of the mass and velocity of an object. It is a vector quantity, possessing a magnitude and a direction."
+      },
+      {
+        "label": "SI unit kilogram metre per second",
+        "statement": "The SI unit of momentum is the kilogram metre per second (kg⋅m/s), equivalent to the newton-second.",
+        "kind": "identity",
+        "mustInclude": [
+          "SI unit of momentum is kg⋅m/s (newton-second)"
+        ],
+        "paragraphId": "mwMA",
+        "quote": "In the International System of Units (SI), the unit of measurement of momentum is the kilogram metre per second (kg⋅m/s), which is dimensionally equivalent to the newton-second."
+      },
+      {
+        "label": "Net force equals rate of change of momentum",
+        "statement": "According to Newton's second law, the net force on a body equals the rate at which its momentum changes.",
+        "kind": "rule",
+        "mustInclude": [
+          "net force equals rate of change of momentum"
+        ],
+        "paragraphId": "mwVQ",
+        "quote": "Newton's second law of motion states that the rate of change of a body's momentum is equal to the net force acting on it."
+      },
+      {
+        "label": "System momentum is a vector sum",
+        "statement": "A system's total momentum is the vector sum of the momenta of the particles in it.",
+        "kind": "rule",
+        "mustInclude": [
+          "system momentum is the vector sum of particle momenta"
+        ],
+        "paragraphId": "mwkA",
+        "quote": "The momentum of a system of particles is the vector sum of their momenta."
+      },
+      {
+        "label": "Conservation of momentum",
+        "statement": "In a closed system (no matter exchanged with the surroundings and no external forces), total momentum stays constant, a law that follows from Newton's laws of motion.",
+        "kind": "rule",
+        "mustInclude": [
+          "total momentum stays constant in a closed system",
+          "closed system has no external forces or matter exchange"
+        ],
+        "paragraphId": "mwAcQ",
+        "quote": "In a closed system (one that does not exchange any matter with its surroundings and is not acted on by external forces) the total momentum remains constant. This fact, known as the law of conservation of momentum, is implied by Newton's laws of motion."
+      },
+      {
+        "label": "Frame dependence",
+        "statement": "The measured value of momentum depends on the frame of reference used.",
+        "kind": "boundary",
+        "mustInclude": [
+          "measured momentum depends on the frame of reference"
+        ],
+        "paragraphId": "mwAlM",
+        "quote": "Momentum is a measurable quantity, and the measurement depends on the frame of reference."
+      }
+    ]
+  },
+  {
+    "term": "Half-life",
+    "articleTitle": "Half-life",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition",
+        "statement": "Half-life is the time it takes for a quantity to fall to half of its starting value.",
+        "kind": "identity",
+        "mustInclude": [
+          "time for a quantity to fall to half its value"
+        ],
+        "paragraphId": "mwVw",
+        "quote": "Half-life (symbol t½) is the time required for a quantity (of substance) to reduce to half of its initial value."
+      },
+      {
+        "label": "Probabilistic definition",
+        "statement": "For discrete entities such as atoms, half-life is the time for half of them to decay on average, so each one has a 50% chance of decaying within one half-life.",
+        "kind": "rule",
+        "mustInclude": [
+          "half-life is time for half of entities to decay on average",
+          "each atom has 50% chance of decaying within one half-life"
+        ],
+        "paragraphId": "mweQ",
+        "quote": "Instead, the half-life is defined in terms of probability: \"Half-life is the time required for exactly half of the entities to decay on average\". In other words, the probability of a radioactive atom decaying within its half-life is 50%."
+      },
+      {
+        "label": "Limited to (near-)exponential decay",
+        "statement": "Half-life is meaningful mainly for exponential or nearly exponential decay, because in decay that is far from exponential the half-life changes as the decay goes on.",
+        "kind": "boundary",
+        "mustInclude": [
+          "half-life used mainly for exponential or approximately exponential decay",
+          "in non-exponential decay the half-life changes during decay"
+        ],
+        "paragraphId": "mwATE",
+        "quote": "The term \"half-life\" is almost exclusively used for decay processes that are exponential (such as radioactive decay or the other examples above), or approximately exponential (such as biological half-life discussed below). In a decay process that is not even close to exponential, the half-life will change dramatically while the decay is happening."
+      }
+    ]
+  },
+  {
+    "term": "Osmosis",
+    "articleTitle": "Osmosis",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition and direction of osmosis",
+        "statement": "Osmosis is the spontaneous net movement of solvent molecules across a selectively permeable membrane from lower to higher solute concentration, tending to equalize concentrations.",
+        "kind": "identity",
+        "mustInclude": [
+          "net solvent movement across a selectively permeable membrane",
+          "moves from lower to higher solute concentration",
+          "tends to equalize solute concentrations on both sides"
+        ],
+        "paragraphId": "mwEQ",
+        "quote": "Osmosis (/ɒzˈmoʊsɪs/, US also /ɒs-/) is the spontaneous net movement of solvent molecules through a selectively permeable membrane from a region of high water potential (region of lower solute concentration) to a region of low water potential (region of higher solute concentration), in the direction that tends to equalize the solute concentrations on the two sides."
+      },
+      {
+        "label": "Osmotic pressure opposes net solvent flow",
+        "statement": "Osmotic pressure is the external pressure required to prevent net movement of solvent across the membrane.",
+        "kind": "rule",
+        "mustInclude": [
+          "osmotic pressure is external pressure preventing net solvent movement"
+        ],
+        "paragraphId": "mwEQ",
+        "quote": "Osmotic pressure is defined as the external pressure required to prevent net movement of solvent across the membrane."
+      },
+      {
+        "label": "No net flow at equal concentrations",
+        "statement": "When both sides of the membrane are the same (for example, pure water on each side), water crosses in both directions at the same rate, so there is no net flow.",
+        "kind": "boundary",
+        "mustInclude": [
+          "no net solvent flow occurs when both sides have equal concentration"
+        ],
+        "paragraphId": "mwjQ",
+        "quote": "When the membrane has a volume of pure water on both sides, water molecules pass in and out in each direction at exactly the same rate. There is no net flow of water through the membrane."
+      }
+    ]
+  },
+  {
+    "term": "Mitosis",
+    "articleTitle": "Mitosis",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition of mitosis",
+        "statement": "Mitosis is the part of the cell cycle in eukaryotic cells in which replicated chromosomes are separated into two new nuclei.",
+        "kind": "identity",
+        "mustInclude": [
+          "mitosis is part of the eukaryotic cell cycle",
+          "separates replicated chromosomes into two new nuclei"
+        ],
+        "paragraphId": "mwDg",
+        "quote": "Mitosis (/maɪˈtoʊsɪs/) is a part of the cell cycle in eukaryotic cells in which replicated chromosomes are separated into two new nuclei."
+      },
+      {
+        "label": "Equational outcome",
+        "statement": "Mitosis is an equational division: it produces genetically identical cells that keep the same total number of chromosomes.",
+        "kind": "rule",
+        "mustInclude": [
+          "mitosis produces genetically identical daughter cells",
+          "total chromosome number is maintained"
+        ],
+        "paragraphId": "mwDg",
+        "quote": "Cell division by mitosis is an equational division which gives rise to genetically identical cells in which the total number of chromosomes is maintained."
+      },
+      {
+        "label": "Prior chromosome duplication",
+        "statement": "Before mitosis begins, the parent cell copies each chromosome so each daughter cell can receive a full set.",
+        "kind": "rule",
+        "mustInclude": [
+          "parent cell copies each chromosome before mitosis"
+        ],
+        "paragraphId": "mw4Q",
+        "quote": "Because each resultant daughter cell should be genetically identical to the parent cell, the parent cell must make a copy of each chromosome before mitosis. This occurs during the S phase of interphase."
+      },
+      {
+        "label": "Spindle-driven segregation",
+        "statement": "During mitosis, duplicated chromosomes condense and attach to spindle fibers, which pull one copy of each chromosome to opposite sides of the cell.",
+        "kind": "rule",
+        "mustInclude": [
+          "duplicated chromosomes condense and attach to spindle fibers",
+          "spindle fibers pull one copy of each chromosome to opposite sides"
+        ],
+        "paragraphId": "mwLQ",
+        "quote": "During mitosis, the chromosomes, which have already duplicated during interphase, condense and attach to spindle fibers that pull one copy of each chromosome to opposite sides of the cell. The result is two genetically identical daughter nuclei."
+      }
+    ]
+  },
+  {
+    "term": "Enzyme",
+    "articleTitle": "Enzyme",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition of enzyme",
+        "statement": "An enzyme is a biological macromolecule, usually a protein, that acts as a catalyst: it speeds up reactions that convert substrates into products without being used up.",
+        "kind": "identity",
+        "mustInclude": [
+          "enzyme is a biological macromolecule, usually a protein",
+          "acts as a biological catalyst without being consumed",
+          "converts substrates into products"
+        ],
+        "paragraphId": "mwHg",
+        "quote": "An enzyme is a biological macromolecule, usually a protein, that acts as a biological catalyst, accelerating chemical reactions without being consumed in the process. The molecules on which enzymes act are called substrates, which are converted into products."
+      },
+      {
+        "label": "Lowering activation energy",
+        "statement": "Enzymes speed up reactions by lowering the reaction's activation energy.",
+        "kind": "rule",
+        "mustInclude": [
+          "enzymes lower a reaction's activation energy"
+        ],
+        "paragraphId": "mwRg",
+        "quote": "Enzymes increase the reaction rate by lowering a reaction's activation energy, often by factors of millions."
+      },
+      {
+        "label": "No effect on equilibrium",
+        "statement": "Like all catalysts, enzymes do not affect the overall equilibrium of a reaction and are regenerated each cycle.",
+        "kind": "boundary",
+        "mustInclude": [
+          "enzymes do not alter a reaction's overall equilibrium"
+        ],
+        "paragraphId": "mwRg",
+        "quote": "Like all catalysts, enzymes do not affect the overall equilibrium of a reaction and are regenerated at the end of each cycle."
+      },
+      {
+        "label": "Substrate specificity",
+        "statement": "Enzymes are highly specific about which substrates they bind and which reactions they catalyze, because their binding pockets match the substrate in shape, charge and hydrophilic/hydrophobic properties.",
+        "kind": "rule",
+        "mustInclude": [
+          "enzymes are highly specific for substrates and reactions",
+          "binding pockets complement substrate shape, charge, and hydrophobicity"
+        ],
+        "paragraphId": "mwAWw",
+        "quote": "Enzymes are usually very specific as to what substrates they bind and then the chemical reaction catalyzed. Specificity is achieved by binding pockets with complementary shape, charge and hydrophilic/hydrophobic characteristics to the substrates."
+      },
+      {
+        "label": "Denaturation and loss of function",
+        "statement": "Outside optimal conditions, enzymes may lose their structure through denaturation, leading to loss of function.",
+        "kind": "boundary",
+        "mustInclude": [
+          "outside optimal conditions, enzymes lose structure via denaturation",
+          "denaturation leads to loss of enzyme function"
+        ],
+        "paragraphId": "mwRg",
+        "quote": "Outside optimal conditions, enzymes may lose their structure through denaturation, leading to loss of function."
+      }
+    ]
+  },
+  {
+    "term": "Parity bit",
+    "articleTitle": "Parity bit",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition",
+        "statement": "A parity bit is a bit added to a string of binary code, and it is a simple form of error-detecting code.",
+        "kind": "identity",
+        "mustInclude": [
+          "parity bit is a bit added to binary code",
+          "parity bit is a simple error-detecting code"
+        ],
+        "paragraphId": "mwLQ",
+        "quote": "A parity bit, or check bit, is a bit added to a string of binary code. Parity bits are a simple form of error detecting code."
+      },
+      {
+        "label": "Even vs. odd parity",
+        "statement": "With even parity, the parity bit is chosen so the total number of 1-bits (including the parity bit) is even; with odd parity, it is chosen so the total is odd.",
+        "kind": "rule",
+        "mustInclude": [
+          "even parity makes total count of 1-bits even",
+          "odd parity makes total count of 1-bits odd",
+          "the count includes the parity bit itself"
+        ],
+        "paragraphId": "mwNA",
+        "quote": "In the case of even parity, the parity bit is selected so the total number of set bits (including the parity bit) is even; if the number of bits set in the data is odd, the parity bit is set to 1 to make the total even. In the case of odd parity, the coding is reversed: the parity bit is chosen so the total number of set bits (including the parity bit) is odd."
+      },
+      {
+        "label": "Detects odd bit errors, misses even bit errors",
+        "statement": "A parity bit detects any odd number of bit errors, but an even number of bit errors goes undetected because the parity still looks correct.",
+        "kind": "boundary",
+        "mustInclude": [
+          "detects an odd number of bit errors",
+          "misses an even number of bit errors"
+        ],
+        "paragraphId": "mwqQ",
+        "quote": "There is a limitation to parity schemes: a parity bit will only detect an odd number of bit errors. If an even number of bits have errors, the parity bit records the correct number of ones even though the data is corrupt."
+      },
+      {
+        "label": "Detection only, no correction",
+        "statement": "A single parity bit can detect errors but cannot correct them, because there is no way to tell which bit is corrupted.",
+        "kind": "boundary",
+        "mustInclude": [
+          "single parity bit cannot correct errors",
+          "cannot identify which bit is corrupted"
+        ],
+        "paragraphId": "mwWw",
+        "quote": "The parity bit is suitable only for detecting errors; it cannot correct any errors, as there is no way to determine which particular bit is corrupted."
+      }
+    ]
+  },
+  {
+    "term": "Recursion",
+    "articleTitle": "Recursion",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition of recursion",
+        "statement": "Recursion occurs when a concept or process is defined in terms of a simpler or previous version of itself.",
+        "kind": "identity",
+        "mustInclude": [
+          "recursion defines a concept in terms of a simpler version of itself"
+        ],
+        "paragraphId": "mwDw",
+        "quote": "Recursion occurs when the definition of a concept or process depends on a simpler or previous version of itself."
+      },
+      {
+        "label": "Base case",
+        "statement": "A recursive definition needs one or more base cases: terminating scenarios that produce an answer without using recursion.",
+        "kind": "rule",
+        "mustInclude": [
+          "recursion needs one or more base cases",
+          "base case produces an answer without recursion"
+        ],
+        "paragraphId": "mwJw",
+        "quote": "A simple base case (or cases) — a terminating scenario that does not use recursion to produce an answer"
+      },
+      {
+        "label": "Recursive step",
+        "statement": "A recursive definition's recursive step is a set of rules that reduces every successive case toward the base case.",
+        "kind": "rule",
+        "mustInclude": [
+          "recursive step reduces successive cases toward the base case"
+        ],
+        "paragraphId": "mwKQ",
+        "quote": "A recursive step — a set of rules that reduces all successive cases toward the base case."
+      },
+      {
+        "label": "Infinite instances without infinite loops",
+        "statement": "A function can be applied within its own definition to specify infinitely many instances without causing an infinite loop.",
+        "kind": "boundary",
+        "mustInclude": [
+          "a recursive definition can specify infinitely many instances",
+          "it avoids infinite loops or infinite chains of references"
+        ],
+        "paragraphId": "mwDw",
+        "quote": "The most common application of recursion is in mathematics and computer science, where a function being defined is applied within its own definition. While this apparently defines an infinite number of instances (function values), it is often done in such a way that no infinite loop or infinite chain of references can occur."
+      }
+    ]
+  },
+  {
+    "term": "Derivative",
+    "articleTitle": "Derivative",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Derivative as sensitivity / rate of change",
+        "statement": "The derivative quantifies the sensitivity of a function's output to changes in its input.",
+        "kind": "identity",
+        "mustInclude": [
+          "derivative quantifies sensitivity of output to input changes"
+        ],
+        "paragraphId": "mwRQ",
+        "quote": "In mathematics, the derivative is a fundamental tool that quantifies the sensitivity to change of a function's output with respect to its input."
+      },
+      {
+        "label": "Limit (difference-quotient) definition",
+        "statement": "A function is differentiable at a point a, where it is defined on an open interval around a, exactly when the limit of the difference quotient (f(a+h)−f(a))/h as h→0 exists.",
+        "kind": "rule",
+        "mustInclude": [
+          "derivative is limit of difference quotient as h approaches 0",
+          "function is differentiable at a when this limit exists"
+        ],
+        "paragraphId": "mwaQ",
+        "quote": "A function of a real variable \\(f(x)\\) is differentiable at a point \\(a\\) of its domain, if its domain contains an open interval containing ⁠\\(a\\)⁠, and the limit \\[L=\\lim_{h \\to 0}\\frac{f(a+h)-f(a)}h\\] exists."
+      },
+      {
+        "label": "Geometric meaning: tangent slope",
+        "statement": "As h shrinks, the slope of the line through two nearby points on the graph approaches the tangent's slope, so the derivative is the slope of the tangent line.",
+        "kind": "identity",
+        "mustInclude": [
+          "secant slope approaches tangent slope as h shrinks",
+          "derivative is the slope of the tangent line"
+        ],
+        "paragraphId": "mwAiE",
+        "quote": "As \\(h\\) is made smaller, these points grow closer together, and the slope of this line approaches the limiting value, the slope of the tangent to the graph of \\(f\\) at ⁠\\(a\\)⁠. In other words, the derivative is the slope of the tangent."
+      },
+      {
+        "label": "Differentiability vs continuity",
+        "statement": "Every function with a derivative is continuous, but a continuous function need not have a derivative.",
+        "kind": "boundary",
+        "mustInclude": [
+          "differentiable functions are continuous",
+          "continuous functions need not be differentiable"
+        ],
+        "paragraphId": "mwA14",
+        "quote": "In summary, a function that has a derivative is continuous, but there are continuous functions that do not have a derivative."
+      },
+      {
+        "label": "Derivative as best linear approximation",
+        "statement": "The tangent line defined by the derivative is the best linear approximation of the function near that input value.",
+        "kind": "identity",
+        "mustInclude": [
+          "tangent line is the best linear approximation near that point"
+        ],
+        "paragraphId": "mwRQ",
+        "quote": "The tangent line is the best linear approximation of the function near that input value."
+      }
+    ]
+  },
+  {
+    "term": "Probability distribution",
+    "articleTitle": "Probability distribution",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition as probability measure",
+        "statement": "A probability distribution describes how probabilities are assigned to the possible results (events) of a random phenomenon.",
+        "kind": "identity",
+        "mustInclude": [
+          "assigns probabilities to possible outcomes of a random phenomenon"
+        ],
+        "paragraphId": "mwBw",
+        "quote": "Informally, a probability distribution tells us how likely different results are. Formally, it is a probability measure: a function that assigns probabilities to events in a way that satisfies the axioms of probability."
+      },
+      {
+        "label": "Distribution induced by a random variable",
+        "statement": "A random variable assigns a value to each outcome of an experiment and thereby induces a probability distribution over the values it can take.",
+        "kind": "identity",
+        "mustInclude": [
+          "a random variable induces a distribution over its values"
+        ],
+        "paragraphId": "mwDw",
+        "quote": "Probability distributions are closely linked to random variables. A random variable is a function that assigns a value to each outcome of a probabilistic experiment; it induces a probability distribution on the set of values it can take."
+      },
+      {
+        "label": "Discrete distributions via PMF",
+        "statement": "When the set of possible outcomes is discrete, the distribution is described by a probability mass function, and the probability of an event is found by summing its values.",
+        "kind": "rule",
+        "mustInclude": [
+          "discrete outcomes described by a probability mass function",
+          "event probability found by summing the PMF"
+        ],
+        "paragraphId": "mwApE",
+        "quote": "A discrete probability distribution is applicable to the scenarios where the set of possible outcomes is discrete (e.g. a coin toss, a roll of a die) and the probabilities are encoded by a discrete list of the probabilities of the outcomes; in this case probabilities are described by a probability mass function, and the probability distribution is given by a sum of the probability mass function."
+      },
+      {
+        "label": "Absolutely continuous distributions via PDF",
+        "statement": "When outcomes take values in a continuous range, an absolutely continuous distribution describes probabilities with a probability density function, and probabilities are found by integrating that density.",
+        "kind": "rule",
+        "mustInclude": [
+          "continuous-range outcomes described by a probability density function",
+          "probabilities found by integrating the density"
+        ],
+        "paragraphId": "mwApU",
+        "quote": "An absolutely continuous probability distribution is applicable to scenarios where the set of possible outcomes can take on values in a continuous range (e.g. real numbers), such as the temperature on a given day. In the absolutely continuous case, probabilities are described by a probability density function, and the probability distribution is by definition the integral of the probability density function."
+      },
+      {
+        "label": "Zero probability of single points in the continuous case",
+        "statement": "For a continuous random variable, every individual outcome has probability zero, so only events containing infinitely many outcomes, such as intervals, can have positive probability.",
+        "kind": "boundary",
+        "mustInclude": [
+          "continuous variable: each individual outcome has probability zero",
+          "only events with infinitely many outcomes have positive probability"
+        ],
+        "paragraphId": "mwmw",
+        "quote": "In contrast, when a random variable takes values from a continuum, then unless the probability density function has any infinitely-dense peaks, any individual outcome has probability zero. For such continuous random variables, only events that include infinitely many outcomes, such as intervals, have probability greater than 0."
+      },
+      {
+        "label": "Cumulative distribution function representation",
+        "statement": "A continuous probability distribution can be described by its cumulative distribution function, giving P(X ≤ x).",
+        "kind": "rule",
+        "mustInclude": [
+          "CDF gives probability that random variable is at most x"
+        ],
+        "paragraphId": "mw9Q",
+        "quote": "Continuous probability distributions can be described by means of the cumulative distribution function, which describes the probability that the random variable is no larger than a given value (i.e., P(X ≤ x) for some x."
+      }
+    ]
+  },
+  {
+    "term": "Opportunity cost",
+    "articleTitle": "Opportunity cost",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition: value of the best alternative forgone",
+        "statement": "Opportunity cost is the value of the best alternative given up when limited resources force a choice among mutually exclusive options; in other words, it is the benefit lost by not taking the second-best choice.",
+        "kind": "identity",
+        "mustInclude": [
+          "opportunity cost is the value of the best alternative forgone",
+          "arises when limited resources force choosing among mutually exclusive options"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "In microeconomic theory, the opportunity cost of a choice is the value of the best alternative forgone where, given limited resources, a choice needs to be made between several mutually exclusive alternatives. Assuming the best choice is made, it is the \"cost\" incurred by not enjoying the benefit that would have been had if the second best available choice had been taken instead."
+      },
+      {
+        "label": "Includes explicit and implicit, non-monetary costs",
+        "statement": "Opportunity cost covers all costs of a decision, both explicit and implicit, so it includes non-monetary losses such as forgone output, lost time, pleasure, or any other benefit that provides utility.",
+        "kind": "rule",
+        "mustInclude": [
+          "opportunity cost includes both explicit and implicit costs",
+          "opportunity cost is not restricted to monetary costs"
+        ],
+        "paragraphId": "mwCA",
+        "quote": "It incorporates all associated costs of a decision, both explicit and implicit. Thus, opportunity costs are not restricted to monetary or financial costs: the real cost of output forgone, lost time, pleasure, or any other benefit that provides utility should also be considered an opportunity cost."
+      }
+    ]
+  },
+  {
+    "term": "Supply and demand",
+    "articleTitle": "Supply and demand",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Model of price determination",
+        "statement": "Supply and demand is a model in which, holding all else equal, a good's price in a competitive market adjusts until it reaches the market-clearing price, where quantity demanded equals quantity supplied.",
+        "kind": "identity",
+        "mustInclude": [
+          "price adjusts until it reaches the market-clearing price",
+          "at market-clearing price, quantity demanded equals quantity supplied",
+          "model holds all else equal"
+        ],
+        "paragraphId": "mwFA",
+        "quote": "It postulates that, holding all else equal, the unit price for a particular good or other traded item in a perfectly competitive market, will vary until it settles at the market-clearing price, where the quantity demanded equals the quantity supplied such that an economic equilibrium is achieved for price and quantity transacted."
+      },
+      {
+        "label": "Supply curve",
+        "statement": "A supply curve shows the relationship between the price of a good and the quantity supplied by producers.",
+        "kind": "identity",
+        "mustInclude": [
+          "supply curve relates price to quantity supplied by producers"
+        ],
+        "paragraphId": "mwMQ",
+        "quote": "A supply schedule, depicted graphically as a supply curve, is a table that shows the relationship between the price of a good and the quantity supplied by producers."
+      },
+      {
+        "label": "Demand curve",
+        "statement": "A demand curve represents the quantity of a good that buyers are willing and able to purchase at various prices.",
+        "kind": "identity",
+        "mustInclude": [
+          "demand curve shows quantity buyers will purchase at various prices"
+        ],
+        "paragraphId": "mwgw",
+        "quote": "A demand schedule, depicted graphically as a demand curve, represents the amount of a certain good that buyers are willing and able to purchase at various prices, assuming all other determinants of demand are held constant, such as income, tastes and preferences, and the prices of substitute and complementary goods."
+      },
+      {
+        "label": "Law of demand",
+        "statement": "According to the law of demand, the demand curve slopes downward because consumers buy more of a good as its price falls.",
+        "kind": "rule",
+        "mustInclude": [
+          "demand curve slopes downward",
+          "consumers buy more as price falls"
+        ],
+        "paragraphId": "mwgw",
+        "quote": "According to the law of demand, the demand curve is always downward-sloping, meaning that as the price decreases, consumers will buy more of the good."
+      },
+      {
+        "label": "Shift vs. movement along curve",
+        "statement": "A movement along the demand curve is a change in quantity demanded, while a shift of the whole curve is a change in demand.",
+        "kind": "boundary",
+        "mustInclude": [
+          "movement along the curve is a change in quantity demanded",
+          "shift of the curve is a change in demand"
+        ],
+        "paragraphId": "mwARQ",
+        "quote": "(A movement along the curve is described as a \"change in the quantity demanded\" to distinguish it from a \"change in demand\", that is, a shift of the curve.)"
+      },
+      {
+        "label": "Perfect competition assumption",
+        "statement": "The model assumes perfect competition; when a firm has market power and influences price, more complicated models are needed.",
+        "kind": "boundary",
+        "mustInclude": [
+          "model assumes perfect competition where firms cannot influence market price"
+        ],
+        "paragraphId": "mwIA",
+        "quote": "In situations where a firm has market power, its decision on how much output to bring to market influences the market price, in violation of perfect competition. There, a more complicated model should be used; for example, an oligopoly or differentiated-product model."
+      },
+      {
+        "label": "Upward-sloping demand exceptions",
+        "statement": "Although the demand curve generally slopes downward, for some goods it slopes upward.",
+        "kind": "boundary",
+        "mustInclude": [
+          "for some goods the demand curve slopes upward"
+        ],
+        "paragraphId": "mw0A",
+        "quote": "The demand curve is generally downward-sloping, but for some goods it is upward-sloping."
+      }
+    ]
+  },
+  {
+    "term": "Game theory",
+    "articleTitle": "Game theory",
+    "domain": null,
+    "split": "holdout",
+    "core": [
+      {
+        "label": "Definition of game theory",
+        "statement": "Game theory is the field of applied mathematics that models strategic interactions between rational agents as games between players.",
+        "kind": "identity",
+        "mustInclude": [
+          "models strategic interactions between rational agents as games",
+          "describes, predicts, and evaluates players' choices"
+        ],
+        "paragraphId": "mwDg",
+        "quote": "Game theory is the field of applied mathematics that models strategic interactions between rational agents as \"games\" between \"players\". It is a scientific method of describing, predicting, evaluating, and selecting choices (or \"actions\"), often with the view of maximizing utility outcomes (or \"payoffs\") for one or more players."
+      },
+      {
+        "label": "Rationality assumption",
+        "statement": "Players are generally assumed to be rational agents with consistent preferences who act to maximize their payoff.",
+        "kind": "boundary",
+        "mustInclude": [
+          "players are assumed to have consistent preferences",
+          "players act to obtain the maximum possible payoff"
+        ],
+        "paragraphId": "mwAVg",
+        "quote": "Players in game theory are generally assumed to be rational agents in a formal, mathematical sense. Rational agents act as if they have consistent preferences and unlimited computational capacity to achieve their well-defined objectives, and they behave in a manner in order to obtain the maximum possible payoff."
+      },
+      {
+        "label": "Strategic interdependence of payoffs",
+        "statement": "Each player's objective is to maximize expected utility given the strategies chosen by other players.",
+        "kind": "rule",
+        "mustInclude": [
+          "each player maximizes expected utility given others' chosen strategies"
+        ],
+        "paragraphId": "mwAVg",
+        "quote": "Players are also assumed to be self-interested, with the structure of the game itself being fixed and closed, such that each player’s objective is to maximize expected utility, given the strategies chosen by others."
+      }
+    ]
+  }
+]

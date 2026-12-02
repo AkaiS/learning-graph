@@ -33,6 +33,7 @@ A **`boundary`** Source Claim states a **scope limit, edge case, or common misco
 - Never dump a 20–30 word compound sentence with stapled `and` / `while` / `which` / `because` clauses into a single atomic entry.
 - Break multi-claim Source Claims into their minimal independent propositions (typically 1–3) rather than echoing the full statement verbatim.
 - Omit historical dates, memorized numerical constants, naming aliases, and base-unit expansions (e.g., `2019`, `6.24×10^18`, `at 25 °C`) unless the constant itself is the conceptual rule.
+- **SI units exception (physical quantities):** Knowing the SI unit of a physical quantity (e.g., newton for `Force`, joule for `Energy`, kg⋅m/s or N⋅s for `Momentum`) is **Core Knowledge** across all physical quantities—folded into the defining claim when stated in the same/adjacent sentence, or as a concise standalone `identity` claim when stated in a separate paragraph, without duplicating the quantity's defining ratio (§6).
 
 ## 6. No Cross-Claim Duplication
 Each Core Source Claim owns a distinct idea. Never repeat the same clause or outcome across multiple Core Source Claims (e.g., repeating *"produces genetically identical daughter cells"* across three `Mitosis` Source Claims), because **Understanding Checks** grade each Source Claim independently and would multi-penalize a single omission.
