@@ -7,7 +7,8 @@ Evaluates prompt or model changes for `EXTRACT_SYSTEM` (`server/components.ts`) 
 - **Golden Sets (versioned, collaboratively evolved as domain understanding deepens — never silently mutate a locked version):**
   - `evals/source-claims/golden/v1.json` — archived original 16-Concept Golden Set (10 `dev`, 6 `holdout`).
   - `evals/source-claims/golden/v2.json` — 17-Concept Golden Set (11 `dev` including `Test particle`, 6 `holdout`) with tightened **Core Knowledge** statements and hand-authored `mustInclude` **Atomic Knowledge** clauses.
-  - `evals/source-claims/golden/v3.json` — locked 36-Concept multi-domain Golden Set (`18 dev`, `18 holdout`) curated under `docs/DECOMPOSITION_PRINCIPLES.md`, with complexity-matched Core Knowledge counts (2–7 items/Concept), crisp Atomic Knowledge clauses, and 100% verified `paragraphId` + `quote` spans so Stage 2 runs on fixed inputs.
+  - `evals/source-claims/golden/v3.json` — archived 36-Concept Golden Set (`18 dev`, `18 holdout`).
+  - `evals/source-claims/golden/v4.json` — locked 36-Concept domain-neutral Golden Set (`18 dev`, `18 holdout`; `domain: null` on all 36, 154 Core items, 246 crisp Atomic Knowledge clauses): fixes §8 span-faithfulness drift in legacy `v2` concepts, standardizes SI units across all physical quantities (including `Momentum`), re-anchors `[Main article: Y]` pulls to Lead passages, removes §2 subtype taxonomies and §4 invalid boundaries, and strips `<style>` CSS artifacts.
 - **Prompt versions:** `evals/source-claims/prompts/v*.txt` and `atomic-v*.txt` (monotonically versioned; never overwrite prior prompts).
 - **Experiment ledger:** `evals/source-claims/experiments.jsonl` (append-only; records both `goldenVersion` and `contract` on every row so runs are never compared across different Golden Set versions or incompatible contracts).
 - **Harness:** `evals/source-claims/hillclimb.ts` (`npm run eval:hillclimb`).

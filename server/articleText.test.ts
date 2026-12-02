@@ -52,6 +52,7 @@ function readerSearchText(parsoidHtml: string, paragraphId: string): string {
       return
     }
     if (!isElement(node)) { return }
+    if (node.tagName === 'STYLE' || node.tagName === 'SCRIPT') { return }
     if ((node.tagName === 'SUP' && node.classList.contains('reference')) || node.classList.contains('mw-ref')) {
       return
     }
@@ -157,5 +158,19 @@ void describe('server and reader article text parity', () => {
       assert.equal(readerText, para.text, `parity mismatch for ${para.id}`)
       assert.ok(readerText.includes(normalize(para.text)))
     }
+  })
+
+  void it('strips inline <style> and <script> elements from paragraph text', () => {
+    const html = `
+      <section>
+        <p id="mwOsm">
+          <b>Osmosis</b> (<style>.mw-parser-output .IPA-label-small{font-size:85%}</style>from Greek) is the spontaneous net movement of solvent molecules.<script>ignored()</script>
+        </p>
+      </section>
+    `
+    const paragraphs = articleParagraphs(html)
+    assert.equal(paragraphs.length, 1)
+    assert.equal(paragraphs[0].text, 'Osmosis (from Greek) is the spontaneous net movement of solvent molecules.')
+    assert.equal(readerSearchText(html, 'mwOsm'), paragraphs[0].text)
   })
 })

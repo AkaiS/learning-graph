@@ -17,7 +17,7 @@ import { getArticle } from '../../server/wikipedia.ts'
 
 const DIR = import.meta.dirname
 const GOLDEN_DIR = join(DIR, 'golden')
-const DEFAULT_GOLDEN = 'v3'
+const DEFAULT_GOLDEN = 'v4'
 const EXPERIMENTS_PATH = join(DIR, 'experiments.jsonl')
 const RUNS_DIR = join(DIR, 'runs')
 const CACHE_DIR = join(DIR, 'cache')
@@ -54,7 +54,7 @@ const CONTRACTS = ['stage1', 'stage2-atomic', 'e2e-atomic'] as const
 type Contract = (typeof CONTRACTS)[number]
 const SPLIT_ARGS = ['dev', 'holdout', 'all'] as const
 type SplitArg = (typeof SPLIT_ARGS)[number]
-const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-budget', 'pipeline', 'model-tier', 'link-context', 'archetype-routing'] as const
+const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-budget', 'pipeline', 'model-tier', 'link-context', 'archetype-routing', 'domain-scoping'] as const
 type Axis = (typeof AXES)[number]
 const DECISIONS = ['champion', 'kept', 'reverted', 'inconclusive', 'candidate'] as const
 type Decision = (typeof DECISIONS)[number]
@@ -904,6 +904,7 @@ async function evaluateNode(
   critic?: CriticConfig,
   cachedStage1A?: Stage1ACacheEntry,
   onStage1AComplete?: (term: string, entry: Stage1ACacheEntry) => void,
+  noDomain = false,
 ): Promise<NodeScore> {
   if (contract === 'stage2-atomic') {
     if (!atomic) { throw new Error('--atomic-prompt is required for --contract stage2-atomic') }
@@ -933,7 +934,7 @@ async function evaluateNode(
       ? parseArticleMetadata(rawArticle.html, source.title)
       : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
 
-    const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
+    const domainLine = !noDomain && c.domain ? `Active domain: ${c.domain}\n` : ''
     const basePrompt = `Target concept: "${c.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}${linkContextBlock}`
 
     const schema = contract === 'stage1' || atomic ? EXTRACT_SCHEMA_STAGE1 : EXTRACT_SCHEMA
@@ -993,7 +994,7 @@ async function evaluateNode(
           }
         }
       }
-      const domainLine = c.domain ? `Active domain: ${c.domain}\n` : ''
+      const domainLine = !noDomain && c.domain ? `Active domain: ${c.domain}\n` : ''
       const criticUserPrompt = `Target concept: "${c.term}"\n${domainLine}\nCandidate statements (${criticPool.length}):\n\n${criticPool
         .map((x, i) => {
           const secStr = critic.includeSection ? ` | section: ${paraSection.get(x.paragraphId) ?? 'Unknown'}` : ''
@@ -1543,6 +1544,7 @@ async function main() {
     process.exit(1)
   }
   const onlyArg = getArg(args, '--only')
+  const noDomain = args.includes('--no-domain')
   const runs = Math.max(1, Number(getArg(args, '--runs') ?? '1'))
   const concurrency = Math.max(1, Number(getArg(args, '--concurrency') ?? '4'))
 
@@ -1565,7 +1567,7 @@ async function main() {
     if (atomicConfig) { modelParts.push(`Stage2(${atomicConfig.model})`) }
   }
   const modelDesc = modelParts.join(' + ')
-  const ctxLabel = linkContextMode !== 'none' ? `, linkContext=${linkContextMode}` : ''
+  const ctxLabel = `${linkContextMode !== 'none' ? `, linkContext=${linkContextMode}` : ''}${noDomain ? ', domain=off' : ''}`
   console.log(`Evaluating ${selected.length} ${splitArg} case(s) (golden=${goldenVersion}, contract=${contract}${ctxLabel}) × ${runs} run(s) with model=${modelDesc} (concurrency=${concurrency})...\n`)
 
   const allRunScores: Array<Array<NodeScore>> = []
@@ -1593,6 +1595,7 @@ async function main() {
         (term, entry) => {
           savedStage1a[term] = entry
         },
+        noDomain,
       )
       const peekStats = peek?.getStats()
       const peekStr = peekStats ? `  peek=${peekStats.calls}(${peekStats.titles.length})` : ''

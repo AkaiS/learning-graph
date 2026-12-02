@@ -11,12 +11,12 @@ import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './sourceClaimPromp
 import { db } from './db.ts'
 import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
 import type { Source } from './judge.ts'
-import { domainMembers, domains, nodes, notes, sourceClaims } from './schema.ts'
+import { nodes, notes, sourceClaims } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
 // Bumped when the extraction contract changes so cached rows refresh automatically.
-const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v41-c2-sonnet+a2`
+const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v41-c2-sonnet+a2-neutral`
 
 type SourceClaimKind = 'identity' | 'rule' | 'boundary' | 'relation'
 type SourceClaimTier = 'core' | 'extended'
@@ -165,28 +165,6 @@ const COVERAGE_SCHEMA = {
 
 type SourceClaimRow = typeof sourceClaims.$inferSelect
 
-function domainContext(domainId: string | null, excludeNodeId: string): { name: string; siblings: Array<string> } | null {
-  if (!domainId) { return null }
-  const domain = db.select().from(domains).where(eq(domains.id, domainId)).get()
-  if (!domain) { return null }
-  const center = db.select().from(nodes).where(eq(nodes.id, domain.centerNodeId)).get()
-  if (!center) { return null }
-  const memberIds = db
-    .select({ nodeId: domainMembers.nodeId })
-    .from(domainMembers)
-    .where(eq(domainMembers.domainId, domain.id))
-    .all()
-    .map((m) => m.nodeId)
-  const allNodes = db.select().from(nodes).all()
-  const byId = new Map(allNodes.map((n) => [n.id, n.term]))
-  const siblings = memberIds
-    .filter((id) => id !== excludeNodeId)
-    .map((id) => byId.get(id))
-    .filter((t): t is string => !!t)
-    .sort()
-  return { name: center.term, siblings }
-}
-
 // Map each section heading to its "Main article: ..." hatnotes and each paragraph id to its outgoing wikilinks.
 function parseArticleMetadata(html: string, articleTitle: string) {
   const root = parse(html)
@@ -322,16 +300,14 @@ export function invalidateNode(nodeId: string) {
   }
 }
 
-// Load cached Source Claims for (node, domain, article revision), or extract and cache them.
+// Load cached domain-neutral Source Claims for (node, article revision), or extract and cache them.
 export async function ensureSourceClaims(
   node: typeof nodes.$inferSelect,
-  domainId: string | null,
+  _domainId: string | null,
   options?: { priority?: AgentPriority },
 ): Promise<Array<SourceClaimRow>> {
   const priority: AgentPriority = options?.priority ?? 'interactive'
-  const scope = domainContext(domainId, node.id)
-  const effectiveDomainId = scope ? domainId : null
-  const key = slotKey(node.id, effectiveDomainId)
+  const key = slotKey(node.id, null)
   const existing = inflightExtract.get(key)
   if (existing) {
     if (priority === 'interactive') { existing.promote() }
@@ -350,7 +326,7 @@ export async function ensureSourceClaims(
       this.promoteCurrent?.()
     },
   }
-  const run = extractOrLoadSourceClaims(node, effectiveDomainId, scope, handle).finally(() => {
+  const run = extractOrLoadSourceClaims(node, handle).finally(() => {
     if (inflightExtract.get(key) === handle) { inflightExtract.delete(key) }
   })
   handle.promise = run
@@ -360,8 +336,6 @@ export async function ensureSourceClaims(
 
 async function extractOrLoadSourceClaims(
   node: typeof nodes.$inferSelect,
-  effectiveDomainId: string | null,
-  scope: { name: string; siblings: Array<string> } | null,
   handle: InflightExtractHandle,
 ): Promise<Array<SourceClaimRow>> {
   const checkAborted = () => {
@@ -384,7 +358,7 @@ async function extractOrLoadSourceClaims(
   const source = sources[0]
   if (!source) { throw new Error('No source article to extract Source Claims from') }
 
-  const domainMatch = effectiveDomainId ? eq(sourceClaims.domainId, effectiveDomainId) : isNull(sourceClaims.domainId)
+  const domainMatch = isNull(sourceClaims.domainId)
 
   const cached = db
     .select()
@@ -407,10 +381,7 @@ async function extractOrLoadSourceClaims(
   const { hatnotes, paragraphLinks } = rawArticle
     ? parseArticleMetadata(rawArticle.html, source.title)
     : { hatnotes: new Map<string, Array<string>>(), paragraphLinks: new Map<string, Array<string>>() }
-  const domainLine = scope
-    ? `Active domain: ${scope.name}${scope.siblings.length ? `\nOther concepts in this domain: ${scope.siblings.join(', ')}` : ''}\n`
-    : ''
-  const basePrompt = `Target concept: "${node.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}`
+  const basePrompt = `Target concept: "${node.term}"\n\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}`
 
   let feedback = ''
   let grounded: Array<RawSourceClaim & { sourcePassage: SourcePassage }> = []
@@ -436,8 +407,7 @@ async function extractOrLoadSourceClaims(
   if (grounded.length === 0) { throw new Error('Could not extract grounded Source Claims from the article') }
 
   // Stage 1B (Sonnet): Precision Critic audits the full contrastive candidate pool without initial_tier/why bias.
-  const criticDomainLine = scope ? `Active domain: ${scope.name}\n` : ''
-  const criticPrompt = `Target concept: "${node.term}"\n${criticDomainLine}\nCandidate statements (${grounded.length}):\n\n${grounded
+  const criticPrompt = `Target concept: "${node.term}"\n\nCandidate statements (${grounded.length}):\n\n${grounded
     .map(
       (x, i) =>
         `[${i}] (${x.kind} | subj: ${x.subject} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`,
@@ -485,7 +455,7 @@ async function extractOrLoadSourceClaims(
   const rows: Array<SourceClaimRow> = ordered.map((c, rank) => ({
     id: randomUUID(),
     nodeId: node.id,
-    domainId: effectiveDomainId,
+    domainId: null,
     articleTitle: source.title,
     articleRevision: source.revision,
     rank,
@@ -562,7 +532,7 @@ function attachCoverageWaiter(
 // Returns Source Passage pointers (and an on-demand non-spoiler hint for partial gaps).
 export async function checkNodeUnderstanding(
   nodeId: string,
-  domainId: string | null,
+  _domainId: string | null,
   options?: { priority?: AgentPriority; signal?: AbortSignal },
 ): Promise<UnderstandingCheck> {
   const priority: AgentPriority = options?.priority ?? 'interactive'
@@ -580,12 +550,10 @@ export async function checkNodeUnderstanding(
     .all()
   if (own.length === 0) { throw new Error('Write a note before checking understanding') }
 
-  const scope = domainContext(domainId, node.id)
-  const effectiveDomainId = scope ? domainId : null
-  const key = slotKey(node.id, effectiveDomainId)
+  const key = slotKey(node.id, null)
 
   // Shared extraction stays durable on HTTP disconnect; only this caller stops waiting.
-  const all = await raceSignal(ensureSourceClaims(node, effectiveDomainId, { priority }), signal)
+  const all = await raceSignal(ensureSourceClaims(node, null, { priority }), signal)
   const core = all.filter((c) => c.tier === 'core')
   if (core.length === 0) { return { totalCore: 0, coveredCount: 0, gaps: [] } }
 

@@ -58,6 +58,7 @@ function isElement(node: Node): node is HTMLElement {
 function textOf(node: Node): string {
   if (isText(node)) { return node.text }
   if (!isElement(node)) { return '' }
+  if (node.tagName === 'STYLE' || node.tagName === 'SCRIPT') { return '' }
   if (node.classList.contains('reference') && node.tagName === 'SUP') { return '' }
   if (node.classList.contains('mw-ref')) { return '' }
   if (node.tagName === 'MATH') {

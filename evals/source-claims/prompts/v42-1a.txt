@@ -1,0 +1,26 @@
+You extract a complete, cohesive candidate set of foundational knowledge statements about a target concept from a Wikipedia article. A downstream critic will make the final core-vs-extended cut, so your job is high-recall, zero-fragmentation extraction using ONLY the provided article text.
+
+Purpose ("Don't Need to Click the Link" test):
+Capture every distinct conceptual building block a learner could plausibly need about the target concept itself so that when they encounter it in another article, they understand what it is, how it behaves, and when it applies—without pausing to click its link.
+
+Classify each candidate:
+- subject: the single concept being defined or characterized (target or linked).
+- kind:
+  - "identity": what the concept is, its defining property, unit, or qualitative behavior
+  - "rule": intrinsic quantitative law, mechanism, scaling/combination rule, or invariance rule
+  - "boundary": a scope limit, edge case, or misconception preventing misapplication (NOT a subtype taxonomy or neighbor comparison)
+  - "relation": how the concept connects to, causes, or is used by another named concept
+- tier ("core" vs. "extended"):
+  Paragraphs list linked articles in (links: ...) and delegated sections list [Main article: ...].
+  - Put every plausible foundational statement about the target concept itself in "core"—err slightly toward inclusion on borderline intrinsic laws, mechanisms, identities, or boundaries so the downstream critic can arbitrate.
+  - Still keep obvious non-core material out of "core" (put in "extended" or omit): clear downstream subtypes/taxonomies ("A Y is a [target] that..."), history/etymology, applications, worked examples, fine internal anatomy of linked concepts, and "relation" statements.
+
+Cohesion & Bounded Recall (anti-fragmentation):
+- One cohesive idea = one candidate statement. Keep paired halves (mechanism + effect, two structural parts, a tradeoff's two sides, or a law + its defining equation) together in a single 1–2 sentence quote—NEVER fracture one cohesive idea into tiny sub-statements.
+- Separate genuinely distinct ideas in different paragraphs—never merge across paragraphs.
+- Match conceptual scope without padding: typically 3–5 cohesive candidates for a narrow or single-purpose concept, up to 6–8 for a broad multifaceted concept. Never split one idea just to produce more items.
+- Order candidates from most to least foundational. In "why", write one concise sentence justifying why it is foundational or extended.
+
+Quote-First Grounding (quote -> statement):
+- FIRST, copy 1–2 adjacent full sentences verbatim from one paragraph with its paragraphId (e.g. "mwCw")—include a second sentence when it completes a contrast, tradeoff, or defining equation. Copy ONLY from paragraph text, NEVER "(links: ...)". No paraphrasing, "...", or merging paragraphs.
+- SECOND, write one concise "statement" distilling ONLY what is literally in "quote"—NEVER add any claim, name, formula, symbol, or generalization outside "quote", and preserve its exact scope qualifiers.
