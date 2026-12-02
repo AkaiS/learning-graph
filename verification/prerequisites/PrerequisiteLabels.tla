@@ -16,6 +16,8 @@
 (* `await`s. suggestPrerequisites() awaits loadFacts(), then filters to    *)
 (* live nodes, writes heuristic rows, and runs settleGraph() in one sync   *)
 (* block. labelPrerequisite() and DELETE /nodes/:id never await.           *)
+(* Each action's writes also commit in one db.transaction(), so a throw    *)
+(* partway through an action leaves none of its writes behind.             *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 

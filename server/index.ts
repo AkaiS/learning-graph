@@ -157,9 +157,11 @@ app.post('/nodes/:id/check-understanding', async (c) => {
 
 app.delete('/nodes/:id', (c) => {
   const id = c.req.param('id')
-  db.delete(nodes).where(eq(nodes.id, c.req.param('id'))).run()
   // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
-  settleGraph()
+  db.transaction((tx) => {
+    tx.delete(nodes).where(eq(nodes.id, id)).run()
+    settleGraph()
+  })
   invalidateNode(id)
   return c.body(null, 204)
 })

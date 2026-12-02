@@ -501,8 +501,10 @@ async function extractOrLoadSourceClaims(
   }))
 
   // Replace any stale cached rows for this (node, domain) pair.
-  db.delete(sourceClaims).where(and(eq(sourceClaims.nodeId, node.id), domainMatch)).run()
-  for (const row of rows) { db.insert(sourceClaims).values(row).run() }
+  db.transaction((tx) => {
+    tx.delete(sourceClaims).where(and(eq(sourceClaims.nodeId, node.id), domainMatch)).run()
+    for (const row of rows) { tx.insert(sourceClaims).values(row).run() }
+  })
   invalidateCoverage(node.id)
   return rows
 }
