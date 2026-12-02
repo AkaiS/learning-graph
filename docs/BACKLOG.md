@@ -42,6 +42,6 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Summary:** Support hierarchical **Domains** (subdomains) so broad subjects like Physics can encapsulate complex sub-disciplines (e.g., Electromagnetism, Classical Mechanics, Thermodynamics) that deserve their own magnifying glass while staying organized under the parent Domain.
 
 ## 7. Remove Anchor Quotes (`SourceAnchor`)
-- **Status:** Planned
-- **Summary:** Remove learner-attached article quotes (`anchor_article_title`, `anchor_section_title`, `anchor_quote` on `notes` and `questions`; `SourceAnchor` type; `AnchorChip` and `pendingAnchor` in `NodePanel` / `EntryList` / `App`; text-selection attach UI in `ReaderPane`; and `anchorQuote` usage in `server/practice.ts` and `server/index.ts`).
+- **Status:** Done
+- **Summary:** Removed learner-attached article quotes (`anchor_article_title`, `anchor_section_title`, `anchor_quote` on `notes` and `questions`; `SourceAnchor` type; `AnchorChip` and `pendingAnchor` in `NodePanel` / `EntryList` / `App`; text-selection attach UI in `ReaderPane`; and `anchorQuote` usage in `server/practice.ts` and `server/index.ts`).
 - **Why:** Attaching verbatim quotes to Notes or Questions violates the core learning principle that everything saved by the learner should be generated/stated by the learner themselves. System-cited **Source Passages** remain the sole place verbatim article text appears.

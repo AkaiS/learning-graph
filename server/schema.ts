@@ -55,9 +55,6 @@ export const notes = sqliteTable('notes', {
     .notNull()
     .references(() => nodes.id, { onDelete: 'cascade' }),
   text: text('text').notNull(),
-  anchorArticleTitle: text('anchor_article_title'),
-  anchorSectionTitle: text('anchor_section_title'),
-  anchorQuote: text('anchor_quote'),
   createdAt: text('created_at').notNull(),
 })
 
@@ -69,9 +66,6 @@ export const questions = sqliteTable('questions', {
     .notNull()
     .references(() => nodes.id, { onDelete: 'cascade' }),
   text: text('text').notNull(),
-  anchorArticleTitle: text('anchor_article_title'),
-  anchorSectionTitle: text('anchor_section_title'),
-  anchorQuote: text('anchor_quote'),
   createdAt: text('created_at').notNull(),
   // Short answer from the node's article. answer is null with answered_at set
   // when the article does not answer the question.

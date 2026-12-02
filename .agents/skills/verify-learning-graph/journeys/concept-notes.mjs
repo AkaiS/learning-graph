@@ -40,8 +40,8 @@ try {
   const graph = await s.api('/graph')
   const node = graph.nodes.find((n) => n.term === TERM)
   expect(node, 'GET /api/graph lists the concept')
-  const notes = await s.api(`/nodes/${node.id}/explanations`)
-  expect(notes.length === 1 && notes[0].text === NOTE, 'GET /api/nodes/:id/explanations returns the note')
+  const notes = await s.api(`/nodes/${node.id}/notes`)
+  expect(notes.length === 1 && notes[0].text === NOTE && !('anchor' in notes[0]), 'GET /api/nodes/:id/notes returns the note without anchor')
   step(`stored: node ${node.id} articleTitle=${node.articleTitle} notes=${notes.length}`)
   ok = true
 } catch (error) {

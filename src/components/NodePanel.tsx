@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import type { EntryKind, GraphNode, SourceAnchor, UnderstandingCheck } from '@/api'
+import type { EntryKind, GraphNode, UnderstandingCheck } from '@/api'
 import type { PassageTarget } from '@/components/Judgment'
-import { AnchorChip, EntryComposer, EntryList } from '@/components/node-panel/EntryList'
+import { EntryComposer, EntryList } from '@/components/node-panel/EntryList'
 import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/node-panel/UnderstandingCheckBanner'
 import { NodeHeader } from '@/components/node-panel/NodeHeader'
 import { useNodeEntries } from '@/components/node-panel/useNodeEntries'
@@ -31,8 +31,6 @@ const tabClass = (on: boolean) =>
 
 interface Props {
   node: GraphNode | null
-  pendingAnchor: SourceAnchor | null
-  onClearAnchor: () => void
   onRename: (id: string, term: string) => void
   // Marks (true) or withdraws (false) Marked Understood on the node.
   onMarkUnderstood: (id: string, understood: boolean) => void
@@ -48,7 +46,6 @@ interface Props {
   activeDomainId: string | null
   // Title of the article open in the reader, if any.
   readerTitle: string | null
-  onOpenArticle: (title: string) => void
   onOpenPassage: (target: PassageTarget) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
@@ -61,7 +58,7 @@ interface Props {
 // Holds the state that stays when the user selects another node: the open tab and the
 // draft. SelectedNodePanel holds the rest.
 export function NodePanel(props: Props) {
-  const { node, pendingAnchor, onClearAnchor } = props
+  const { node } = props
   const [tab, setTab] = useState<EntryKind>('notes')
   // Key of the open extra tab, or null when an entry tab is open.
   const [extraTab, setExtraTab] = useState<string | null>(null)
@@ -71,7 +68,6 @@ export function NodePanel(props: Props) {
     return (
       <div className="flex h-full flex-col p-4 text-sm text-muted-foreground">
         <p>Select a node in the graph, or add one, to write notes and questions for it.</p>
-        {pendingAnchor && <AnchorChip anchor={pendingAnchor} onClear={onClearAnchor} />}
       </div>
     )
   }
@@ -94,14 +90,11 @@ export function NodePanel(props: Props) {
 // Mounted once per node (keyed by node.id), so its state starts fresh for each node.
 function SelectedNodePanel({
   node,
-  pendingAnchor,
-  onClearAnchor,
   onRename,
   onMarkUnderstood,
   onNotesChanged,
   activeDomainId,
   readerTitle,
-  onOpenArticle,
   onOpenPassage,
   onOpenNodeArticle,
   onLinkArticle,
@@ -144,21 +137,10 @@ function SelectedNodePanel({
   // tab is always one of TABS' kinds, so the fallback never applies.
   const active = TABS.find((t) => t.kind === tab) ?? TABS[0]
 
-  // Other articles this node's notes and questions quote from.
-  const cited = [
-    ...new Set(
-      [...entries.notes, ...entries.questions].flatMap((x) => {
-        const t = x.anchor?.articleTitle
-        return t && t !== node.articleTitle ? [t] : []
-      }),
-    ),
-  ]
-
   async function saveDraft() {
     if (!draft.trim()) { return }
-    if (await save(tab, draft, pendingAnchor)) {
+    if (await save(tab, draft)) {
       setDraft('')
-      onClearAnchor()
     }
   }
 
@@ -183,10 +165,8 @@ function SelectedNodePanel({
       <div className="border-b px-2 pt-1.5 pb-1">
         <NodeHeader
           node={node}
-          cited={cited}
           readerTitle={readerTitle}
           onRename={onRename}
-          onOpenArticle={onOpenArticle}
           onOpenNodeArticle={onOpenNodeArticle}
           onLinkArticle={onLinkArticle}
           domainRow={domainRow}
@@ -262,12 +242,10 @@ function SelectedNodePanel({
       <EntryComposer
         draft={draft}
         placeholder={active.placeholder(node.term)}
-        pendingAnchor={pendingAnchor}
         error={error}
         hidden={!!openExtra}
         onDraftChange={setDraft}
         onSave={() => void saveDraft()}
-        onClearAnchor={onClearAnchor}
       />
     </div>
   )

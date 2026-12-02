@@ -5,7 +5,7 @@ import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
 import { routePath } from 'hono/route'
 import { errorMessage } from '../shared/errorMessage.ts'
-import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, NodeEntry, QuestionAnswer, SourceAnchor } from '../shared/types.ts'
+import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, NodeEntry, QuestionAnswer } from '../shared/types.ts'
 import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
@@ -300,24 +300,23 @@ app.post('/notes/:id/judge', async (c) => {
   const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
   if (!node) { return c.json({ error: 'Node not found' }, 404) }
   try {
-    const titles = [await nodeArticle(node), entry.anchorArticleTitle]
+    const title = await nodeArticle(node)
     const context = `The statement is the learner's note about the concept "${node.term}".`
-    return c.json(await runJudge('note', entry.id, entry.text, context, titles.filter((t): t is string => !!t)))
+    return c.json(await runJudge('note', entry.id, entry.text, context, title ? [title] : []))
   } catch (error) {
     return c.json({ error: errorMessage(error) }, 502)
   }
 })
 
-// Answers a question in at most two sentences from the node's article (and the
-// article the question quotes, if any). Replaces any earlier answer.
+// Answers a question in at most two sentences from the node's article. Replaces any earlier answer.
 app.post('/questions/:id/answer', async (c) => {
   const entry = db.select().from(questions).where(eq(questions.id, c.req.param('id'))).get()
   if (!entry) { return c.json({ error: 'not found' }, 404) }
   const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
   if (!node) { return c.json({ error: 'Node not found' }, 404) }
   try {
-    const titles = [await nodeArticle(node), entry.anchorArticleTitle].filter((t): t is string => !!t)
-    const result = await answerQuestion(entry.text, node.term, titles)
+    const title = await nodeArticle(node)
+    const result = await answerQuestion(entry.text, node.term, title ? [title] : [])
     const row = db
       .update(questions)
       .set({ answer: result.text, answerSourcePassages: result.sourcePassages, answeredAt: now() })
@@ -409,20 +408,12 @@ app.post('/edges/suggest', async (c) => {
 const entryTables = { notes, questions } as const
 
 function toEntry(kind: EntryKind, row: typeof notes.$inferSelect | typeof questions.$inferSelect): NodeEntry {
-  const anchor: SourceAnchor | null =
-    row.anchorQuote && row.anchorArticleTitle
-      ? {
-          articleTitle: row.anchorArticleTitle,
-          sectionTitle: row.anchorSectionTitle ?? '',
-          quote: row.anchorQuote,
-        }
-      : null
   const judgment = kind === 'notes' ? latestJudgment('note', row.id) : null
   const answer: QuestionAnswer | null =
     'answeredAt' in row && row.answeredAt
       ? { text: row.answer, sourcePassages: row.answerSourcePassages ?? [], answeredAt: row.answeredAt }
       : null
-  return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, judgment, answer, createdAt: row.createdAt }
+  return { id: row.id, nodeId: row.nodeId, text: row.text, judgment, answer, createdAt: row.createdAt }
 }
 
 // Notes and questions share the same routes:
@@ -444,7 +435,7 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
   })
 
   app.post(`/nodes/:id/${kind}`, async (c) => {
-    const body = await c.req.json<{ text?: string; anchor?: SourceAnchor | null; domainId?: string | null }>()
+    const body = await c.req.json<{ text?: string; domainId?: string | null }>()
     const text = body.text?.trim()
     if (!text) { return c.json({ error: 'text is required' }, 400) }
     const row = db
@@ -453,9 +444,6 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
         id: randomUUID(),
         nodeId: c.req.param('id'),
         text,
-        anchorArticleTitle: body.anchor?.articleTitle ?? null,
-        anchorSectionTitle: body.anchor?.sectionTitle ?? null,
-        anchorQuote: body.anchor?.quote ?? null,
         createdAt: now(),
       })
       .returning()

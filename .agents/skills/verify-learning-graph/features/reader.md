@@ -1,6 +1,6 @@
 # Wikipedia reader
 
-The left pane is a Wikipedia reader. A user searches for a title, opens the article (fetched from Wikipedia, then cached in SQLite), and moves back and forward through their history. They can add the open article as a node, or select a phrase and either add it as a node or attach it as a source passage to the next Note.
+The left pane is a Wikipedia reader. A user searches for a title, opens the article (fetched from Wikipedia, then cached in SQLite), and moves back and forward through their history. They can add the open article as a node, or select a phrase and add it as a node.
 
 ## Sub-features
 
@@ -9,7 +9,6 @@ The left pane is a Wikipedia reader. A user searches for a title, opens the arti
 - `history` steps through opened articles with the `Back` and `Forward` buttons.
 - `article-node` adds the open article as a node with the `Node` button (title `Add "<Title>" as a node`). If the node already exists, the button reads `In graph` and selects that node.
 - `selection-node` adds a selected phrase of 80 characters or fewer as a node with `Add as node` (unlinked, `articleTitle: null`).
-- `attach-passage` attaches a selected passage to the next Note with `Attach to note`.
 - `refresh` fetches the current revision again with the `Refresh` button (title `Fetch the current version from Wikipedia`, label `Refreshing…` while loading).
 
 ## How to get to it (user POV)
@@ -31,7 +30,7 @@ Steps:
 - **History.** Open a second article by clicking an internal `./` link in the first. Then `getByRole('button', { name: 'Back', exact: true })` returns to the first article, and `getByRole('button', { name: 'Forward', exact: true })` returns to the second.
 - **Refresh.** Click `getByRole('button', { name: 'Refresh' })` and wait for `Already the latest revision` or `Updated to the latest revision`.
 
-Driven end to end by `journeys/reader.mjs` (search, open, internal link, Back/Forward, Refresh). `Node`, `Add as node`, and `Attach to note` are not driven by `reader.mjs`.
+Driven end to end by `journeys/reader.mjs` (search, open, internal link, Back/Forward, Refresh). `Node` and `Add as node` are not driven by `reader.mjs`.
 
 ## Gotchas
 

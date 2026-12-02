@@ -44,13 +44,6 @@ export interface QuestionAnswer {
   answeredAt: string
 }
 
-// A passage the user highlighted in the reader and attached to a note or question.
-export interface SourceAnchor {
-  articleTitle: string
-  sectionTitle: string
-  quote: string
-}
-
 // Something the user wrote on a node: a note or a question.
 export type EntryKind = 'notes' | 'questions'
 
@@ -58,7 +51,6 @@ export interface NodeEntry {
   id: string
   nodeId: string
   text: string
-  anchor: SourceAnchor | null
   // Latest Note Judgment. Only notes are judged.
   judgment: Judgment | null
   // Only questions are answered. null until answered.

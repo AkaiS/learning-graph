@@ -3,14 +3,13 @@ import {
   ArrowRightIcon,
   CircleDotIcon,
   ExternalLinkIcon,
-  LinkIcon,
   Loader2Icon,
   PlusIcon,
   RefreshCwIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { Article, GraphNode, SourceAnchor } from '@/api'
+import type { Article, GraphNode } from '@/api'
 import { TitleSearch } from '@/components/TitleSearch'
 import { Button } from '@/components/ui/button'
 import { cleanArticle } from '@/lib/cleanArticle'
@@ -26,7 +25,6 @@ interface Props {
   nodes: Array<GraphNode>
   onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
   onSelectNode: (id: string) => void
-  onAttach: (anchor: SourceAnchor) => void
   onArticleChange: (title: string | null) => void
 }
 
@@ -42,12 +40,11 @@ type Navigation =
 
 interface SelectionState {
   text: string
-  sectionTitle: string
   top: number
   left: number
 }
 
-export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAttach, onArticleChange }: Props) {
+export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArticleChange }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
   const [history, setHistory] = useState<Array<HistoryEntry>>([])
   const [index, setIndex] = useState(-1)
@@ -207,7 +204,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
     const box = scrollRef.current.getBoundingClientRect()
     setSelection({
       text,
-      sectionTitle: sectionTitleFor(range.startContainer),
       // Above the selection, or below it when there is no room above.
       top:
         rect.top - box.top < 48
@@ -334,20 +330,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onAtta
             >
               <PlusIcon /> Add as node
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                onAttach({
-                  articleTitle: article.title,
-                  sectionTitle: selection.sectionTitle,
-                  quote: selection.text,
-                })
-                clearSelection()
-              }}
-            >
-              <LinkIcon /> Attach to note
-            </Button>
           </div>
         )}
       </div>
@@ -362,14 +344,6 @@ function isElement(node: EventTarget | null): node is Element {
 
 function isText(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE
-}
-
-// Parsoid wraps each section in <section> whose first heading is the section title.
-function sectionTitleFor(node: Node): string {
-  const el = isElement(node) ? node : node.parentElement
-  const section = el?.closest('section')
-  const heading = section?.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6')
-  return heading?.textContent?.trim() || 'Introduction'
 }
 
 // "today 3:36 PM", or "Nov 13, 2026" for older copies.

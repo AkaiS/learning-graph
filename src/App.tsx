@@ -1,7 +1,7 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCallback, useRef, useState } from 'react'
-import type { Domain, GraphNode, PracticeItem, SourceAnchor } from '@/api'
+import type { Domain, GraphNode, PracticeItem } from '@/api'
 import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
@@ -58,7 +58,6 @@ function Workspace() {
   const [activeDomainId, setActiveDomainId] = useState<string | null>(storedDomain)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
-  const [pendingAnchor, setPendingAnchor] = useState<SourceAnchor | null>(null)
   const [openRequest, setOpenRequest] = useState<{
     title: string
     nonce: number
@@ -140,12 +139,11 @@ function Workspace() {
   }
 
   // A click on a graph node selects it and opens its article in the reader. The reader
-  // stays put when the node has no article yet (a double-click looks one up) and while
-  // an attached passage waits to be saved, so the passage stays on screen.
+  // stays put when the node has no article yet (a double-click looks one up).
   function clickNode(id: string | null) {
     selectNode(id)
     const node = id ? nodes.find((n) => n.id === id) : null
-    if (node?.articleTitle && !pendingAnchor && node.articleTitle !== readerTitle) { openArticle(node.articleTitle) }
+    if (node?.articleTitle && node.articleTitle !== readerTitle) { openArticle(node.articleTitle) }
   }
 
   function deleteEdges(ids: Array<string>) {
@@ -248,7 +246,6 @@ function Workspace() {
             nodes={nodes}
             onAddNode={addNode}
             onSelectNode={showNode}
-            onAttach={setPendingAnchor}
             onArticleChange={setReaderTitle}
           />
         </ResizablePanel>
@@ -339,8 +336,6 @@ function Workspace() {
                   ) : (
                     <NodePanel
                       node={selected}
-                      pendingAnchor={pendingAnchor}
-                      onClearAnchor={() => setPendingAnchor(null)}
                       onRename={graph.renameNode}
                       onNotesChanged={refreshPractice}
                       checkingUnderstanding={!!selected && graph.checkingUnderstandingNodes.has(selected.id)}
@@ -349,7 +344,6 @@ function Workspace() {
                       onMarkUnderstood={graph.markUnderstood}
                       activeDomainId={domain?.id ?? null}
                       readerTitle={readerTitle}
-                      onOpenArticle={openArticle}
                       onOpenPassage={openPassage}
                       onOpenNodeArticle={openNodeArticle}
                       onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
