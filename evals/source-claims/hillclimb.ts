@@ -1,9 +1,9 @@
-// npm run eval:hillclimb -- --prompt evals/components/prompts/v3.txt [options]
+// npm run eval:hillclimb -- --prompt evals/source-claims/prompts/v3.txt [options]
 //
 // Hill-climbing CLI for Concept Component extraction prompts.
 // Evaluates a general system prompt against a human-verified golden set (dev / holdout splits),
 // enforces anti-overfitting lint gates (no eval-node leakage + word budget), scores Precision/Recall/F1
-// via 1-to-1 semantic matching, and logs structured iterations to evals/components/experiments.jsonl.
+// via 1-to-1 semantic matching, and logs structured iterations to evals/source-claims/experiments.jsonl.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
@@ -1738,7 +1738,7 @@ async function main() {
     console.log('\n(Holdout per-node diffs hidden to prevent overfitting. Pass --show-diffs only for final audit.)')
   }
 
-  // Save full run JSON artifact under evals/components/runs/ (gitignored).
+  // Save full run JSON artifact under evals/source-claims/runs/ (gitignored).
   mkdirSync(RUNS_DIR, { recursive: true })
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-')
   const runFile = join(RUNS_DIR, `hillclimb-${goldenVersion}-${contract}-${basename(resolvedPrompt, '.txt')}-${splitArg}-${stamp}.json`)

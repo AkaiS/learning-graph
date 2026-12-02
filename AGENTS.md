@@ -8,8 +8,8 @@
 ## Docs
 
 - `GLOSSARY.md` — shared domain vocabulary for the project.
-- `docs/DECOMPOSITION_PRINCIPLES.md` — canonical principles for **Core Knowledge**, **Atomic Knowledge**, `boundary` classification, and linked Concepts (used for both Golden Set curation and extraction prompts).
+- `docs/DECOMPOSITION_PRINCIPLES.md` — canonical principles for **Core Knowledge**, **Atomic Knowledge**, `boundary` classification, and linked Concept Nodes (used for both Golden Set curation and extraction prompts).
 - `docs/BACKLOG.md` — open learning-design threads and planned work.
 - `docs/plans/` — detailed design and implementation plans.
-- `evals/components/EVAL.md` — eval harness, dataset, commands, and required report format for concept component extraction (check the relevant subsystem's `EVAL.md` before iterating on any evaluated prompt or model).
+- `evals/source-claims/EVAL.md` — eval harness, dataset, commands, and required report format for Source Claim extraction (check the relevant subsystem's `EVAL.md` before iterating on any evaluated prompt or model).
 - Feedback issues — the user saves them from the header's Feedback button into the `feedback` table of `data/learning-graph.db`, with the selected node or edge, reader article, Domain, graph view and bottom tab at save time. Read them with `sqlite3 -header data/learning-graph.db "select * from feedback order by created_at"` or `GET http://localhost:3001/api/feedback`. Do not act on an issue unless the user asks.

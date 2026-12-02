@@ -6,15 +6,13 @@ import type {
   ChallengeMode,
   Domain,
   EntryKind,
-  GapCheck,
-  GapPassage,
   GraphEdge,
   GraphNode,
-  JudgedPassage,
   Judgment,
   Mastery,
   MasteryStage,
   NodeEntry,
+  Note,
   Practice,
   NodeStatus,
   PracticeItem,
@@ -23,6 +21,9 @@ import type {
   Prerequisite,
   QuestionAnswer,
   SourceAnchor,
+  SourcePassage,
+  UnderstandingCheck,
+  UnderstandingCheckGap,
   Verdict,
 } from '../shared/types'
 
@@ -34,15 +35,13 @@ export type {
   ChallengeMode,
   Domain,
   EntryKind,
-  GapCheck,
-  GapPassage,
   GraphEdge,
   GraphNode,
-  JudgedPassage,
   Judgment,
   Mastery,
   MasteryStage,
   NodeEntry,
+  Note,
   Practice,
   NodeStatus,
   PracticeItem,
@@ -51,6 +50,9 @@ export type {
   Prerequisite,
   QuestionAnswer,
   SourceAnchor,
+  SourcePassage,
+  UnderstandingCheck,
+  UnderstandingCheckGap,
   Verdict,
 }
 
@@ -93,17 +95,17 @@ export const api = {
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: 'DELETE' }),
   createEdge: (sourceId: string, targetId: string) =>
     request<GraphEdge>('/edges', json('POST', { sourceId, targetId })),
-  claimUnderstanding: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'PUT' }),
-  withdrawClaim: (id: string) => request<GraphNode>(`/nodes/${id}/claim`, { method: 'DELETE' }),
-  checkGaps: (id: string, domainId: string | null, signal?: AbortSignal) =>
-    request<GapCheck>(`/nodes/${id}/check-gaps`, { ...json('POST', { domainId }), signal }),
+  markUnderstood: (id: string) => request<GraphNode>(`/nodes/${id}/understood`, { method: 'PUT' }),
+  withdrawUnderstood: (id: string) => request<GraphNode>(`/nodes/${id}/understood`, { method: 'DELETE' }),
+  checkUnderstanding: (id: string, domainId: string | null, signal?: AbortSignal) =>
+    request<UnderstandingCheck>(`/nodes/${id}/check-understanding`, { ...json('POST', { domainId }), signal }),
   updateEdge: (id: string, patch: { description?: string | null; reverse?: boolean }) =>
     request<GraphEdge>(`/edges/${id}`, json('PATCH', patch)),
   suggestEdges: () => request<{ edges: Array<GraphEdge>; nodes: Array<GraphNode> }>('/edges/suggest', { method: 'POST' }),
   deleteEdge: (id: string) => request<void>(`/edges/${id}`, { method: 'DELETE' }),
   listEntries: (kind: EntryKind, nodeId: string, domainId?: string | null) =>
     request<Array<NodeEntry>>(
-      `/nodes/${nodeId}/${kind}${kind === 'explanations' && domainId ? `?domainId=${encodeURIComponent(domainId)}` : ''}`,
+      `/nodes/${nodeId}/${kind}${kind === 'notes' && domainId ? `?domainId=${encodeURIComponent(domainId)}` : ''}`,
     ),
   createEntry: (
     kind: EntryKind,
@@ -119,7 +121,7 @@ export const api = {
   labelPrerequisite: (id: string, action: 'dismiss' | 'flip') =>
     request<Array<Prerequisite>>(`/prerequisites/${id}`, json('PATCH', { action })),
   answerQuestion: (id: string) => request<QuestionAnswer>(`/questions/${id}/answer`, { method: 'POST' }),
-  judgeExplanation: (id: string) => request<Judgment>(`/explanations/${id}/judge`, { method: 'POST' }),
+  judgeNote: (id: string) => request<Judgment>(`/notes/${id}/judge`, { method: 'POST' }),
   judgeEdge: (id: string) => request<Judgment>(`/edges/${id}/judge`, { method: 'POST' }),
   searchTitles: (q: string, signal?: AbortSignal) =>
     request<Array<TitleSuggestion>>(`/search?q=${encodeURIComponent(q)}`, { signal }),

@@ -109,7 +109,7 @@ export function PracticePanel({
     return (
       <p className="p-3 text-sm text-muted-foreground">
         {kinds.includes('ready')
-          ? 'No challenges yet. Claim you understand a node, or define an edge, and its challenges show up here.'
+          ? 'No challenges yet. Mark a node understood, or define an edge, and its challenges show up here.'
           : 'Nothing left to do right now.'}
       </p>
     )
@@ -311,10 +311,10 @@ function ChallengeView({
                 <PassageQuote passage={result.sourcePassage} onOpen={onOpenPassage} />
               </div>
             )}
-            {result.passages.length > 0 && (
+            {result.sourcePassages.length > 0 && (
               <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">Passages behind the verdict:</p>
-                {result.passages.map((p, i) => (
+                <p className="text-xs text-muted-foreground">Source Passages behind the judgment:</p>
+                {result.sourcePassages.map((p, i) => (
                   <PassageQuote key={i} passage={p} onOpen={onOpenPassage} />
                 ))}
               </div>

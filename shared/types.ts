@@ -7,10 +7,10 @@ export interface GraphNode {
   x: number
   y: number
   createdAt: string
-  // Understanding claim: when the user said they understand this node. Null = no claim.
-  understandingClaimedAt: string | null
-  // Latest incomplete Gap Check (gaps.length > 0) from clicking "I understand this". Null when none or cleared.
-  lastGapCheck: GapCheck | null
+  // Marked Understood: when the learner marked this node understood. Null = not marked.
+  understoodAt: string | null
+  // Latest incomplete Understanding Check (gaps.length > 0). Null when none or cleared.
+  lastUnderstandingCheck: UnderstandingCheck | null
 }
 
 // A center node and its member nodes. name is the center's article title.
@@ -40,33 +40,33 @@ export interface GraphEdge {
 // does not answer the question.
 export interface QuestionAnswer {
   text: string | null
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
   answeredAt: string
 }
 
-// A passage the user highlighted in the reader and attached to an explanation.
+// A passage the user highlighted in the reader and attached to a note or question.
 export interface SourceAnchor {
   articleTitle: string
   sectionTitle: string
   quote: string
 }
 
-// Something the user wrote on a node: an explanation or a question.
-export type EntryKind = 'explanations' | 'questions'
+// Something the user wrote on a node: a note or a question.
+export type EntryKind = 'notes' | 'questions'
 
 export interface NodeEntry {
   id: string
   nodeId: string
   text: string
   anchor: SourceAnchor | null
-  // Latest judge verdict. Only explanations are judged.
+  // Latest Note Judgment. Only notes are judged.
   judgment: Judgment | null
   // Only questions are answered. null until answered.
   answer: QuestionAnswer | null
   createdAt: string
 }
 
-export type Explanation = NodeEntry
+export type Note = NodeEntry
 export type Question = NodeEntry
 
 export interface Article {
@@ -78,11 +78,11 @@ export interface Article {
   revision: number | null
 }
 
-// The judge's verdict on an explanation or a defined edge, backed by passages
+// The judge's verdict on a note or a defined edge, backed by Source Passages
 // quoted exactly from the cached articles. It gives no reasons.
 export type Verdict = 'correct' | 'partially_correct' | 'incorrect' | 'not_addressed'
 
-export interface JudgedPassage {
+export interface SourcePassage {
   articleTitle: string
   sectionTitle: string
   // Parsoid id of the paragraph the quote comes from, so the reader can scroll to it.
@@ -93,18 +93,18 @@ export interface JudgedPassage {
 export interface Judgment {
   id: string
   verdict: Verdict
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
   // The text that was judged. When it differs from the current text, the judgment is out of date.
   claim: string
   createdAt: string
 }
 
-// Practice (PRD 3.2 and 3.7). A node with explanations or a defined edge has a
+// Practice (PRD 3.2 and 3.7). A node with notes or a defined edge has a
 // MasteryStage, which rises only when the user passes a challenge.
 export type MasteryStage = 'untested' | 'recalled' | 'articulated' | 'applied'
 
 // recall: say what you know, notes hidden. articulate: explain without the
-// banned words. apply: answer a what-if scenario written from an article passage.
+// banned words. apply: answer a what-if scenario written from a Source Passage.
 // Passing each mode reaches the stage of the same position in MasteryStage.
 export type ChallengeMode = 'recall' | 'articulate' | 'apply'
 
@@ -131,12 +131,12 @@ export interface Challenge {
 export interface ChallengeResult {
   answer: string
   verdict: Verdict
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
   // Banned words found in the answer. Any banned word fails the challenge.
   usedBannedWords: Array<string>
   passed: boolean
-  // For apply challenges: the passage the scenario was written from.
-  sourcePassage: JudgedPassage | null
+  // For apply challenges: the Source Passage the scenario was written from.
+  sourcePassage: SourcePassage | null
   stageBefore: MasteryStage
   stageAfter: MasteryStage
   dueAt: string | null
@@ -144,8 +144,8 @@ export interface ChallengeResult {
 
 // One entry in the Practice queue, in the order the server sorts them.
 //   due: a review is due. ready: a challenge is available now.
-//   define_edge: a dashed edge between two nodes the user has written explanations for.
-//   deepen_node: a node read about but with 0–1 explanations, or explanations not marked Correct.
+//   define_edge: a dashed edge between two nodes the user has written notes for.
+//   deepen_node: a node read about but with 0–1 notes, or notes not marked Correct.
 //   revise_edge: a defined edge whose definition is not marked Correct.
 export type PracticeKind = 'due' | 'define_edge' | 'deepen_node' | 'revise_edge' | 'ready'
 
@@ -161,10 +161,10 @@ export interface PracticeItem {
 
 // How far the user has got with a node, for coloring the graph:
 // unexplained: no notes yet.
-// explained: has notes, no incomplete understanding check or claim yet (uncolored).
-// needs_work: last understanding check found gaps, and no understanding claim yet (yellow).
-// claimed: the user made an understanding claim (green).
-export type NodeStatus = 'unexplained' | 'explained' | 'needs_work' | 'claimed'
+// explained: has notes, no incomplete understanding check or marked understood yet (uncolored).
+// needs_work: last understanding check found gaps, and not marked understood yet (yellow).
+// understood: the user marked the node understood (green).
+export type NodeStatus = 'unexplained' | 'explained' | 'needs_work' | 'understood'
 
 export interface Practice {
   items: Array<PracticeItem>
@@ -188,7 +188,7 @@ export interface Prerequisite {
   refsAToB: number
   definitionQuote: string | null
   verdict: PrerequisiteVerdict | null
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
   status: PrerequisiteStatus
   userLabel: 'dismissed' | 'flipped' | null
   judgedAt: string | null
@@ -216,19 +216,19 @@ export interface FeedbackIssue extends Omit<FeedbackContext, 'graphView' | 'bott
   createdAt: string
 }
 
-// One untouched or partly covered core component returned by the gap check at claim time.
-// Omits the extracted label and statement so the learner reads the highlighted passage
+// One untouched or partly covered Core Knowledge Source Claim returned by an Understanding Check.
+// Omits the extracted label and statement so the learner reads the highlighted Source Passage
 // in the reader instead of seeing a spoiler summary.
-export interface GapPassage {
-  componentId: string
+export interface UnderstandingCheckGap {
+  sourceClaimId: string
   status: 'uncovered' | 'partial'
-  passage: JudgedPassage
+  sourcePassage: SourcePassage
   // Short non-spoiler question for 'partial' gaps, shown only if the learner asks for a hint.
   hint?: string
 }
 
-export interface GapCheck {
+export interface UnderstandingCheck {
   totalCore: number
   coveredCount: number
-  gaps: Array<GapPassage>
+  gaps: Array<UnderstandingCheckGap>
 }

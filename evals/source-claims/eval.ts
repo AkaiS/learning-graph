@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
-import type { JudgedPassage } from '../../shared/types.ts'
+import type { SourcePassage } from '../../shared/types.ts'
 import { db } from '../../server/db.ts'
 import { askAgent, JUDGE_MODEL, loadSources, locatePassage, renderSource } from '../../server/judge.ts'
 import { domainMembers, domains, nodes } from '../../server/schema.ts'
@@ -41,7 +41,7 @@ interface RawComponent {
 }
 
 interface GroundedComponent extends RawComponent {
-  passage: JudgedPassage | null
+  passage: SourcePassage | null
 }
 
 interface SupportCheck {

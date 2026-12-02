@@ -342,11 +342,11 @@ function Workspace() {
                       pendingAnchor={pendingAnchor}
                       onClearAnchor={() => setPendingAnchor(null)}
                       onRename={graph.renameNode}
-                      onExplanationsChanged={refreshPractice}
-                      checkingGaps={!!selected && graph.checkingGapNodes.has(selected.id)}
-                      gapError={(selected && graph.gapCheckErrors[selected.id]) ?? null}
-                      onCheckGaps={graph.checkGaps}
-                      onClaim={graph.claimUnderstanding}
+                      onNotesChanged={refreshPractice}
+                      checkingUnderstanding={!!selected && graph.checkingUnderstandingNodes.has(selected.id)}
+                      understandingCheckError={(selected && graph.understandingCheckErrors[selected.id]) ?? null}
+                      onCheckUnderstanding={graph.checkUnderstanding}
+                      onMarkUnderstood={graph.markUnderstood}
                       activeDomainId={domain?.id ?? null}
                       readerTitle={readerTitle}
                       onOpenArticle={openArticle}

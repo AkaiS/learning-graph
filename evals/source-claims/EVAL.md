@@ -5,12 +5,12 @@ Evaluates prompt or model changes for `EXTRACT_SYSTEM` (`server/components.ts`) 
 ## Assets
 
 - **Golden Sets (versioned, collaboratively evolved as domain understanding deepens — never silently mutate a locked version):**
-  - `evals/components/golden/v1.json` — archived original 16-Concept Golden Set (10 `dev`, 6 `holdout`).
-  - `evals/components/golden/v2.json` — 17-Concept Golden Set (11 `dev` including `Test particle`, 6 `holdout`) with tightened **Core Knowledge** statements and hand-authored `mustInclude` **Atomic Knowledge** clauses.
-  - `evals/components/golden/v3.json` — locked 36-Concept multi-domain Golden Set (`18 dev`, `18 holdout`) curated under `docs/DECOMPOSITION_PRINCIPLES.md`, with complexity-matched Core Knowledge counts (2–7 items/Concept), crisp Atomic Knowledge clauses, and 100% verified `paragraphId` + `quote` spans so Stage 2 runs on fixed inputs.
-- **Prompt versions:** `evals/components/prompts/v*.txt` and `atomic-v*.txt` (monotonically versioned; never overwrite prior prompts).
-- **Experiment ledger:** `evals/components/experiments.jsonl` (append-only; records both `goldenVersion` and `contract` on every row so runs are never compared across different Golden Set versions or incompatible contracts).
-- **Harness:** `evals/components/hillclimb.ts` (`npm run eval:hillclimb`).
+  - `evals/source-claims/golden/v1.json` — archived original 16-Concept Golden Set (10 `dev`, 6 `holdout`).
+  - `evals/source-claims/golden/v2.json` — 17-Concept Golden Set (11 `dev` including `Test particle`, 6 `holdout`) with tightened **Core Knowledge** statements and hand-authored `mustInclude` **Atomic Knowledge** clauses.
+  - `evals/source-claims/golden/v3.json` — locked 36-Concept multi-domain Golden Set (`18 dev`, `18 holdout`) curated under `docs/DECOMPOSITION_PRINCIPLES.md`, with complexity-matched Core Knowledge counts (2–7 items/Concept), crisp Atomic Knowledge clauses, and 100% verified `paragraphId` + `quote` spans so Stage 2 runs on fixed inputs.
+- **Prompt versions:** `evals/source-claims/prompts/v*.txt` and `atomic-v*.txt` (monotonically versioned; never overwrite prior prompts).
+- **Experiment ledger:** `evals/source-claims/experiments.jsonl` (append-only; records both `goldenVersion` and `contract` on every row so runs are never compared across different Golden Set versions or incompatible contracts).
+- **Harness:** `evals/source-claims/hillclimb.ts` (`npm run eval:hillclimb`).
 
 ## Workflow Eval Standard & Contracts
 
@@ -47,7 +47,7 @@ Never conflate two stages into a single blended metric or compare deltas across 
 2. **Name the Design Axis & state a clear hypothesis** before editing: which axis in the Solution Space Map you are exploring, what failure mode you're targeting, and what metric should improve without regressing others. Never make silent policy changes (e.g. changing core-count caps) without explicitly calling them out as a deliberate axis experiment.
 3. **Pass the anti-overfitting lint gate** (≤ 600 words, zero Golden Set or Concept Domain terms; use unrelated-domain examples):
    ```bash
-   npm run eval:hillclimb -- --prompt evals/components/prompts/v<N>.txt --golden v3 --lint-only
+   npm run eval:hillclimb -- --prompt evals/source-claims/prompts/v<N>.txt --golden v3 --lint-only
    ```
 4. **Evaluate on `dev`** and log to the ledger (`--log --contract <contract>`).
 5. **Evaluate on `holdout`** (per-Concept diffs stay hidden by default; only pass `--show-diffs` for a final audit). Holdout performance is the primary decision criterion for generalization.

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 
 interface Props {
   node: GraphNode
-  // Other articles this node's explanations and questions quote from.
+  // Other articles this node's notes and questions quote from.
   cited: Array<string>
   readerTitle: string | null
   onRename: (id: string, term: string) => void

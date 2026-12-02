@@ -24,8 +24,8 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
   const [prerequisiteError, setPrerequisiteError] = useState<string | null>(null)
-  const [checkingGapNodes, setCheckingGapNodes] = useState<Set<string>>(() => new Set())
-  const [gapCheckErrors, setGapCheckErrors] = useState<Record<string, string>>({})
+  const [checkingUnderstandingNodes, setCheckingUnderstandingNodes] = useState<Set<string>>(() => new Set())
+  const [understandingCheckErrors, setUnderstandingCheckErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   async function run<T>(fn: () => Promise<T>) {
@@ -39,11 +39,11 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
 
   const refreshPractice = useCallback(() => {
     api.getPractice().then(setPractice, (error_: unknown) => setError(errorMessage(error_)))
-    // A failed challenge clears the node's understanding claim on the server.
+    // A failed challenge clears Marked Understood on the server.
     api.getGraph().then(
       (g) => {
-        const claims = new Map(g.nodes.map((n) => [n.id, n.understandingClaimedAt]))
-        setNodes((ns) => ns.map((n) => ({ ...n, understandingClaimedAt: claims.get(n.id) ?? null })))
+        const understood = new Map(g.nodes.map((n) => [n.id, n.understoodAt]))
+        setNodes((ns) => ns.map((n) => ({ ...n, understoodAt: understood.get(n.id) ?? null })))
       },
       (error_: unknown) => setError(errorMessage(error_)),
     )
@@ -130,12 +130,12 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   }
 
   function deleteNodes(ids: Array<string>, onDeleted: () => void) {
-    for (const id of ids) { gapChecksInFlight.current.get(id)?.abort() }
+    for (const id of ids) { understandingChecksInFlight.current.get(id)?.abort() }
     void run(async () => {
       await Promise.all(ids.map((id) => api.deleteNode(id)))
       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
-      setGapCheckErrors((errs) => Object.fromEntries(Object.entries(errs).filter(([id]) => !ids.includes(id))))
+      setUnderstandingCheckErrors((errs) => Object.fromEntries(Object.entries(errs).filter(([id]) => !ids.includes(id))))
       onDeleted()
       setPrerequisites(await api.listPrerequisites())
       setDomains((await api.getGraph()).domains)
@@ -143,7 +143,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   }
 
   function linkArticle(id: string, articleTitle: string | null) {
-    gapChecksInFlight.current.get(id)?.abort()
+    understandingChecksInFlight.current.get(id)?.abort()
     return run(async () => {
       replaceNode(await api.updateNode(id, { articleTitle }))
       if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
@@ -161,48 +161,48 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     })
   }
 
-  function clearGapError(id: string) {
-    setGapCheckErrors(({ [id]: _old, ...rest }) => rest)
+  function clearUnderstandingCheckError(id: string) {
+    setUnderstandingCheckErrors(({ [id]: _old, ...rest }) => rest)
   }
 
-  function claimUnderstanding(id: string, claimed: boolean) {
-    clearGapError(id)
+  function markUnderstood(id: string, understood: boolean) {
+    clearUnderstandingCheckError(id)
     void run(async () => {
-      replaceNode(await (claimed ? api.claimUnderstanding(id) : api.withdrawClaim(id)))
+      replaceNode(await (understood ? api.markUnderstood(id) : api.withdrawUnderstood(id)))
       refreshPractice()
     })
   }
 
-  // Runs before a claim. Kept here, not in NodePanel, so the result lands even if the
+  // Runs an Understanding Check. Kept here, not in NodePanel, so the result lands even if the
   // panel unmounts meanwhile. A call for a node that has one in flight is ignored.
-  const gapChecksInFlight = useRef(new Map<string, AbortController>())
+  const understandingChecksInFlight = useRef(new Map<string, AbortController>())
   useEffect(() => {
-    const inflight = gapChecksInFlight.current
+    const inflight = understandingChecksInFlight.current
     return () => {
       for (const controller of inflight.values()) { controller.abort() }
       inflight.clear()
     }
   }, [])
-  async function checkGaps(id: string, domainId: string | null) {
-    if (gapChecksInFlight.current.has(id)) { return }
+  async function checkUnderstanding(id: string, domainId: string | null) {
+    if (understandingChecksInFlight.current.has(id)) { return }
     const controller = new AbortController()
-    gapChecksInFlight.current.set(id, controller)
-    clearGapError(id)
-    setCheckingGapNodes((prev) => new Set(prev).add(id))
+    understandingChecksInFlight.current.set(id, controller)
+    clearUnderstandingCheckError(id)
+    setCheckingUnderstandingNodes((prev) => new Set(prev).add(id))
     try {
-      const result = await api.checkGaps(id, domainId, controller.signal)
+      const result = await api.checkUnderstanding(id, domainId, controller.signal)
       if (controller.signal.aborted) { return }
-      const gapCheck = result.gaps.length === 0 ? null : result
-      setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastGapCheck: gapCheck } : n)))
-      // claimUnderstanding refreshes practice once the claim is stored.
-      if (gapCheck) { refreshPractice() }
-      else { claimUnderstanding(id, true) }
+      const check = result.gaps.length === 0 ? null : result
+      setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastUnderstandingCheck: check } : n)))
+      // markUnderstood refreshes practice once Marked Understood is stored.
+      if (check) { refreshPractice() }
+      else { markUnderstood(id, true) }
     } catch (error_) {
       if (controller.signal.aborted) { return }
-      setGapCheckErrors((errs) => ({ ...errs, [id]: errorMessage(error_) }))
+      setUnderstandingCheckErrors((errs) => ({ ...errs, [id]: errorMessage(error_) }))
     } finally {
-      if (gapChecksInFlight.current.get(id) === controller) { gapChecksInFlight.current.delete(id) }
-      setCheckingGapNodes((prev) => {
+      if (understandingChecksInFlight.current.get(id) === controller) { understandingChecksInFlight.current.delete(id) }
+      setCheckingUnderstandingNodes((prev) => {
         const next = new Set(prev)
         next.delete(id)
         return next
@@ -278,8 +278,8 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     prerequisites,
     prerequisiteBusy,
     prerequisiteError,
-    checkingGapNodes,
-    gapCheckErrors,
+    checkingUnderstandingNodes,
+    understandingCheckErrors,
     error,
     addNode,
     renameNode,
@@ -288,8 +288,8 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     deleteNodes,
     linkArticle,
     resolveNodeArticle,
-    claimUnderstanding,
-    checkGaps,
+    markUnderstood,
+    checkUnderstanding,
     createEdge,
     patchEdge,
     deleteEdges,

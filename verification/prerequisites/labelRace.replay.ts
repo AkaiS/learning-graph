@@ -70,7 +70,7 @@ async function raceRun2(label: (id: string) => void) {
   const row = db.select().from(prerequisites).get()
   assert.equal(row?.status, 'confirmed', 'run 1 confirms A before B')
   assert.equal(row?.prerequisiteId, 'a')
-  assert.equal(row?.passages?.length, 1, 'run 1 populates deterministic Introduction passage')
+  assert.equal(row?.sourcePassages?.length, 1, 'run 1 populates deterministic Introduction passage')
   if (!row) { return }
 
   let release: (() => void) | undefined

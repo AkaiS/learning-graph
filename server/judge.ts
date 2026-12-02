@@ -2,7 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { JsonSchemaOutputFormat, McpSdkServerConfigWithInstance, SDKAssistantMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Span } from '@opentelemetry/api'
 import { span as logfireSpan, warning } from '@pydantic/logfire-node'
-import type { JudgedPassage, Verdict } from '../shared/types.ts'
+import type { SourcePassage, Verdict } from '../shared/types.ts'
 import { agentLimiter, createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
 import { articleParagraphs, normalize } from './articleText.ts'
@@ -63,7 +63,7 @@ export interface Source {
 
 export interface JudgeResult {
   verdict: Verdict
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
   sources: Array<{ title: string; revision: number | null }>
   model: string
 }
@@ -90,7 +90,7 @@ ${sources.map(renderSource).join('\n\n')}`
     if (valid.length > 0 || raw.verdict === 'not_addressed') {
       return {
         verdict: raw.verdict,
-        passages: valid,
+        sourcePassages: valid,
         sources: sources.map(({ title, revision }) => ({ title, revision })),
         model: JUDGE_MODEL,
       }
@@ -337,7 +337,7 @@ export async function askAgent<T>(
 
 // Where a quote appears: in the named paragraph, or failing that in any paragraph
 // of the sources. Matched with whitespace collapsed.
-export function locatePassage(paragraphId: string, rawQuote: string, sources: Array<Source>): JudgedPassage | null {
+export function locatePassage(paragraphId: string, rawQuote: string, sources: Array<Source>): SourcePassage | null {
   const quote = normalize(rawQuote)
   if (!quote) { return null }
   let hit: { source: Source; paragraph: Paragraph } | undefined
@@ -358,7 +358,7 @@ export function locatePassage(paragraphId: string, rawQuote: string, sources: Ar
 
 // Keep passages that locatePassage finds in the sources.
 function checkPassages(passages: RawJudgment['passages'], sources: Array<Source>) {
-  const valid: Array<JudgedPassage> = []
+  const valid: Array<SourcePassage> = []
   const invalid: RawJudgment['passages'] = []
   for (const p of passages) {
     const hit = locatePassage(p.paragraphId, p.quote, sources)

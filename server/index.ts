@@ -11,11 +11,11 @@ import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
-import { checkNodeGaps, invalidateCoverage, invalidateNode, prefetchComponents, prefetchGapCheck } from './components.ts'
+import { checkNodeUnderstanding, invalidateCoverage, invalidateNode, prefetchSourceClaims, prefetchUnderstandingCheck } from './sourceClaims.ts'
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
-import { articleOpens, edges, explanations, feedback, judgments, nodes, questions } from './schema.ts'
+import { articleOpens, edges, feedback, judgments, nodes, notes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
 
@@ -77,13 +77,13 @@ app.post('/nodes', async (c) => {
     x: body.x ?? 0,
     y: body.y ?? 0,
     createdAt: now(),
-    understandingClaimedAt: null,
-    lastGapCheck: null,
+    understoodAt: null,
+    lastUnderstandingCheck: null,
   }
   db.insert(nodes).values(row).run()
   // A node added while a domain is shown joins that domain.
   if (body.domainId) { addMember(body.domainId, row.id) }
-  if (row.articleTitle) { prefetchComponents(row.id, body.domainId ?? null) }
+  if (row.articleTitle) { prefetchSourceClaims(row.id, body.domainId ?? null) }
   return c.json(row, 201)
 })
 
@@ -93,7 +93,7 @@ app.patch('/nodes/:id', async (c) => {
   if (body.term?.trim()) { set.term = body.term.trim() }
   if (body.articleTitle !== undefined) {
     set.articleTitle = body.articleTitle?.trim() || null
-    set.lastGapCheck = null
+    set.lastUnderstandingCheck = null
   }
   if (typeof body.x === 'number') { set.x = body.x }
   if (typeof body.y === 'number') { set.y = body.y }
@@ -101,44 +101,44 @@ app.patch('/nodes/:id', async (c) => {
   const row = db.update(nodes).set(set).where(eq(nodes.id, c.req.param('id'))).returning().get()
   if (row && body.articleTitle !== undefined) {
     invalidateNode(row.id)
-    if (row.articleTitle) { prefetchComponents(row.id, null) }
+    if (row.articleTitle) { prefetchSourceClaims(row.id, null) }
   }
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
-// Understanding claim. A claim needs at least one note. Practice clears it when a challenge on the node fails.
-app.put('/nodes/:id/claim', (c) => {
+// Marked Understood. Needs at least one note. Practice clears it when a challenge on the node fails.
+app.put('/nodes/:id/understood', (c) => {
   const id = c.req.param('id')
-  const own = db.select({ id: explanations.id }).from(explanations).where(eq(explanations.nodeId, id)).get()
-  if (!own) { return c.json({ error: 'Write a note before claiming you understand this node' }, 400) }
+  const own = db.select({ id: notes.id }).from(notes).where(eq(notes.nodeId, id)).get()
+  if (!own) { return c.json({ error: 'Write a note before marking this node understood' }, 400) }
   const row = db
     .update(nodes)
-    .set({ understandingClaimedAt: now(), lastGapCheck: null })
+    .set({ understoodAt: now(), lastUnderstandingCheck: null })
     .where(eq(nodes.id, id))
     .returning()
     .get()
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
-app.delete('/nodes/:id/claim', (c) => {
+app.delete('/nodes/:id/understood', (c) => {
   const row = db
     .update(nodes)
-    .set({ understandingClaimedAt: null })
+    .set({ understoodAt: null })
     .where(eq(nodes.id, c.req.param('id')))
     .returning()
     .get()
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
-// Soft completeness check before claiming understanding (docs/plans/concept-components.md).
-// Returns untouched/partial passage pointers (no spoilers).
-app.post('/nodes/:id/check-gaps', async (c) => {
+// Soft Understanding Check against Core Knowledge Source Claims (docs/plans/concept-components.md).
+// Returns untouched/partial Source Passage pointers (no spoilers).
+app.post('/nodes/:id/check-understanding', async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json<{ domainId?: string | null }>().catch(() => ({ domainId: null }))
   try {
-    const result = await checkNodeGaps(id, body.domainId ?? null, { signal: c.req.raw.signal })
+    const result = await checkNodeUnderstanding(id, body.domainId ?? null, { signal: c.req.raw.signal })
     db.update(nodes)
-      .set({ lastGapCheck: result.gaps.length > 0 ? result : null })
+      .set({ lastUnderstandingCheck: result.gaps.length > 0 ? result : null })
       .where(eq(nodes.id, id))
       .run()
     return c.json(result)
@@ -164,7 +164,7 @@ app.delete('/nodes/:id', (c) => {
   return c.body(null, 204)
 })
 
-type TargetKind = 'explanation' | 'edge'
+type TargetKind = 'note' | 'edge'
 
 function latestJudgment(kind: TargetKind, targetId: string): Judgment | null {
   const row = db
@@ -177,7 +177,7 @@ function latestJudgment(kind: TargetKind, targetId: string): Judgment | null {
     ? {
         id: row.id,
         verdict: row.verdict,
-        passages: row.passages,
+        sourcePassages: row.sourcePassages,
         claim: row.claim,
         createdAt: row.createdAt,
       }
@@ -199,7 +199,7 @@ async function runJudge(kind: TargetKind, targetId: string, claim: string, conte
       targetId,
       claim,
       verdict: result.verdict,
-      passages: result.passages,
+      sourcePassages: result.sourcePassages,
       sources: result.sources,
       model: result.model,
       createdAt: now(),
@@ -294,15 +294,15 @@ app.post('/edges/:id/judge', async (c) => {
   }
 })
 
-app.post('/explanations/:id/judge', async (c) => {
-  const entry = db.select().from(explanations).where(eq(explanations.id, c.req.param('id'))).get()
+app.post('/notes/:id/judge', async (c) => {
+  const entry = db.select().from(notes).where(eq(notes.id, c.req.param('id'))).get()
   if (!entry) { return c.json({ error: 'not found' }, 404) }
   const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
   if (!node) { return c.json({ error: 'Node not found' }, 404) }
   try {
     const titles = [await nodeArticle(node), entry.anchorArticleTitle]
-    const context = `The statement is the learner's explanation of the concept "${node.term}".`
-    return c.json(await runJudge('explanation', entry.id, entry.text, context, titles.filter((t): t is string => !!t)))
+    const context = `The statement is the learner's note about the concept "${node.term}".`
+    return c.json(await runJudge('note', entry.id, entry.text, context, titles.filter((t): t is string => !!t)))
   } catch (error) {
     return c.json({ error: errorMessage(error) }, 502)
   }
@@ -320,7 +320,7 @@ app.post('/questions/:id/answer', async (c) => {
     const result = await answerQuestion(entry.text, node.term, titles)
     const row = db
       .update(questions)
-      .set({ answer: result.text, answerPassages: result.passages, answeredAt: now() })
+      .set({ answer: result.text, answerSourcePassages: result.sourcePassages, answeredAt: now() })
       .where(eq(questions.id, entry.id))
       .returning()
       .get()
@@ -406,9 +406,9 @@ app.post('/edges/suggest', async (c) => {
   return c.json({ edges: created, nodes: db.select().from(nodes).all() })
 })
 
-const entryTables = { explanations, questions } as const
+const entryTables = { notes, questions } as const
 
-function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect | typeof questions.$inferSelect): NodeEntry {
+function toEntry(kind: EntryKind, row: typeof notes.$inferSelect | typeof questions.$inferSelect): NodeEntry {
   const anchor: SourceAnchor | null =
     row.anchorQuote && row.anchorArticleTitle
       ? {
@@ -417,18 +417,18 @@ function toEntry(kind: EntryKind, row: typeof explanations.$inferSelect | typeof
           quote: row.anchorQuote,
         }
       : null
-  const judgment = kind === 'explanations' ? latestJudgment('explanation', row.id) : null
+  const judgment = kind === 'notes' ? latestJudgment('note', row.id) : null
   const answer: QuestionAnswer | null =
     'answeredAt' in row && row.answeredAt
-      ? { text: row.answer, passages: row.answerPassages ?? [], answeredAt: row.answeredAt }
+      ? { text: row.answer, sourcePassages: row.answerSourcePassages ?? [], answeredAt: row.answeredAt }
       : null
   return { id: row.id, nodeId: row.nodeId, text: row.text, anchor, judgment, answer, createdAt: row.createdAt }
 }
 
-// Explanations and questions share the same routes:
-//   GET/POST /nodes/:id/explanations, DELETE /explanations/:id (and the same for questions)
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- questions has every explanations column the routes below use; typing both as explanations keeps drizzle's generics on one table type
-for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typeof explanations]>) {
+// Notes and questions share the same routes:
+//   GET/POST /nodes/:id/notes, DELETE /notes/:id (and the same for questions)
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- questions has every notes column the routes below use; typing both as notes keeps drizzle's generics on one table type
+for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typeof notes]>) {
   app.get(`/nodes/:id/${kind}`, (c) => {
     const nodeId = c.req.param('id')
     const rows = db
@@ -437,8 +437,8 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
       .where(eq(table.nodeId, nodeId))
       .orderBy(asc(table.createdAt))
       .all()
-    if (kind === 'explanations') {
-      prefetchComponents(nodeId, c.req.query('domainId') || null)
+    if (kind === 'notes') {
+      prefetchSourceClaims(nodeId, c.req.query('domainId') || null)
     }
     return c.json(rows.map((r) => toEntry(kind, r)))
   })
@@ -460,19 +460,19 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
       })
       .returning()
       .get()
-    if (kind === 'explanations') {
+    if (kind === 'notes') {
       invalidateCoverage(row.nodeId)
-      prefetchGapCheck(row.nodeId, body.domainId ?? null)
+      prefetchUnderstandingCheck(row.nodeId, body.domainId ?? null)
     }
     return c.json(toEntry(kind, row), 201)
   })
 
   app.delete(`/${kind}/:id`, (c) => {
     const id = c.req.param('id')
-    const existing = kind === 'explanations' ? db.select({ nodeId: table.nodeId }).from(table).where(eq(table.id, id)).get() : null
+    const existing = kind === 'notes' ? db.select({ nodeId: table.nodeId }).from(table).where(eq(table.id, id)).get() : null
     db.delete(table).where(eq(table.id, id)).run()
-    if (kind === 'explanations') {
-      deleteJudgments('explanation', id)
+    if (kind === 'notes') {
+      deleteJudgments('note', id)
       if (existing) {
         invalidateCoverage(existing.nodeId)
         const remaining = db
@@ -481,7 +481,7 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
           .where(eq(table.nodeId, existing.nodeId))
           .get()
         if (!remaining) {
-          db.update(nodes).set({ lastGapCheck: null }).where(eq(nodes.id, existing.nodeId)).run()
+          db.update(nodes).set({ lastUnderstandingCheck: null }).where(eq(nodes.id, existing.nodeId)).run()
         }
       }
     }

@@ -194,7 +194,7 @@ export function renderOpenStaxSection(s: OpenStaxSection, maxChars = 40_000): st
   return `<openstax section="${s.sectionNumber}" title="${s.title}" module="${s.moduleId}">${lines.join('\n')}\n</openstax>`
 }
 
-// CLI: npx tsx evals/components/openstax.ts [--list | 5.1] [--refresh]
+// CLI: npx tsx evals/source-claims/openstax.ts [--list | 5.1] [--refresh]
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   const args = process.argv.slice(2)
   const refresh = args.includes('--refresh')

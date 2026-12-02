@@ -27,8 +27,8 @@ dist-ssr
 data/
 
 # Eval caches and run artifacts
-evals/components/cache/
-evals/components/runs/
+evals/source-claims/cache/
+evals/source-claims/runs/
 
 # Secrets: environment files, Logfire write-token credentials, keys
 .env
