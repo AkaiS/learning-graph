@@ -18,12 +18,12 @@ function updateShown(nodeId: string, update: EntriesUpdate) {
 interface Options {
   nodeId: string
   activeDomainId: string | null
-  onExplanationsChanged: () => void
+  onNotesChanged: () => void
 }
 
 // The selected node's notes and questions, loaded once per mount.
-export function useNodeEntries({ nodeId, activeDomainId, onExplanationsChanged }: Options) {
-  const [entries, setEntries] = useState<Entries>({ explanations: [], questions: [] })
+export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Options) {
+  const [entries, setEntries] = useState<Entries>({ notes: [], questions: [] })
   const [error, setError] = useState<string | null>(null)
   const checks = useChecks()
   const listRef = useRef<HTMLDivElement>(null)
@@ -49,11 +49,11 @@ export function useNodeEntries({ nodeId, activeDomainId, onExplanationsChanged }
       pending = null
       setEntries(updates.reduce((e, update) => update(e), loaded))
     }
-    Promise.all([api.listEntries('explanations', nodeId, activeDomainId), api.listEntries('questions', nodeId)])
-      .then(([explanations, questions]) => !cancelled && flush({ explanations, questions }))
+    Promise.all([api.listEntries('notes', nodeId, activeDomainId), api.listEntries('questions', nodeId)])
+      .then(([notes, questions]) => !cancelled && flush({ notes, questions }))
       .catch((error_: unknown) => {
         if (cancelled) { return }
-        flush({ explanations: [], questions: [] })
+        flush({ notes: [], questions: [] })
         setError(errorMessage(error_))
       })
     return () => {
@@ -62,16 +62,16 @@ export function useNodeEntries({ nodeId, activeDomainId, onExplanationsChanged }
     }
   }, [nodeId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function checkExplanation(id: string) {
+  function checkNote(id: string) {
     void checks.check(
       id,
-      () => api.judgeExplanation(id),
+      () => api.judgeNote(id),
       (judgment) => {
         updateShown(nodeId, (e) => ({
           ...e,
-          explanations: e.explanations.map((y) => (y.id === id ? { ...y, judgment } : y)),
+          notes: e.notes.map((y) => (y.id === id ? { ...y, judgment } : y)),
         }))
-        onExplanationsChanged()
+        onNotesChanged()
       },
     )
   }
@@ -96,13 +96,13 @@ export function useNodeEntries({ nodeId, activeDomainId, onExplanationsChanged }
         nodeId,
         text,
         anchor,
-        kind === 'explanations' ? activeDomainId : null,
+        kind === 'notes' ? activeDomainId : null,
       )
       setEntries((e) => ({ ...e, [kind]: [...e[kind], created] }))
       savedId.current = created.id
-      if (kind === 'explanations') {
-        checkExplanation(created.id)
-        onExplanationsChanged()
+      if (kind === 'notes') {
+        checkNote(created.id)
+        onNotesChanged()
       }
       else { answerQuestion(created.id) }
       setError(null)
@@ -117,8 +117,8 @@ export function useNodeEntries({ nodeId, activeDomainId, onExplanationsChanged }
     if (!window.confirm(`Delete this ${kind === 'questions' ? 'question' : 'note'}?`)) { return }
     await api.deleteEntry(kind, id)
     updateShown(nodeId, (e) => ({ ...e, [kind]: e[kind].filter((x) => x.id !== id) }))
-    if (kind === 'explanations') { onExplanationsChanged() }
+    if (kind === 'notes') { onNotesChanged() }
   }
 
-  return { entries, error, listRef, checks, save, remove, checkExplanation, answerQuestion }
+  return { entries, error, listRef, checks, save, remove, checkNote, answerQuestion }
 }

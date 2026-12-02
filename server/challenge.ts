@@ -1,4 +1,4 @@
-import type { ChallengeMode, JudgedPassage, Verdict } from '../shared/types.ts'
+import type { ChallengeMode, SourcePassage, Verdict } from '../shared/types.ts'
 import { createAbortError } from './agentLimiter.ts'
 import { askAgent, judge, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
 import type { Source } from './judge.ts'
@@ -9,9 +9,9 @@ export interface ChallengeSubject {
   label: string
   // For an edge: the two node names.
   pair: [string, string] | null
-  // The user's own notes on it: explanations, or the edge definition.
+  // The user's own notes on it: notes, or the edge definition.
   notes: Array<string>
-  // Quotes the user has already worked from (explanation anchors, judge passages).
+  // Quotes the user has already worked from (note anchors, judge Source Passages).
   // apply challenges pick a passage outside these.
   usedQuotes: Array<string>
   articleTitles: Array<string>
@@ -20,7 +20,7 @@ export interface ChallengeSubject {
 export interface WrittenChallenge {
   prompt: string
   bannedWords: Array<string>
-  sourcePassage: JudgedPassage | null
+  sourcePassage: SourcePassage | null
 }
 
 export async function writeChallenge(
@@ -137,7 +137,7 @@ function withoutUsedParagraphs(sources: Array<Source>, usedQuotes: Array<string>
 
 export interface Grade {
   verdict: Verdict
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
   usedBannedWords: Array<string>
   passed: boolean
 }
@@ -157,7 +157,7 @@ export async function gradeAnswer(
   const usedBannedWords = bannedWords.filter((w) => containsWord(answer, w))
   return {
     verdict: result.verdict,
-    passages: result.passages,
+    sourcePassages: result.sourcePassages,
     usedBannedWords,
     passed: result.verdict === 'correct' && usedBannedWords.length === 0,
   }

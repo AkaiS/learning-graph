@@ -387,7 +387,7 @@ export function GraphPane(props: Props) {
   )
 }
 
-// Node colors by NodeStatus. Claimed uses the same green as a Correct verdict.
+// Node colors by NodeStatus. Understood uses the same green as a Correct verdict.
 const STATUS: Record<NodeStatus, { label: string; hint: string; node: string; swatch: string }> = {
   unexplained: {
     label: 'No notes',
@@ -397,19 +397,19 @@ const STATUS: Record<NodeStatus, { label: string; hint: string; node: string; sw
   },
   explained: {
     label: 'Has notes',
-    hint: 'You’ve written notes. Click “I understand this” when you’re ready',
+    hint: 'You’ve written notes. Click “Check understanding” when you’re ready',
     node: '',
     swatch: 'border-foreground bg-background',
   },
   needs_work: {
     label: 'Gaps found',
-    hint: 'Your last understanding check found uncovered parts. Fill them in or claim anyway',
+    hint: 'Your last understanding check found uncovered parts. Fill them in or mark understood anyway',
     node: '!border-amber-500 !bg-amber-100 !text-amber-950 dark:!bg-amber-950 dark:!text-amber-100',
     swatch: 'border-amber-500 bg-amber-100',
   },
-  claimed: {
+  understood: {
     label: 'Understood',
-    hint: 'You claimed you understand it. Practice tests the claim',
+    hint: 'You marked this understood. Practice tests your understanding',
     node: '!border-green-600 !bg-green-100 !text-green-950 dark:!bg-green-950 dark:!text-green-100',
     swatch: 'border-green-600 bg-green-100',
   },

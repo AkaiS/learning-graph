@@ -91,7 +91,7 @@ export function PrerequisitesView({
                   </Button>
                 </span>
               </div>
-              {r.passages.map((p, i) => (
+              {r.sourcePassages.map((p, i) => (
                 <PassageQuote key={i} passage={p} onOpen={onOpenPassage} />
               ))}
             </div>

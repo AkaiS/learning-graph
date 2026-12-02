@@ -1,4 +1,4 @@
-import type { JudgedPassage } from '../shared/types.ts'
+import type { SourcePassage } from '../shared/types.ts'
 import { askAgent, loadSources, locatePassage, renderSource } from './judge.ts'
 
 const MAX_SENTENCES = 2
@@ -41,7 +41,7 @@ interface RawAnswer {
 
 export interface Answer {
   text: string | null
-  passages: Array<JudgedPassage>
+  sourcePassages: Array<SourcePassage>
 }
 
 export async function answerQuestion(question: string, term: string, articleTitles: Array<string>): Promise<Answer> {
@@ -57,17 +57,17 @@ ${sources.map(renderSource).join('\n\n')}`
 
   // One retry when the answer runs past the sentence limit or none of its passages match.
   let feedback = ''
-  let last: { text: string; passages: Array<JudgedPassage> } | null = null
+  let last: { text: string; sourcePassages: Array<SourcePassage> } | null = null
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await askAgent<RawAnswer>(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
     const text = raw.answer?.trim() || null
-    const passages = raw.passages
+    const sourcePassages = raw.passages
       .map((p) => locatePassage(p.paragraphId, p.quote, sources))
-      .filter((p): p is JudgedPassage => !!p)
-    if (!text) { return { text: null, passages } }
-    last = { text, passages }
+      .filter((p): p is SourcePassage => !!p)
+    if (!text) { return { text: null, sourcePassages } }
+    last = { text, sourcePassages }
     const count = sentences(text).length
-    if (count <= MAX_SENTENCES && passages.length > 0) { return last }
+    if (count <= MAX_SENTENCES && sourcePassages.length > 0) { return last }
     feedback =
       count > MAX_SENTENCES
         ? `\n\nYour previous answer had ${count} sentences. Answer in at most ${MAX_SENTENCES}.`
@@ -77,7 +77,7 @@ ${sources.map(renderSource).join('\n\n')}`
   // Still too long after the retry: keep the first two sentences.
   return {
     text: sentences(last.text).slice(0, MAX_SENTENCES).join(' '),
-    passages: last.passages,
+    sourcePassages: last.sourcePassages,
   }
 }
 

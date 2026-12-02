@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
-import type { JudgedPassage, Prerequisite } from '../shared/types.ts'
+import type { Prerequisite, SourcePassage } from '../shared/types.ts'
 import { displayTitle, linkStats } from './articleLinks.ts'
 import type { IntroParagraph, IntroTarget } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
@@ -162,7 +162,7 @@ export function listPrerequisites(): Array<Prerequisite> {
       refsAToB: r.refsAToB,
       definitionQuote: r.definitionQuote,
       verdict: r.verdict,
-      passages: r.passages ?? [],
+      sourcePassages: r.sourcePassages ?? [],
       status: r.status,
       userLabel: r.userLabel,
       judgedAt: r.judgedAt,
@@ -182,7 +182,7 @@ export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boole
           refsBToA: row.refsAToB,
           refsAToB: row.refsBToA,
           definitionQuote: null,
-          passages: null,
+          sourcePassages: null,
           status: 'confirmed',
           userLabel: 'flipped',
         }
@@ -331,7 +331,7 @@ function definition(of: ArticleFacts, in_: ArticleFacts): string | null {
 }
 
 // Deterministic Grounding Span from `dep`'s Introduction pointing at `pre`.
-function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<JudgedPassage> {
+function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<SourcePassage> {
   const linked = dep.introTargets.get(pre.title)
   if (linked?.paragraphId) {
     return [{ articleTitle: dep.node.articleTitle, sectionTitle: 'Introduction', paragraphId: linked.paragraphId, quote: linked.sentence }]
@@ -363,7 +363,7 @@ function directed(s: PairSignals, prerequisiteId: string) {
     refsAToB,
     definitionQuote,
     signal,
-    passages: introPassage(pre, dep),
+    sourcePassages: introPassage(pre, dep),
   }
 }
 

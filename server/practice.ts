@@ -4,13 +4,13 @@ import { Hono } from 'hono'
 import type {
   Challenge,
   ChallengeMode,
-  JudgedPassage,
   Mastery,
   MasteryStage,
   NodeStatus,
   Practice,
   PracticeItem,
   PracticeTargetKind,
+  SourcePassage,
   Verdict,
 } from '../shared/types.ts'
 import { errorMessage } from '../shared/errorMessage.ts'
@@ -20,7 +20,7 @@ import { gradeAnswer, writeChallenge } from './challenge.ts'
 import type { ChallengeSubject } from './challenge.ts'
 import { db } from './db.ts'
 import { prerequisiteDepth } from './prerequisite.ts'
-import { articleOpens, challenges, edges, explanations, judgments, mastery, nodes } from './schema.ts'
+import { articleOpens, challenges, edges, judgments, mastery, nodes, notes } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 
 // Passing MODES[i] reaches STAGES[i + 1].
@@ -106,11 +106,11 @@ export function applyResult(
   }
 }
 
-// Latest verdict for every judged explanation and edge, keyed "explanation:id" / "edge:id".
-function latestVerdicts(): Map<string, { verdict: Verdict; passages: Array<JudgedPassage> }> {
-  const out = new Map<string, { verdict: Verdict; passages: Array<JudgedPassage> }>()
+// Latest verdict for every judged note and edge, keyed "note:id" / "edge:id".
+function latestVerdicts(): Map<string, { verdict: Verdict; sourcePassages: Array<SourcePassage> }> {
+  const out = new Map<string, { verdict: Verdict; sourcePassages: Array<SourcePassage> }>()
   for (const j of db.select().from(judgments).orderBy(asc(judgments.createdAt)).all()) {
-    out.set(`${j.targetKind}:${j.targetId}`, { verdict: j.verdict, passages: j.passages })
+    out.set(`${j.targetKind}:${j.targetId}`, { verdict: j.verdict, sourcePassages: j.sourcePassages })
   }
   return out
 }
@@ -122,18 +122,18 @@ function masteryRows(): Map<string, MasteryRow> {
 function buildPractice(now = new Date()): Practice {
   const allNodes = db.select().from(nodes).all()
   const allEdges = db.select().from(edges).where(eq(edges.dismissed, false)).all()
-  const allExplanations = db.select().from(explanations).all()
+  const allNotes = db.select().from(notes).all()
   const verdicts = latestVerdicts()
   const rows = masteryRows()
   const opened = new Set(db.select().from(articleOpens).all().map((o) => o.title))
   const term = new Map(allNodes.map((n) => [n.id, n.term]))
 
-  const explanationsOf = new Map<string, typeof allExplanations>()
-  for (const e of allExplanations) { explanationsOf.set(e.nodeId, [...(explanationsOf.get(e.nodeId) ?? []), e]) }
+  const notesOf = new Map<string, typeof allNotes>()
+  for (const n of allNotes) { notesOf.set(n.nodeId, [...(notesOf.get(n.nodeId) ?? []), n]) }
   const isCorrect = (key: string) => verdicts.get(key)?.verdict === 'correct'
   // The user has worked on a node if they wrote about it or opened its article.
   const worked = (n: (typeof allNodes)[number]) =>
-    (explanationsOf.get(n.id)?.length ?? 0) > 0 || (!!n.articleTitle && opened.has(displayTitle(n.articleTitle)))
+    (notesOf.get(n.id)?.length ?? 0) > 0 || (!!n.articleTitle && opened.has(displayTitle(n.articleTitle)))
 
   const due: Array<PracticeItem> = []
   const ready: Array<PracticeItem> = []
@@ -156,26 +156,26 @@ function buildPractice(now = new Date()): Practice {
 
   const nodeStatus: Record<string, NodeStatus> = {}
   for (const n of allNodes) {
-    const own = explanationsOf.get(n.id) ?? []
-    const hasGaps = !!(n.lastGapCheck && n.lastGapCheck.gaps?.length > 0)
-    nodeStatus[n.id] = n.understandingClaimedAt
-      ? 'claimed'
+    const own = notesOf.get(n.id) ?? []
+    const hasGaps = !!(n.lastUnderstandingCheck && n.lastUnderstandingCheck.gaps?.length > 0)
+    nodeStatus[n.id] = n.understoodAt
+      ? 'understood'
       : hasGaps
         ? 'needs_work'
         : own.length === 0
           ? 'unexplained'
           : 'explained'
-    // Challenges need at least one explanation and an understanding claim, every time:
-    // a failed challenge clears the claim, so the node waits until it is claimed again.
-    // Explanation verdicts are feedback only; they do not count here.
-    if (own.length > 0 && n.understandingClaimedAt && offer('node', n.id, n.term, true)) { continue }
+    // Challenges need at least one note and Marked Understood, every time:
+    // a failed challenge clears Marked Understood, so the node waits until it is marked understood again.
+    // Note Judgments are feedback only; they do not count here.
+    if (own.length > 0 && n.understoodAt && offer('node', n.id, n.term, true)) { continue }
     if (!worked(n)) { continue }
     const detail =
       own.length === 0
-        ? 'You opened its article but haven’t written an explanation yet'
+        ? 'You opened its article but haven’t written a note yet'
         : rows.has(`node:${n.id}`)
-          ? 'Your last challenge failed. Revise your explanations, then claim you understand it again'
-          : 'Write one explanation that ties the others together, then claim you understand it'
+          ? 'Your last challenge failed. Revise your notes, then check understanding again'
+          : 'Write a note that ties the others together, then check understanding'
     deepen.push({ kind: 'deepen_node', targetKind: 'node', targetId: n.id, title: n.term, detail, mode: null })
   }
 
@@ -184,7 +184,7 @@ function buildPractice(now = new Date()): Practice {
     const title = `${term.get(e.sourceId)} → ${term.get(e.targetId)}`
     if (!e.description) {
       // Only pairs the user has written about on both sides; opened-only nodes are nudged under deepen_node.
-      const wrote = (nodeId: string) => (explanationsOf.get(nodeId)?.length ?? 0) > 0
+      const wrote = (nodeId: string) => (notesOf.get(nodeId)?.length ?? 0) > 0
       if (byId.has(e.sourceId) && byId.has(e.targetId) && wrote(e.sourceId) && wrote(e.targetId)) {
         defineEdge.push({
           kind: 'define_edge',
@@ -236,8 +236,8 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
   if (kind === 'node') {
     const node = db.select().from(nodes).where(eq(nodes.id, id)).get()
     if (!node) { return 'Node not found' }
-    const own = db.select().from(explanations).where(eq(explanations.nodeId, id)).all()
-    if (own.length === 0) { return 'Write an explanation for this node before practicing it' }
+    const own = db.select().from(notes).where(eq(notes.nodeId, id)).all()
+    if (own.length === 0) { return 'Write a note for this node before practicing it' }
     const article = await nodeArticle(node)
     return {
       label: node.term,
@@ -245,7 +245,7 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
       notes: own.map((e) => e.text),
       usedQuotes: [
         ...own.map((e) => e.anchorQuote).filter((q): q is string => !!q),
-        ...own.flatMap((e) => verdicts.get(`explanation:${e.id}`)?.passages.map((p) => p.quote) ?? []),
+        ...own.flatMap((e) => verdicts.get(`note:${e.id}`)?.sourcePassages.map((p) => p.quote) ?? []),
         ...pastSources,
       ],
       articleTitles: unique([article, ...own.map((e) => e.anchorArticleTitle)]),
@@ -264,7 +264,7 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
     notes: [edge.description],
     usedQuotes: [
       ...(edge.evidenceQuote ? [edge.evidenceQuote] : []),
-      ...(verdicts.get(`edge:${id}`)?.passages.map((p) => p.quote) ?? []),
+      ...(verdicts.get(`edge:${id}`)?.sourcePassages.map((p) => p.quote) ?? []),
       ...pastSources,
     ],
     articleTitles: unique([await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]),
@@ -288,7 +288,7 @@ function toChallenge(row: typeof challenges.$inferSelect): Challenge {
         ? {
             answer: row.answer,
             verdict: row.verdict,
-            passages: row.passages ?? [],
+            sourcePassages: row.sourcePassages ?? [],
             usedBannedWords: row.usedBannedWords ?? [],
             passed: !!row.passed,
             // Shown only after answering: it gives the answer away.
@@ -376,16 +376,16 @@ practiceRoutes.post('/challenges/:id/answer', async (c) => {
       .values(after)
       .onConflictDoUpdate({ target: [mastery.targetKind, mastery.targetId], set: after })
       .run()
-    // A failed challenge ends the understanding claim. The mastery row stays, so the node is still offered its review.
+    // A failed challenge clears Marked Understood. The mastery row stays, so the node is still offered its review.
     if (kind === 'node' && !grade.passed) {
-      db.update(nodes).set({ understandingClaimedAt: null }).where(eq(nodes.id, row.targetId)).run()
+      db.update(nodes).set({ understoodAt: null }).where(eq(nodes.id, row.targetId)).run()
     }
     const updated = db
       .update(challenges)
       .set({
         answer,
         verdict: grade.verdict,
-        passages: grade.passages,
+        sourcePassages: grade.sourcePassages,
         usedBannedWords: grade.usedBannedWords,
         passed: grade.passed,
         stageBefore: before?.stage ?? 'untested',

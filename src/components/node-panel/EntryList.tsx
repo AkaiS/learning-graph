@@ -63,7 +63,7 @@ export function EntryList({
               <p className={cn(!x.answer.text && 'text-muted-foreground italic')}>
                 {x.answer.text ? <MathText text={x.answer.text} /> : 'The article doesn’t answer this.'}
               </p>
-              {x.answer.passages.map((p, i) => (
+              {x.answer.sourcePassages.map((p, i) => (
                 <PassageQuote key={i} passage={p} onOpen={onOpenPassage} />
               ))}
             </div>
@@ -82,8 +82,8 @@ export function EntryList({
                   {x.answer ? 'Re-answer' : 'Answer'}
                 </Button>
               )}
-              {/* Notes can't be edited, so a stored Note Verdict never goes stale: offer Check only when none exists. */}
-              {kind === 'explanations' && (!x.judgment || busy.has(x.id)) && (
+              {/* Notes can't be edited, so a stored Note Judgment never goes stale: offer Check only when none exists. */}
+              {kind === 'notes' && (!x.judgment || busy.has(x.id)) && (
                 <CheckButton
                   busy={busy.has(x.id)}
                   error={errors[x.id]}

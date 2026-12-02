@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import type { EntryKind, GapCheck, GraphNode, SourceAnchor } from '@/api'
+import type { EntryKind, GraphNode, SourceAnchor, UnderstandingCheck } from '@/api'
 import type { PassageTarget } from '@/components/Judgment'
 import { AnchorChip, EntryComposer, EntryList } from '@/components/node-panel/EntryList'
-import { ClaimButton, GapCheckBanner } from '@/components/node-panel/GapCheckBanner'
+import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/node-panel/UnderstandingCheckBanner'
 import { NodeHeader } from '@/components/node-panel/NodeHeader'
 import { useNodeEntries } from '@/components/node-panel/useNodeEntries'
 import { cn } from '@/lib/utils'
 
 const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
   {
-    kind: 'explanations',
+    kind: 'notes',
     label: 'Notes',
     empty: 'No notes yet. Write what you understand below.',
     placeholder: (term) => `Write what you understand about ${term} in your own words…`,
@@ -34,17 +34,17 @@ interface Props {
   pendingAnchor: SourceAnchor | null
   onClearAnchor: () => void
   onRename: (id: string, term: string) => void
-  // Sets (true) or withdraws (false) the node's understanding claim.
-  onClaim: (id: string, claimed: boolean) => void
-  // True while the selected node has a gap check in flight.
-  checkingGaps: boolean
-  // The selected node's last failed gap check.
-  gapError: string | null
-  // Runs the gap check that comes before a claim; with no gaps it claims.
-  onCheckGaps: (id: string, domainId: string | null) => Promise<void>
+  // Marks (true) or withdraws (false) Marked Understood on the node.
+  onMarkUnderstood: (id: string, understood: boolean) => void
+  // True while the selected node has an Understanding Check in flight.
+  checkingUnderstanding: boolean
+  // The selected node's last failed Understanding Check.
+  understandingCheckError: string | null
+  // Runs an Understanding Check; with no gaps it marks the node understood.
+  onCheckUnderstanding: (id: string, domainId: string | null) => Promise<void>
   // A note was saved, judged or deleted: the node's NodeStatus may have changed.
-  onExplanationsChanged: () => void
-  // Active domain id for scoping the completeness check at claim time.
+  onNotesChanged: () => void
+  // Active domain id for scoping the Understanding Check.
   activeDomainId: string | null
   // Title of the article open in the reader, if any.
   readerTitle: string | null
@@ -52,7 +52,7 @@ interface Props {
   onOpenPassage: (target: PassageTarget) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
-  // Tabs after Explanations and Questions (Prerequisites, Leads to): content and the number shown.
+  // Tabs after Notes and Questions (Prerequisites, Leads to): content and the number shown.
   extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
   // Shown in the ⋯ menu: the node's domains.
   domainRow: ReactNode
@@ -62,7 +62,7 @@ interface Props {
 // draft. SelectedNodePanel holds the rest.
 export function NodePanel(props: Props) {
   const { node, pendingAnchor, onClearAnchor } = props
-  const [tab, setTab] = useState<EntryKind>('explanations')
+  const [tab, setTab] = useState<EntryKind>('notes')
   // Key of the open extra tab, or null when an entry tab is open.
   const [extraTab, setExtraTab] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -97,8 +97,8 @@ function SelectedNodePanel({
   pendingAnchor,
   onClearAnchor,
   onRename,
-  onClaim,
-  onExplanationsChanged,
+  onMarkUnderstood,
+  onNotesChanged,
   activeDomainId,
   readerTitle,
   onOpenArticle,
@@ -113,9 +113,9 @@ function SelectedNodePanel({
   setExtraTab,
   draft,
   setDraft,
-  checkingGaps,
-  gapError,
-  onCheckGaps,
+  checkingUnderstanding,
+  understandingCheckError,
+  onCheckUnderstanding,
 }: Omit<Props, 'node'> & {
   node: GraphNode
   tab: EntryKind
@@ -126,28 +126,28 @@ function SelectedNodePanel({
   setDraft: Dispatch<SetStateAction<string>>
 }) {
   const openExtra = extraTabs.find((t) => t.key === extraTab)
-  // A resolved gap check replaces node.lastGapCheck, so it shows even after a dismiss.
-  const [dismissedGapCheck, setDismissedGapCheck] = useState<GapCheck | null>(null)
-  const gapCheck = node.lastGapCheck === dismissedGapCheck ? null : node.lastGapCheck
-  // componentIds whose hint is shown, for the gap check they were revealed on.
-  const [hints, setHints] = useState<{ forCheck: GapCheck | null; ids: Set<string> }>({
+  // A resolved Understanding Check replaces node.lastUnderstandingCheck, so it shows even after a dismiss.
+  const [dismissedCheck, setDismissedCheck] = useState<UnderstandingCheck | null>(null)
+  const understandingCheck = node.lastUnderstandingCheck === dismissedCheck ? null : node.lastUnderstandingCheck
+  // sourceClaimIds whose hint is shown, for the Understanding Check they were revealed on.
+  const [hints, setHints] = useState<{ forCheck: UnderstandingCheck | null; ids: Set<string> }>({
     forCheck: null,
     ids: new Set(),
   })
-  const revealedHints = hints.forCheck === node.lastGapCheck ? hints.ids : new Set<string>()
-  const { entries, error, listRef, checks, save, remove, checkExplanation, answerQuestion } = useNodeEntries({
+  const revealedHints = hints.forCheck === node.lastUnderstandingCheck ? hints.ids : new Set<string>()
+  const { entries, error, listRef, checks, save, remove, checkNote, answerQuestion } = useNodeEntries({
     nodeId: node.id,
     activeDomainId,
-    onExplanationsChanged,
+    onNotesChanged,
   })
 
   // tab is always one of TABS' kinds, so the fallback never applies.
   const active = TABS.find((t) => t.kind === tab) ?? TABS[0]
 
-  // Other articles this node's explanations and questions quote from.
+  // Other articles this node's notes and questions quote from.
   const cited = [
     ...new Set(
-      [...entries.explanations, ...entries.questions].flatMap((x) => {
+      [...entries.notes, ...entries.questions].flatMap((x) => {
         const t = x.anchor?.articleTitle
         return t && t !== node.articleTitle ? [t] : []
       }),
@@ -162,20 +162,20 @@ function SelectedNodePanel({
     }
   }
 
-  function startClaim() {
-    void onCheckGaps(node.id, activeDomainId)
+  function startCheck() {
+    void onCheckUnderstanding(node.id, activeDomainId)
   }
 
-  function claimAnyway() {
-    setDismissedGapCheck(node.lastGapCheck)
-    onClaim(node.id, true)
+  function markUnderstoodAnyway() {
+    setDismissedCheck(node.lastUnderstandingCheck)
+    onMarkUnderstood(node.id, true)
   }
 
-  function toggleHint(componentId: string) {
+  function toggleHint(sourceClaimId: string) {
     const ids = new Set(revealedHints)
-    if (ids.has(componentId)) { ids.delete(componentId) }
-    else { ids.add(componentId) }
-    setHints({ forCheck: node.lastGapCheck, ids })
+    if (ids.has(sourceClaimId)) { ids.delete(sourceClaimId) }
+    else { ids.add(sourceClaimId) }
+    setHints({ forCheck: node.lastUnderstandingCheck, ids })
   }
 
   return (
@@ -220,26 +220,26 @@ function SelectedNodePanel({
             </button>
           ))}
           <div className="ml-auto shrink-0">
-            <ClaimButton
-              claimedAt={node.understandingClaimedAt}
-              hasNotes={entries.explanations.length > 0}
-              checking={checkingGaps}
-              onClaim={startClaim}
-              onWithdraw={() => onClaim(node.id, false)}
+            <UnderstoodButton
+              understoodAt={node.understoodAt}
+              hasNotes={entries.notes.length > 0}
+              checking={checkingUnderstanding}
+              onCheck={startCheck}
+              onWithdraw={() => onMarkUnderstood(node.id, false)}
             />
           </div>
         </div>
-        {!node.understandingClaimedAt && (
-          <GapCheckBanner
-            gapError={gapError}
-            gapCheck={gapCheck}
+        {!node.understoodAt && (
+          <UnderstandingCheckBanner
+            checkError={understandingCheckError}
+            understandingCheck={understandingCheck}
             revealedHints={revealedHints}
-            checking={checkingGaps}
+            checking={checkingUnderstanding}
             onToggleHint={toggleHint}
             onOpenPassage={onOpenPassage}
-            onClaimAnyway={claimAnyway}
-            onRecheck={startClaim}
-            onDismiss={() => setDismissedGapCheck(node.lastGapCheck)}
+            onMarkUnderstoodAnyway={markUnderstoodAnyway}
+            onRecheck={startCheck}
+            onDismiss={() => setDismissedCheck(node.lastUnderstandingCheck)}
           />
         )}
       </div>
@@ -254,7 +254,7 @@ function SelectedNodePanel({
         busy={checks.busy}
         errors={checks.errors}
         onOpenPassage={onOpenPassage}
-        onCheck={checkExplanation}
+        onCheck={checkNote}
         onAnswer={answerQuestion}
         onRemove={(id) => void remove(tab, id)}
       />

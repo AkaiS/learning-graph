@@ -3,41 +3,41 @@ import { and, asc, eq, isNull } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
 import { parse } from 'node-html-parser'
 import { errorMessage } from '../shared/errorMessage.ts'
-import type { GapCheck, GapPassage, JudgedPassage } from '../shared/types.ts'
+import type { SourcePassage, UnderstandingCheck, UnderstandingCheckGap } from '../shared/types.ts'
 import { createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
 import { normalize } from './articleText.ts'
-import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './componentPrompts.ts'
+import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './sourceClaimPrompts.ts'
 import { db } from './db.ts'
 import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
 import type { Source } from './judge.ts'
-import { components, domainMembers, domains, explanations, nodes } from './schema.ts'
+import { domainMembers, domains, nodes, notes, sourceClaims } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
 // Bumped when the extraction contract changes so cached rows refresh automatically.
 const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v41-c2-sonnet+a2`
 
-type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
-type ComponentTier = 'core' | 'extended'
+type SourceClaimKind = 'identity' | 'rule' | 'boundary' | 'relation'
+type SourceClaimTier = 'core' | 'extended'
 
-interface RawComponent {
+interface RawSourceClaim {
   paragraphId: string
   quote: string
   atomicKnowledge?: Array<string>
   label: string
   statement: string
   subject: string
-  kind: ComponentKind
-  tier: ComponentTier
+  kind: SourceClaimKind
+  tier: SourceClaimTier
   why: string
 }
 
 interface CriticOutput {
   decisions: Array<{
     index: number
-    tier: ComponentTier
-    kind: ComponentKind
+    tier: SourceClaimTier
+    kind: SourceClaimKind
     statement: string
     why: string
   }>
@@ -163,7 +163,7 @@ const COVERAGE_SCHEMA = {
   additionalProperties: false,
 }
 
-type ComponentRow = typeof components.$inferSelect
+type SourceClaimRow = typeof sourceClaims.$inferSelect
 
 function domainContext(domainId: string | null, excludeNodeId: string): { name: string; siblings: Array<string> } | null {
   if (!domainId) { return null }
@@ -247,7 +247,7 @@ function renderSourceWithLinks(
 }
 
 interface InflightExtractHandle {
-  promise: Promise<Array<ComponentRow>>
+  promise: Promise<Array<SourceClaimRow>>
   controller: AbortController
   priority: AgentPriority
   promoteCurrent: (() => void) | null
@@ -256,7 +256,7 @@ interface InflightExtractHandle {
 
 interface InflightCoverageHandle {
   fingerprint: string
-  promise: Promise<GapCheck>
+  promise: Promise<UnderstandingCheck>
   controller: AbortController
   priority: AgentPriority
   promoteCurrent: (() => void) | null
@@ -265,17 +265,17 @@ interface InflightCoverageHandle {
   interactiveWaiters: number
 }
 
-// Deduplicate concurrent extractions and cache recent gap checks in memory so
-// background prefetching (on node creation / explanation save) makes "I understand this" instant.
+// Deduplicate concurrent extractions and cache recent Understanding Checks in memory so
+// background prefetching (on node creation / note save) makes "Check understanding" instant.
 const inflightExtract = new Map<string, InflightExtractHandle>()
-const coverageCache = new Map<string, { fingerprint: string; result: GapCheck }>()
+const coverageCache = new Map<string, { fingerprint: string; result: UnderstandingCheck }>()
 const inflightCoverage = new Map<string, InflightCoverageHandle>()
 
 function slotKey(nodeId: string, effectiveDomainId: string | null) {
   return `${nodeId}:${effectiveDomainId ?? ''}`
 }
 
-function coverageFingerprint(core: Array<ComponentRow>, own: Array<{ id: string; text: string }>) {
+function coverageFingerprint(core: Array<SourceClaimRow>, own: Array<{ id: string; text: string }>) {
   const cKey = core.map((c) => c.id).join(',')
   const eKey = own.map((e) => `${e.id}:${e.text}`).join('\u0000')
   return `${cKey}::${eKey}`
@@ -322,12 +322,12 @@ export function invalidateNode(nodeId: string) {
   }
 }
 
-// Load cached components for (node, domain, article revision), or extract and cache them.
-export async function ensureComponents(
+// Load cached Source Claims for (node, domain, article revision), or extract and cache them.
+export async function ensureSourceClaims(
   node: typeof nodes.$inferSelect,
   domainId: string | null,
   options?: { priority?: AgentPriority },
-): Promise<Array<ComponentRow>> {
+): Promise<Array<SourceClaimRow>> {
   const priority: AgentPriority = options?.priority ?? 'interactive'
   const scope = domainContext(domainId, node.id)
   const effectiveDomainId = scope ? domainId : null
@@ -350,7 +350,7 @@ export async function ensureComponents(
       this.promoteCurrent?.()
     },
   }
-  const run = extractOrLoadComponents(node, effectiveDomainId, scope, handle).finally(() => {
+  const run = extractOrLoadSourceClaims(node, effectiveDomainId, scope, handle).finally(() => {
     if (inflightExtract.get(key) === handle) { inflightExtract.delete(key) }
   })
   handle.promise = run
@@ -358,12 +358,12 @@ export async function ensureComponents(
   return run
 }
 
-async function extractOrLoadComponents(
+async function extractOrLoadSourceClaims(
   node: typeof nodes.$inferSelect,
   effectiveDomainId: string | null,
   scope: { name: string; siblings: Array<string> } | null,
   handle: InflightExtractHandle,
-): Promise<Array<ComponentRow>> {
+): Promise<Array<SourceClaimRow>> {
   const checkAborted = () => {
     if (handle.controller.signal.aborted) { throw createAbortError(handle.controller.signal.reason) }
   }
@@ -382,15 +382,15 @@ async function extractOrLoadComponents(
   const sources = await loadSources([title])
   checkAborted()
   const source = sources[0]
-  if (!source) { throw new Error('No source article to extract components from') }
+  if (!source) { throw new Error('No source article to extract Source Claims from') }
 
-  const domainMatch = effectiveDomainId ? eq(components.domainId, effectiveDomainId) : isNull(components.domainId)
+  const domainMatch = effectiveDomainId ? eq(sourceClaims.domainId, effectiveDomainId) : isNull(sourceClaims.domainId)
 
   const cached = db
     .select()
-    .from(components)
-    .where(and(eq(components.nodeId, node.id), domainMatch))
-    .orderBy(asc(components.rank))
+    .from(sourceClaims)
+    .where(and(eq(sourceClaims.nodeId, node.id), domainMatch))
+    .orderBy(asc(sourceClaims.rank))
     .all()
 
   if (
@@ -413,19 +413,19 @@ async function extractOrLoadComponents(
   const basePrompt = `Target concept: "${node.term}"\n${domainLine}\n${renderSourceWithLinks(source, hatnotes, paragraphLinks)}`
 
   let feedback = ''
-  let grounded: Array<RawComponent & { passage: JudgedPassage }> = []
+  let grounded: Array<RawSourceClaim & { sourcePassage: SourcePassage }> = []
   for (let attempt = 0; attempt < 2; attempt++) {
     checkAborted()
-    const raw = await askAgent<{ components: Array<RawComponent> }>(
+    const raw = await askAgent<{ components: Array<RawSourceClaim> }>(
       EXTRACT_SYSTEM,
       EXTRACT_SCHEMA,
       basePrompt + feedback,
       JUDGE_MODEL,
       agentOpts(),
     )
-    const checked = raw.components.map((c) => ({ ...c, passage: locatePassage(c.paragraphId, c.quote, sources) }))
-    const bad = checked.filter((c) => !c.passage)
-    grounded = checked.filter((c): c is RawComponent & { passage: JudgedPassage } => !!c.passage)
+    const checked = raw.components.map((c) => ({ ...c, sourcePassage: locatePassage(c.paragraphId, c.quote, sources) }))
+    const bad = checked.filter((c) => !c.sourcePassage)
+    grounded = checked.filter((c): c is RawSourceClaim & { sourcePassage: SourcePassage } => !!c.sourcePassage)
     if (bad.length === 0) { break }
     feedback = `\n\nThese quotes were not found verbatim in the article:\n${bad
       .map((b) => `- [${b.paragraphId}] ${b.quote}`)
@@ -433,7 +433,7 @@ async function extractOrLoadComponents(
   }
 
   checkAborted()
-  if (grounded.length === 0) { throw new Error('Could not extract grounded components from the article') }
+  if (grounded.length === 0) { throw new Error('Could not extract grounded Source Claims from the article') }
 
   // Stage 1B (Sonnet): Precision Critic audits the full contrastive candidate pool without initial_tier/why bias.
   const criticDomainLine = scope ? `Active domain: ${scope.name}\n` : ''
@@ -445,7 +445,7 @@ async function extractOrLoadComponents(
     .join('\n\n')}`
   const criticOut = await askAgent<CriticOutput>(CRITIC_SYSTEM, CRITIC_SCHEMA, criticPrompt, FAST_MODEL, agentOpts())
   checkAborted()
-  const ordered: Array<RawComponent & { passage: JudgedPassage }> = []
+  const ordered: Array<RawSourceClaim & { sourcePassage: SourcePassage }> = []
   const seen = new Set<number>()
   for (const d of criticOut.decisions) {
     if (d.index < 0 || d.index >= grounded.length || seen.has(d.index)) { continue }
@@ -482,7 +482,7 @@ async function extractOrLoadComponents(
 
   checkAborted()
   const createdAt = new Date().toISOString()
-  const rows: Array<ComponentRow> = ordered.map((c, rank) => ({
+  const rows: Array<SourceClaimRow> = ordered.map((c, rank) => ({
     id: randomUUID(),
     nodeId: node.id,
     domainId: effectiveDomainId,
@@ -495,14 +495,14 @@ async function extractOrLoadComponents(
     statement: c.statement,
     atomicKnowledge: c.atomicKnowledge ?? [],
     why: c.why,
-    passage: c.passage,
+    sourcePassage: c.sourcePassage,
     model: EXTRACT_MODEL_TAG,
     createdAt,
   }))
 
   // Replace any stale cached rows for this (node, domain) pair.
-  db.delete(components).where(and(eq(components.nodeId, node.id), domainMatch)).run()
-  for (const row of rows) { db.insert(components).values(row).run() }
+  db.delete(sourceClaims).where(and(eq(sourceClaims.nodeId, node.id), domainMatch)).run()
+  for (const row of rows) { db.insert(sourceClaims).values(row).run() }
   invalidateCoverage(node.id)
   return rows
 }
@@ -512,7 +512,7 @@ function attachCoverageWaiter(
   handle: InflightCoverageHandle,
   priority: AgentPriority,
   signal?: AbortSignal,
-): Promise<GapCheck> {
+): Promise<UnderstandingCheck> {
   if (priority === 'background') { return handle.promise }
   handle.interactiveWaiters++
   if (!signal) {
@@ -528,7 +528,7 @@ function attachCoverageWaiter(
     }
     return Promise.reject(createAbortError(signal.reason))
   }
-  return new Promise<GapCheck>((resolve, reject) => {
+  return new Promise<UnderstandingCheck>((resolve, reject) => {
     let released = false
     const release = () => {
       if (released) { return }
@@ -558,13 +558,13 @@ function attachCoverageWaiter(
   })
 }
 
-// Check which core components of a node are not yet covered by the learner's explanations.
-// Returns passage pointers (and an on-demand non-spoiler hint for partial gaps).
-export async function checkNodeGaps(
+// Check which Core Knowledge Source Claims of a node are not yet covered by the learner's notes.
+// Returns Source Passage pointers (and an on-demand non-spoiler hint for partial gaps).
+export async function checkNodeUnderstanding(
   nodeId: string,
   domainId: string | null,
   options?: { priority?: AgentPriority; signal?: AbortSignal },
-): Promise<GapCheck> {
+): Promise<UnderstandingCheck> {
   const priority: AgentPriority = options?.priority ?? 'interactive'
   const signal = options?.signal
   if (signal?.aborted) { throw createAbortError(signal.reason) }
@@ -574,18 +574,18 @@ export async function checkNodeGaps(
 
   const own = db
     .select()
-    .from(explanations)
-    .where(eq(explanations.nodeId, nodeId))
-    .orderBy(asc(explanations.createdAt))
+    .from(notes)
+    .where(eq(notes.nodeId, nodeId))
+    .orderBy(asc(notes.createdAt))
     .all()
-  if (own.length === 0) { throw new Error('Write a note before checking for gaps') }
+  if (own.length === 0) { throw new Error('Write a note before checking understanding') }
 
   const scope = domainContext(domainId, node.id)
   const effectiveDomainId = scope ? domainId : null
   const key = slotKey(node.id, effectiveDomainId)
 
   // Shared extraction stays durable on HTTP disconnect; only this caller stops waiting.
-  const all = await raceSignal(ensureComponents(node, effectiveDomainId, { priority }), signal)
+  const all = await raceSignal(ensureSourceClaims(node, effectiveDomainId, { priority }), signal)
   const core = all.filter((c) => c.tier === 'core')
   if (core.length === 0) { return { totalCore: 0, coveredCount: 0, gaps: [] } }
 
@@ -600,9 +600,9 @@ export async function checkNodeGaps(
     return attachCoverageWaiter(key, pending, priority, signal)
   }
 
-  const compList = core
+  const claimList = core
     .map((c, i) => {
-      const { quote } = c.passage
+      const { quote } = c.sourcePassage
       const atoms = Array.isArray(c.atomicKnowledge)
         ? c.atomicKnowledge.map((a) => a.trim()).filter(Boolean)
         : []
@@ -611,15 +611,15 @@ export async function checkNodeGaps(
       return `[${i}] (${c.kind}) ${c.label}\n    atomicKnowledge checklist (grade STRICTLY against these):\n${checklistLines}\n    Context only (do not require details omitted from the checklist above):\n      Summary: ${c.statement}\n      Source quote: "${quote}"`
     })
     .join('\n')
-  const expList = own.map((e, i) => `(${i + 1}) ${e.text}`).join('\n\n')
+  const noteList = own.map((e, i) => `(${i + 1}) ${e.text}`).join('\n\n')
   const prompt = `Target concept: "${node.term}"
 
 <core_components>
-${compList}
+${claimList}
 </core_components>
 
 <learner_explanations>
-${expList}
+${noteList}
 </learner_explanations>`
 
   const controller = new AbortController()
@@ -652,7 +652,7 @@ ${expList}
 
     const resultByIndex = new Map(out.results.map((r) => [r.index, r]))
     let coveredCount = 0
-    const gaps: Array<GapPassage> = []
+    const gaps: Array<UnderstandingCheckGap> = []
     core.forEach((c, i) => {
       const entry = resultByIndex.get(i)
       const status = entry?.status ?? 'uncovered'
@@ -660,13 +660,13 @@ ${expList}
         coveredCount++
       } else {
         const hint = status === 'partial' && entry?.hint?.trim() ? entry.hint.trim() : undefined
-        const gap: GapPassage = { componentId: c.id, status, passage: c.passage }
+        const gap: UnderstandingCheckGap = { sourceClaimId: c.id, status, sourcePassage: c.sourcePassage }
         if (hint) { gap.hint = hint }
         gaps.push(gap)
       }
     })
 
-    const result: GapCheck = { totalCore: core.length, coveredCount, gaps }
+    const result: UnderstandingCheck = { totalCore: core.length, coveredCount, gaps }
     if (!handle.controller.signal.aborted) {
       coverageCache.set(key, { fingerprint: fp, result })
     }
@@ -681,19 +681,19 @@ ${expList}
 }
 
 // Best-effort background extraction when a node gets an article.
-export function prefetchComponents(nodeId: string, domainId: string | null): void {
+export function prefetchSourceClaims(nodeId: string, domainId: string | null): void {
   const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
   if (!node?.articleTitle) { return }
-  void ensureComponents(node, domainId, { priority: 'background' }).catch((error: unknown) => {
+  void ensureSourceClaims(node, domainId, { priority: 'background' }).catch((error: unknown) => {
     if (isAbortError(error)) { return }
-    warning('[components] background extract failed for "{term}": {error}', { term: node.term, error: errorMessage(error) })
+    warning('[sourceClaims] background extract failed for "{term}": {error}', { term: node.term, error: errorMessage(error) })
   })
 }
 
-// Best-effort background coverage check when an explanation is added/changed.
-export function prefetchGapCheck(nodeId: string, domainId: string | null): void {
-  void checkNodeGaps(nodeId, domainId, { priority: 'background' }).catch((error: unknown) => {
+// Best-effort background Understanding Check when a note is added/changed.
+export function prefetchUnderstandingCheck(nodeId: string, domainId: string | null): void {
+  void checkNodeUnderstanding(nodeId, domainId, { priority: 'background' }).catch((error: unknown) => {
     if (isAbortError(error)) { return }
-    warning('[components] background gap check failed for {nodeId}: {error}', { nodeId, error: errorMessage(error) })
+    warning('[sourceClaims] background understanding check failed for {nodeId}: {error}', { nodeId, error: errorMessage(error) })
   })
 }

@@ -6,85 +6,85 @@ A personal study workspace where learners map concepts from Wikipedia into a gra
 
 ### Graph
 
-**Concept**:
+**Concept Node**:
 A single subject on the graph, anchored to one source article.
-_Avoid_: Topic, item, page
+_Avoid_: Concept, topic, item, page
 
 **Concept Edge**:
-A relationship between two Concepts — discovered from source articles or created by the learner — whose meaning is always defined by the learner in their own words.
+A relationship between two Concept Nodes — discovered from source articles or created by the learner — whose meaning is always defined by the learner in their own words.
 _Avoid_: Connection, link, relation
 
 **Concept Prerequisite**:
-A directed dependency between two Concepts ("A is a prerequisite of B") meaning B cannot be understood without A; distinct from a learner-authored Concept Edge.
+A directed dependency between two Concept Nodes ("A is a prerequisite of B") meaning B cannot be understood without A; distinct from a learner-authored Concept Edge.
 _Avoid_: Parent, dependency, upstream edge
 
-**Concept Domain**:
-A scoped subject area defined by a center Concept and its member Concepts. A Concept can belong to more than one Concept Domain.
-_Avoid_: Domain, topic group, category
+**Domain**:
+A scoped subject area defined by a center Concept Node and its member Concept Nodes. A Concept Node can belong to more than one Domain.
+_Avoid_: Concept domain, topic group, category
 
 **Series**:
-The subjects a source article's "Part of a series on" sidebars link to, used to identify which Concepts belong to a Concept Domain.
+The subjects a source article's "Part of a series on" sidebars link to, used to identify which Concept Nodes belong to a Domain.
 _Avoid_: Sidebar, category, tag
 
 **Boundary Concept**:
-A member of a Concept Domain whose source article belongs to other Series rather than the Concept Domain's center, joining the Concept Domain to another subject.
+A member of a Domain whose source article belongs to other Series rather than the Domain's center, joining the Domain to another subject.
 _Avoid_: Bridge node, edge concept
 
 **Outer Fringe**:
-Unmastered Concepts whose Concept Prerequisites are all mastered — the frontier of what is ready to learn next.
+Unmastered Concept Nodes whose Concept Prerequisites are all mastered — the frontier of what is ready to learn next.
 _Avoid_: Unlocked nodes, next up, frontier
 
 ### Article Decomposition
 
-**Knowledge Statement**:
-One discrete, load-bearing unit of knowledge extracted from a Concept's source article, classified by tier (Core Knowledge or Extended Knowledge) and kind (identity, rule, boundary, or relation).
-_Avoid_: Knowledge component, component, fact, nugget, bullet, point
+**Source Claim**:
+One discrete, load-bearing unit of knowledge extracted from a Concept Node's source article, classified by tier (Core Knowledge or Extended Knowledge) and kind (identity, rule, boundary, or relation).
+_Avoid_: Knowledge component, component, knowledge statement, fact, nugget, bullet, point
 
 **Core Knowledge**:
-The minimum conceptual foundation of a Concept itself needed to build downstream Concepts on top of it.
+The minimum conceptual foundation of a Concept Node itself needed to build downstream Concept Nodes on top of it.
 _Avoid_: Required, basic, essential
 
 **Extended Knowledge**:
-Deeper, secondary, or downstream Knowledge Statements — such as applications, history, advanced regimes, sub-parts, or relations to other Concepts — outside the foundational core.
+Deeper, secondary, or downstream Source Claims — such as applications, history, advanced regimes, sub-parts, or relations to other Concept Nodes — outside the foundational core.
 _Avoid_: Optional, extra, advanced
 
 **Atomic Knowledge**:
-An indivisible, load-bearing clause inside a Knowledge Statement that must be present for that Knowledge Statement to be complete.
+An indivisible, load-bearing clause inside a Source Claim that must be present for that Source Claim to be complete.
 _Avoid_: Micro-nugget, nugget, facet, sub-fact, qualifier
 
-**Grounding Span**:
-A verbatim span of text copied from a single paragraph of a source article, serving as the inspectable evidence for a Knowledge Statement, Note Verdict, or answered question.
-_Avoid_: Passage, quote, snippet, citation, excerpt
+**Source Passage**:
+A verbatim span of text copied from a single paragraph of a source article, serving as the inspectable evidence for a Source Claim, Note Judgment, or answered question.
+_Avoid_: Grounding span, passage, quote, snippet, citation, excerpt
 
 ### Learning Loop
 
 **Note**:
-An append-only statement the learner writes while reading to capture what they understand about a Concept in their own words; may span one or multiple ideas.
+An append-only statement the learner writes while reading to capture what they understand about a Concept Node in their own words; may span one or multiple ideas.
 _Avoid_: Explanation, answer, entry, comment
 
-**Note Verdict**:
-A truthfulness check on a single Note or Concept Edge (correct, partially correct, incorrect, or not addressed), backed only by Grounding Spans with no prose justification.
-_Avoid_: Explanation verdict, grade, score, judgment
+**Note Judgment**:
+A truthfulness check on a single Note or Concept Edge (correct, partially correct, incorrect, or not addressed), backed only by Source Passages with no prose justification.
+_Avoid_: Note verdict, explanation verdict, grade, score
 
-**Gap Check**:
-A completeness check comparing all of a learner's Notes for a Concept against a target group of Knowledge Statements (currently Core Knowledge), returning only Grounding Span pointers for uncovered or partial items with no spoilers.
-_Avoid_: Coverage check, completeness check, audit
+**Understanding Check**:
+A completeness check comparing all of a learner's Notes for a Concept Node against a target group of Source Claims (currently Core Knowledge), returning only Source Passage pointers for uncovered or partial items with no spoilers.
+_Avoid_: Gap check, coverage check, completeness check, audit
 
 **Hint**:
-An opt-in, non-spoiler question shown only on a partial Gap Check item to point the learner toward missing Atomic Knowledge without giving away the answer.
+An opt-in, non-spoiler question shown only on a partial Understanding Check item to point the learner toward missing Atomic Knowledge without giving away the answer.
 _Avoid_: Nudge, clue, spoiler, feedback
 
-**Understanding Claim**:
-The learner's explicit declaration that they understand a Concept for a particular level or group of Knowledge Statements (currently Core Knowledge, with Extended Knowledge categories planned), unlocking Practice Challenges and cleared if a Challenge fails.
-_Avoid_: Mastered, completed, verified
+**Marked Understood**:
+The learner's state on a Concept Node indicating they are satisfied with their current level of understanding for a target group of Source Claims (currently Core Knowledge, with Extended Knowledge categories planned) and ready to move on; unlocks Practice Challenges and is cleared if a Challenge fails.
+_Avoid_: Understanding claim, mastered, completed, verified
 
 **Challenge**:
-A spaced-repetition retrieval test (recall, articulate, or apply) on a Concept with an Understanding Claim or a defined Concept Edge.
+A spaced-repetition retrieval test (recall, articulate, or apply) on a Concept Node that is Marked Understood or a defined Concept Edge.
 _Avoid_: Quiz, question, test
 
 **Mastery**:
-Proven retention of a Concept or Concept Edge across Challenges over time (untested, recalled, articulated, applied).
-_Avoid_: Understood, claimed, learned
+Proven retention of a Concept Node or Concept Edge across Challenges over time (untested, recalled, articulated, applied).
+_Avoid_: Marked understood, claimed, learned
 
 ### Evaluation
 

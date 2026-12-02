@@ -1,6 +1,6 @@
 import { BookOpenIcon, LoaderIcon, ScaleIcon } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
-import type { JudgedPassage, Judgment, Verdict } from '@/api'
+import type { Judgment, SourcePassage, Verdict } from '@/api'
 import { Button } from '@/components/ui/button'
 import { MathText } from '@/components/MathText'
 import { cn } from '@/lib/utils'
@@ -41,14 +41,14 @@ export function JudgmentView({
         <span className={cn('rounded px-1.5 py-0.5 font-medium', v.className)}>{v.label}</span>
         {stale && <span className="text-muted-foreground">Checked an earlier version of this text</span>}
       </div>
-      {judgment.passages.map((p, i) => (
+      {judgment.sourcePassages.map((p, i) => (
         <PassageQuote key={i} passage={p} onOpen={onOpenPassage} />
       ))}
     </div>
   )
 }
 
-export function PassageQuote({ passage, onOpen }: { passage: JudgedPassage; onOpen: (t: PassageTarget) => void }) {
+export function PassageQuote({ passage, onOpen }: { passage: SourcePassage; onOpen: (t: PassageTarget) => void }) {
   return (
     <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground">
       “<MathText text={passage.quote} />”

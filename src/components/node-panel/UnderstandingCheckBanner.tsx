@@ -1,29 +1,29 @@
 import { BookOpenIcon, CheckCircle2Icon, LightbulbIcon, Loader2Icon, XIcon } from 'lucide-react'
-import type { GapCheck } from '@/api'
+import type { UnderstandingCheck } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Understood + Withdraw once claimed, otherwise I understand this (which runs the gap check).
-export function ClaimButton({
-  claimedAt,
+// Understood + Withdraw once marked understood, otherwise Check understanding (runs an Understanding Check).
+export function UnderstoodButton({
+  understoodAt,
   hasNotes,
   checking,
-  onClaim,
+  onCheck,
   onWithdraw,
 }: {
-  claimedAt: string | null
+  understoodAt: string | null
   hasNotes: boolean
   checking: boolean
-  onClaim: () => void
+  onCheck: () => void
   onWithdraw: () => void
 }) {
-  if (claimedAt) {
+  if (understoodAt) {
     return (
       <span
         className={cn('flex items-center gap-1 rounded-md py-0.5 pr-0.5 pl-1.5 text-xs', VERDICTS.correct.className)}
-        title={`Claimed ${new Date(claimedAt).toLocaleDateString()}. Practice tests the claim.`}
+        title={`Marked understood ${new Date(understoodAt).toLocaleDateString()}. Practice tests your understanding.`}
       >
         <CheckCircle2Icon className="size-3.5" /> Understood
         <Button
@@ -42,11 +42,11 @@ export function ClaimButton({
       size="sm"
       className="h-6 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
       disabled={!hasNotes || checking}
-      onClick={onClaim}
+      onClick={onCheck}
       title={
         !hasNotes
           ? 'Write a note first.'
-          : 'Claim it when your notes add up. Challenges start after a claim.'
+          : 'Check whether your notes cover the Core Knowledge. Challenges unlock once marked understood.'
       }
     >
       {checking ? (
@@ -54,72 +54,72 @@ export function ClaimButton({
       ) : (
         <CheckCircle2Icon className="size-3.5" />
       )}
-      {checking ? 'Checking…' : 'I understand this'}
+      {checking ? 'Checking…' : 'Check understanding'}
     </Button>
   )
 }
 
-// The failed gap check's error, or the article parts the notes don't cover yet.
-export function GapCheckBanner({
-  gapError,
-  gapCheck,
+// The failed Understanding Check's error, or the article parts the notes don't cover yet.
+export function UnderstandingCheckBanner({
+  checkError,
+  understandingCheck,
   revealedHints,
   checking,
   onToggleHint,
   onOpenPassage,
-  onClaimAnyway,
+  onMarkUnderstoodAnyway,
   onRecheck,
   onDismiss,
 }: {
-  gapError: string | null
-  gapCheck: GapCheck | null
-  // componentIds whose hint is shown.
+  checkError: string | null
+  understandingCheck: UnderstandingCheck | null
+  // sourceClaimIds whose hint is shown.
   revealedHints: Set<string>
   checking: boolean
-  onToggleHint: (componentId: string) => void
+  onToggleHint: (sourceClaimId: string) => void
   onOpenPassage: (target: PassageTarget) => void
-  onClaimAnyway: () => void
+  onMarkUnderstoodAnyway: () => void
   onRecheck: () => void
   onDismiss: () => void
 }) {
-  if (!gapError && !(gapCheck && gapCheck.gaps.length > 0)) { return null }
+  if (!checkError && !(understandingCheck && understandingCheck.gaps.length > 0)) { return null }
   return (
     <div className="mt-1 space-y-1.5 text-xs text-muted-foreground">
-      {gapError && (
+      {checkError && (
         <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1.5 text-destructive">
-          <span className="flex-1">{gapError}</span>
-          <Button size="sm" variant="outline" className="h-6 px-2 text-xs text-foreground" onClick={onClaimAnyway}>
-            Claim anyway
+          <span className="flex-1">{checkError}</span>
+          <Button size="sm" variant="outline" className="h-6 px-2 text-xs text-foreground" onClick={onMarkUnderstoodAnyway}>
+            Mark understood anyway
           </Button>
         </div>
       )}
-      {gapCheck && gapCheck.gaps.length > 0 && (
+      {understandingCheck && understandingCheck.gaps.length > 0 && (
         <div className="space-y-1.5 rounded-md border bg-amber-50/70 p-2 text-foreground dark:bg-amber-950/30">
           <div className="flex items-start gap-2">
             <p className="flex-1 text-xs">
               <span className="font-medium">
-                {gapCheck.gaps.length === 1
+                {understandingCheck.gaps.length === 1
                   ? '1 part of the article isn’t covered yet.'
-                  : `${gapCheck.gaps.length} parts of the article aren’t covered yet.`}
+                  : `${understandingCheck.gaps.length} parts of the article aren’t covered yet.`}
               </span>{' '}
               <span className="text-muted-foreground">
-                Jump to a passage to read it, or claim anyway.
+                Jump to a Source Passage to read it, or mark understood anyway.
               </span>
             </p>
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground"
               onClick={onDismiss}
-              aria-label="Dismiss gap check"
+              aria-label="Dismiss understanding check"
             >
               <XIcon className="size-3.5" />
             </button>
           </div>
           <div className="flex flex-wrap gap-1">
-            {gapCheck.gaps.map((g, idx) => {
-              const hintOpen = revealedHints.has(g.componentId)
+            {understandingCheck.gaps.map((g, idx) => {
+              const hintOpen = revealedHints.has(g.sourceClaimId)
               return (
-                <div key={g.componentId} className="inline-flex items-center">
+                <div key={g.sourceClaimId} className="inline-flex items-center">
                   <Button
                     size="sm"
                     variant="outline"
@@ -127,12 +127,12 @@ export function GapCheckBanner({
                       'h-6 gap-1 bg-background px-2 text-xs font-normal',
                       g.status === 'partial' && g.hint && 'rounded-r-none border-r-0',
                     )}
-                    onClick={() => onOpenPassage(g.passage)}
-                    title={`Highlight this passage in ${g.passage.articleTitle} › ${g.passage.sectionTitle}`}
+                    onClick={() => onOpenPassage(g.sourcePassage)}
+                    title={`Highlight this passage in ${g.sourcePassage.articleTitle} › ${g.sourcePassage.sectionTitle}`}
                   >
                     <BookOpenIcon className="size-3 text-muted-foreground" />
                     <span>
-                      {idx + 1}. {g.passage.sectionTitle}
+                      {idx + 1}. {g.sourcePassage.sectionTitle}
                     </span>
                     {g.status === 'partial' && (
                       <span className="text-[10px] text-muted-foreground">(partial)</span>
@@ -146,7 +146,7 @@ export function GapCheckBanner({
                         'h-6 gap-1 rounded-l-none bg-background px-1.5 text-[11px] font-normal text-muted-foreground hover:text-foreground',
                         hintOpen && 'bg-amber-100/80 text-foreground dark:bg-amber-900/40',
                       )}
-                      onClick={() => onToggleHint(g.componentId)}
+                      onClick={() => onToggleHint(g.sourceClaimId)}
                       aria-expanded={hintOpen}
                       title={hintOpen ? 'Hide hint' : 'Show a non-spoiler hint for what is missing'}
                     >
@@ -158,11 +158,11 @@ export function GapCheckBanner({
               )
             })}
           </div>
-          {gapCheck.gaps.some((g) => g.hint && revealedHints.has(g.componentId)) && (
+          {understandingCheck.gaps.some((g) => g.hint && revealedHints.has(g.sourceClaimId)) && (
             <div className="space-y-1 rounded border border-amber-200/80 bg-background/80 px-2 py-1.5 text-xs dark:border-amber-800/50">
-              {gapCheck.gaps.map((g, idx) =>
-                g.hint && revealedHints.has(g.componentId) ? (
-                  <p key={g.componentId} className="text-foreground">
+              {understandingCheck.gaps.map((g, idx) =>
+                g.hint && revealedHints.has(g.sourceClaimId) ? (
+                  <p key={g.sourceClaimId} className="text-foreground">
                     <span className="font-medium text-muted-foreground">{idx + 1}.</span> {g.hint}
                   </p>
                 ) : null,
@@ -170,8 +170,8 @@ export function GapCheckBanner({
             </div>
           )}
           <div className="flex items-center gap-1.5 pt-0.5">
-            <Button size="sm" variant="outline" className="h-6 bg-background px-2 text-xs" onClick={onClaimAnyway}>
-              Claim anyway
+            <Button size="sm" variant="outline" className="h-6 bg-background px-2 text-xs" onClick={onMarkUnderstoodAnyway}>
+              Mark understood anyway
             </Button>
             <Button
               size="sm"
