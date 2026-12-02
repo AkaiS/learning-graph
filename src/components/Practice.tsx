@@ -361,8 +361,15 @@ function ChallengeView({
 function stageLine(before: MasteryStage, after: MasteryStage, passed: boolean, dueAt: string | null): string {
   const change =
     before === after ? `Stage: ${STAGE_LABEL[after]}` : `Stage: ${STAGE_LABEL[before]} → ${STAGE_LABEL[after]}`
-  if (!passed) { return `${change}. You can try again now.` }
   if (!dueAt) { return `${change}.` }
-  const days = Math.max(1, Math.round((new Date(dueAt).getTime() - Date.now()) / 86_400_000))
-  return `${change}. Next review in ${days} day${days === 1 ? '' : 's'}.`
+  const wait = untilDue(dueAt)
+  if (!passed) { return after === 'untested' || !wait ? `${change}. You can try again now.` : `${change}. You can try again in ${wait}.` }
+  return `${change}. Next review in ${wait ?? 'a moment'}.`
+}
+
+function untilDue(dueAt: string): string | null {
+  const minutes = Math.round((new Date(dueAt).getTime() - Date.now()) / 60_000)
+  if (minutes < 1) { return null }
+  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.round(minutes / 60), 'hour'] : [Math.round(minutes / 1440), 'day']
+  return `${n} ${unit}${n === 1 ? '' : 's'}`
 }

@@ -4,8 +4,6 @@ import { Hono } from 'hono'
 import type {
   Challenge,
   ChallengeMode,
-  Mastery,
-  MasteryStage,
   NodeStatus,
   Practice,
   PracticeItem,
@@ -19,91 +17,18 @@ import { displayTitle } from './articleLinks.ts'
 import { gradeAnswer, writeChallenge } from './challenge.ts'
 import type { ChallengeSubject } from './challenge.ts'
 import { db } from './db.ts'
+import { applyResult, nextChallenge, toMastery } from './mastery.ts'
+import type { MasteryRow } from './mastery.ts'
 import { prerequisiteDepth } from './prerequisite.ts'
 import { articleOpens, challenges, edges, judgments, mastery, nodes, notes } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 
-// Passing MODES[i] reaches STAGES[i + 1].
-const STAGES: Array<MasteryStage> = ['untested', 'recalled', 'articulated', 'applied']
-const MODES: Array<ChallengeMode> = ['recall', 'articulate', 'apply']
-// Days until the next review, by how many days in a row the stage has passed.
-const INTERVALS = [1, 3, 7, 21]
 const DAY_MS = 24 * 60 * 60 * 1000
-// Two passes closer together than this count as the same day.
-const SAME_DAY_MS = 20 * 60 * 60 * 1000
 
 const MODE_LABEL: Record<ChallengeMode, string> = {
   recall: 'Recall',
   articulate: 'Explain without key words',
   apply: 'What-if',
-}
-
-type MasteryRow = typeof mastery.$inferSelect
-
-function toMastery(row: MasteryRow): Mastery {
-  return { stage: row.stage, held: row.streak >= 2, dueAt: row.dueAt }
-}
-
-// The challenge to offer next, and whether it is a due review.
-//   No row: recall.
-//   Review date passed: the current stage's mode again (after a failure, the stage it dropped to).
-//   Stage held (passed on two days): the next stage's mode, available now.
-//   Otherwise: nothing until the review date.
-export function nextChallenge(row: MasteryRow | undefined, now = new Date()): { mode: ChallengeMode; due: boolean } | null {
-  if (!row) { return { mode: 'recall', due: false } }
-  const i = STAGES.indexOf(row.stage)
-  const due = new Date(row.dueAt) <= now
-  if (i === 0) { return { mode: 'recall', due } }
-  if (due) { return { mode: MODES[i - 1], due: true } }
-  if (row.streak >= 2 && i < STAGES.length - 1) { return { mode: MODES[i], due: false } }
-  return null
-}
-
-// The mastery row after a challenge.
-//   Pass of a higher stage: move up, review in 1 day.
-//   Pass of the current stage: on a new day the streak grows and the review interval lengthens.
-//   Fail: drop to the stage below the one tested, review now.
-export function applyResult(
-  row: MasteryRow | undefined,
-  kind: PracticeTargetKind,
-  id: string,
-  mode: ChallengeMode,
-  passed: boolean,
-  now = new Date(),
-): MasteryRow {
-  const target = MODES.indexOf(mode) + 1
-  const current = row ? STAGES.indexOf(row.stage) : 0
-  const base: MasteryRow = row ?? {
-    targetKind: kind,
-    targetId: id,
-    stage: 'untested',
-    streak: 0,
-    intervalDays: 1,
-    lastPassedAt: null,
-    dueAt: now.toISOString(),
-  }
-  if (!passed) {
-    return { ...base, stage: STAGES[Math.min(current, target - 1)], streak: 0, intervalDays: 1, dueAt: now.toISOString() }
-  }
-  let { streak, intervalDays } = base
-  let stage = base.stage
-  if (target > current) {
-    stage = STAGES[target]
-    streak = 1
-    intervalDays = INTERVALS[0]
-  } else if (target === current) {
-    const sameDay = base.lastPassedAt !== null && now.getTime() - new Date(base.lastPassedAt).getTime() < SAME_DAY_MS
-    streak = sameDay ? Math.max(streak, 1) : streak + 1
-    intervalDays = INTERVALS[Math.min(streak - 1, INTERVALS.length - 1)]
-  }
-  return {
-    ...base,
-    stage,
-    streak,
-    intervalDays,
-    lastPassedAt: now.toISOString(),
-    dueAt: new Date(now.getTime() + intervalDays * DAY_MS).toISOString(),
-  }
 }
 
 // Latest verdict for every judged note and edge, keyed "note:id" / "edge:id".

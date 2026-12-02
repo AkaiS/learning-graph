@@ -10,6 +10,7 @@ import type {
   UnderstandingCheck,
   Verdict,
 } from '../shared/types.ts'
+import type { DefaultSchedulerCard } from 'ts-fsrs'
 
 // The cached articles a judgment was made from.
 type JudgedSources = Array<{ title: string; revision: number | null }>
@@ -118,14 +119,23 @@ export const articleOpens = sqliteTable('article_opens', {
 export const mastery = sqliteTable(
   'mastery',
   {
-    targetKind: text('target_kind').notNull(), // 'node' | 'edge'
+    targetKind: text('target_kind').notNull().$type<PracticeTargetKind>(),
     targetId: text('target_id').notNull(),
     stage: text('stage').notNull().$type<MasteryStage>(),
     // Passes of the current stage on different days. 2 or more means the stage is held.
     streak: integer('streak').notNull(),
-    intervalDays: integer('interval_days').notNull(),
     lastPassedAt: text('last_passed_at'),
     dueAt: text('due_at').notNull(),
+    stability: real('stability').notNull(),
+    stabilityFast: real('stability_fast').notNull(),
+    difficulty: real('difficulty').notNull(),
+    reps: integer('reps').notNull(),
+    lapses: integer('lapses').notNull(),
+    state: integer('state').notNull().$type<DefaultSchedulerCard['state']>(),
+    scheduleStatus: text('schedule_status').notNull().$type<DefaultSchedulerCard['scheduleStatus']>(),
+    learningStep: integer('learning_step').notNull(),
+    scheduledDays: real('scheduled_days').notNull(),
+    lastReviewAt: text('last_review_at'),
   },
   (t) => [primaryKey({ columns: [t.targetKind, t.targetId] })],
 )

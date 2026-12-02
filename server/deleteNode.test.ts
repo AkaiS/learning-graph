@@ -7,6 +7,7 @@ import test from 'node:test'
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-delete-node-')), 'test.db')
 const { db } = await import('./db.ts')
 const { deleteNode } = await import('./deleteNode.ts')
+const { applyResult } = await import('./mastery.ts')
 const { challenges, edges, judgments, mastery, nodes, notes } = await import('./schema.ts')
 
 const at = '2026-01-01T00:00:00.000Z'
@@ -22,7 +23,7 @@ function judgment(id: string, targetKind: string, targetId: string) {
 }
 
 function practiced(targetKind: 'node' | 'edge', targetId: string) {
-  db.insert(mastery).values({ targetKind, targetId, stage: 'recalled', streak: 0, intervalDays: 1, dueAt: at }).run()
+  db.insert(mastery).values(applyResult(undefined, targetKind, targetId, 'recall', true, new Date(at))).run()
   db.insert(challenges)
     .values({ id: `ch-${targetId}`, targetKind, targetId, mode: 'recall', prompt: 'p', bannedWords: [], createdAt: at })
     .run()

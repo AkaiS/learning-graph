@@ -127,6 +127,13 @@
       "when": 1796172059853,
       "tag": "0017_remove_anchor_quotes",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796180660608,
+      "tag": "0018_fsrs_cards",
+      "breakpoints": true
     }
   ]
 }

@@ -115,6 +115,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/edges.mjs RUN_DIR` | | yes |
 | `journeys/reader.mjs RUN_DIR` | | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
+| `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
 | `journeys/phone.mjs RUN_DIR` | touch viewport; one Claude prefetch | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.
