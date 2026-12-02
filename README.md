@@ -4,7 +4,10 @@ v0: a Wikipedia reader pane and a concept graph. You add nodes and write your ow
 
 ## Run
 
+Requires Node 24 (`.nvmrc`). `npm install` refuses older versions.
+
 ```bash
+nvm use
 npm install
 npm run dev
 ```

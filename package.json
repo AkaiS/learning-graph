@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "build": "tsc -b && vite build",
@@ -39,7 +42,8 @@
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-resizable-panels": "^4.22.1"
+    "react-resizable-panels": "^4.22.1",
+    "ts-fsrs": "6.0.1"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",
