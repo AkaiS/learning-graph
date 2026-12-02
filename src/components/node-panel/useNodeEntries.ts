@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { EntryKind, NodeEntry, SourceAnchor } from '@/api'
+import type { EntryKind, NodeEntry } from '@/api'
 import { useChecks } from '@/components/Judgment'
 import { errorMessage } from '../../../shared/errorMessage'
 
@@ -89,13 +89,12 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
   }
 
   // Resolves true once the entry is saved, so the caller can clear its draft.
-  async function save(kind: EntryKind, text: string, anchor: SourceAnchor | null) {
+  async function save(kind: EntryKind, text: string) {
     try {
       const created = await api.createEntry(
         kind,
         nodeId,
         text,
-        anchor,
         kind === 'notes' ? activeDomainId : null,
       )
       setEntries((e) => ({ ...e, [kind]: [...e[kind], created] }))

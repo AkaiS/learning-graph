@@ -8,11 +8,8 @@ import { Input } from '@/components/ui/input'
 
 interface Props {
   node: GraphNode
-  // Other articles this node's notes and questions quote from.
-  cited: Array<string>
   readerTitle: string | null
   onRename: (id: string, term: string) => void
-  onOpenArticle: (title: string) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
   domainRow: ReactNode
@@ -21,10 +18,8 @@ interface Props {
 // The node panel's name line: concept name, Wikipedia article and the ⋯ menu.
 export function NodeHeader({
   node,
-  cited,
   readerTitle,
   onRename,
-  onOpenArticle,
   onOpenNodeArticle,
   onLinkArticle,
   domainRow,
@@ -74,22 +69,6 @@ export function NodeHeader({
             </p>
           )}
         </MenuSection>
-        {cited.length > 0 && (
-          <MenuSection title="Also cited">
-            <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-              {cited.map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  className="underline-offset-2 hover:text-foreground hover:underline"
-                  onClick={() => onOpenArticle(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </MenuSection>
-        )}
         <MenuSection title="Domains">{domainRow}</MenuSection>
       </NodeMenu>
     </div>

@@ -11,7 +11,7 @@ export interface ChallengeSubject {
   pair: [string, string] | null
   // The user's own notes on it: notes, or the edge definition.
   notes: Array<string>
-  // Quotes the user has already worked from (note anchors, judge Source Passages).
+  // Quotes the user has already worked from (judge Source Passages, past challenges).
   // apply challenges pick a passage outside these.
   usedQuotes: Array<string>
   articleTitles: Array<string>

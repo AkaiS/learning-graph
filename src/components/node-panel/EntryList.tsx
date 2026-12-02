@@ -1,6 +1,6 @@
-import { BookOpenIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { Trash2Icon } from 'lucide-react'
 import type { Ref } from 'react'
-import type { EntryKind, NodeEntry, SourceAnchor } from '@/api'
+import type { EntryKind, NodeEntry } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
@@ -44,19 +44,6 @@ export function EntryList({
       {items.map((x) => (
         <div key={x.id} data-entry-id={x.id} className="group rounded-md border p-3 text-sm">
           <p className="whitespace-pre-wrap"><MathText text={x.text} /></p>
-          {x.anchor && (
-            <blockquote className="mt-2 border-l-2 pl-2 text-xs text-muted-foreground">
-              “<MathText text={x.anchor.quote} />”
-              <button
-                type="button"
-                className="mt-1 flex items-center gap-1 hover:text-foreground"
-                onClick={() => x.anchor && onOpenPassage({ articleTitle: x.anchor.articleTitle, quote: x.anchor.quote })}
-              >
-                <BookOpenIcon className="size-3" />
-                {x.anchor.articleTitle} › {x.anchor.sectionTitle}
-              </button>
-            </blockquote>
-          )}
           {x.judgment && <JudgmentView judgment={x.judgment} currentClaim={x.text} onOpenPassage={onOpenPassage} />}
           {x.answer && (
             <div className="mt-2 space-y-1.5 rounded-md bg-muted/50 p-2">
@@ -107,29 +94,24 @@ export function EntryList({
   )
 }
 
-// The draft box under the list, with the passage the next entry will quote.
+// The draft box under the list.
 export function EntryComposer({
   draft,
   placeholder,
-  pendingAnchor,
   error,
   hidden,
   onDraftChange,
   onSave,
-  onClearAnchor,
 }: {
   draft: string
   placeholder: string
-  pendingAnchor: SourceAnchor | null
   error: string | null
   hidden: boolean
   onDraftChange: (draft: string) => void
   onSave: () => void
-  onClearAnchor: () => void
 }) {
   return (
     <div className={cn('space-y-2 border-t p-2', hidden && 'hidden')}>
-      {pendingAnchor && <AnchorChip anchor={pendingAnchor} onClear={onClearAnchor} />}
       {error && <p className="text-xs text-destructive">{error}</p>}
       <Textarea
         value={draft}
@@ -150,22 +132,6 @@ export function EntryComposer({
           Save
         </Button>
       </div>
-    </div>
-  )
-}
-
-export function AnchorChip({ anchor, onClear }: { anchor: SourceAnchor; onClear: () => void }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md bg-muted p-2 text-xs">
-      <div className="flex-1">
-        <div className="font-medium">
-          Attached: {anchor.articleTitle} › {anchor.sectionTitle}
-        </div>
-        <div className="line-clamp-2 text-muted-foreground">“<MathText text={anchor.quote} />”</div>
-      </div>
-      <button type="button" onClick={onClear} aria-label="Remove attached passage">
-        <XIcon className="size-3" />
-      </button>
     </div>
   )
 }

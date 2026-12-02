@@ -244,11 +244,10 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
       pair: null,
       notes: own.map((e) => e.text),
       usedQuotes: [
-        ...own.map((e) => e.anchorQuote).filter((q): q is string => !!q),
         ...own.flatMap((e) => verdicts.get(`note:${e.id}`)?.sourcePassages.map((p) => p.quote) ?? []),
         ...pastSources,
       ],
-      articleTitles: unique([article, ...own.map((e) => e.anchorArticleTitle)]),
+      articleTitles: article ? [article] : [],
     }
   }
 

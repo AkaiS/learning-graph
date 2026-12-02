@@ -120,6 +120,13 @@
       "when": 1796170000000,
       "tag": "0016_align_terminology",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796172059853,
+      "tag": "0017_remove_anchor_quotes",
+      "breakpoints": true
     }
   ]
 }
