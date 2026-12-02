@@ -34,7 +34,7 @@ try {
   let answerStarted = null
   let answerCalls = 0
 
-  await page.route('**/api/explanations/*/judge', async (route) => {
+  await page.route('**/api/notes/*/judge', async (route) => {
     judgeCalls += 1
     if (holdJudge && judgeGate) {
       judgeStarted?.resolve()
@@ -46,14 +46,14 @@ try {
       body: JSON.stringify({
         id: `j-${judgeCalls}`,
         verdict: holdJudge ? 'partially_correct' : 'correct',
-        passages: [],
+        sourcePassages: [],
         claim: NOTE,
         createdAt: new Date().toISOString(),
       }),
     })
   })
 
-  await page.route('**/api/nodes/*/check-gaps', async (route) => {
+  await page.route('**/api/nodes/*/check-understanding', async (route) => {
     gapCalls += 1
     gapStarted?.resolve()
     if (gapGate) {
@@ -67,9 +67,9 @@ try {
         coveredCount: 1,
         gaps: [
           {
-            componentId: 'comp-1',
+            sourceClaimId: 'comp-1',
             status: 'uncovered',
-            passage: {
+            sourcePassage: {
               articleTitle: 'Test Article',
               sectionTitle: 'Core Invariant Section',
               paragraphId: 'p1',
@@ -92,7 +92,7 @@ try {
       contentType: 'application/json',
       body: JSON.stringify({
         text: 'Because the store lives outside NodePanel.',
-        passages: [],
+        sourcePassages: [],
         answeredAt: new Date().toISOString(),
       }),
     })
@@ -111,10 +111,10 @@ try {
   await page.getByText('Correct', { exact: true }).waitFor()
 
   // --- Scenario 1: "I understand this" gap check across NodePanel unmount/remount ---
-  step('1. Start "I understand this" gap check and unmount NodePanel via To do tab')
+  step('1. Start "Check understanding" and unmount NodePanel via To do tab')
   gapGate = deferred()
   gapStarted = deferred()
-  await page.getByRole('button', { name: 'I understand this' }).click()
+  await page.getByRole('button', { name: 'Check understanding' }).click()
   await gapStarted.promise
   const checkingBtn = page.getByRole('button', { name: 'Checking…' })
   await checkingBtn.waitFor()
@@ -136,7 +136,7 @@ try {
   gapGate.resolve()
   await page.getByText('1 part of the article isn’t covered yet.').waitFor({ timeout: 5000 })
   await page.getByRole('button', { name: /Core Invariant Section/ }).waitFor({ timeout: 5000 })
-  expect(gapCalls === 1, `Expected 1 check-gaps call, saw ${gapCalls}`)
+  expect(gapCalls === 1, `Expected 1 check-understanding call, saw ${gapCalls}`)
   await s.capture('gap-check-resolved-in-panel')
 
   // --- Scenario 2: Note Check ("Check") across NodePanel unmount/remount ---
