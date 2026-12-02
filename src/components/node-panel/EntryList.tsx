@@ -6,7 +6,7 @@ import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
+import { cn, isSubmitEnter } from '@/lib/utils'
 
 // The open tab's notes or questions.
 export function EntryList({
@@ -81,7 +81,7 @@ export function EntryList({
             <Button
               size="icon"
               variant="ghost"
-              className="size-6 opacity-0 group-hover:opacity-100"
+              className="size-6 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
               onClick={() => onRemove(x.id)}
               aria-label="Delete"
             >
@@ -117,8 +117,7 @@ export function EntryComposer({
         value={draft}
         onChange={(e) => onDraftChange(e.target.value)}
         onKeyDown={(e) => {
-          // Enter saves; Shift+Enter adds a line break. Skip while an IME is composing.
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (isSubmitEnter(e)) {
             e.preventDefault()
             onSave()
           }
@@ -127,7 +126,7 @@ export function EntryComposer({
         className="max-h-60 min-h-20"
       />
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">Enter to save · Shift+Enter for a new line</span>
+        <span className="text-xs text-muted-foreground pointer-coarse:invisible">Enter to save · Shift+Enter for a new line</span>
         <Button size="sm" onClick={onSave} disabled={!draft.trim()}>
           Save
         </Button>

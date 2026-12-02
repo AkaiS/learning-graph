@@ -21,16 +21,16 @@ export function FeedbackButton({ getContext }: { getContext: () => FeedbackConte
   useEffect(() => {
     if (!open) { return }
     api.listFeedback().then(setIssues, () => setIssues(null))
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (boxRef.current && !e.composedPath().includes(boxRef.current)) { setOpen(false) }
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(false) }
     }
-    document.addEventListener('mousedown', onDown)
+    document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
@@ -64,7 +64,7 @@ export function FeedbackButton({ getContext }: { getContext: () => FeedbackConte
         Feedback
       </Button>
       {open && (
-        <div className="absolute top-full right-0 z-50 mt-1 flex w-96 flex-col gap-2 rounded-md border bg-background p-3 shadow-lg">
+        <div className="absolute top-full right-0 z-50 mt-1 flex w-[min(24rem,calc(100vw-1rem))] flex-col gap-2 rounded-md border bg-background p-3 shadow-lg">
           <Textarea
             autoFocus
             className="max-h-60 min-h-24 text-sm"

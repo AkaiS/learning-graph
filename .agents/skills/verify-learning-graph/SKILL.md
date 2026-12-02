@@ -57,7 +57,10 @@ The required capability is a browser control that can navigate, fill fields, cli
 ```bash
 node $S/journeys/concept-notes.mjs "$RUN_DIR"
 node $S/journeys/feedback.mjs "$RUN_DIR"
+node $S/journeys/phone.mjs "$RUN_DIR"
 ```
+
+`phone.mjs` drives the phone layout. Pass page options such as a touch viewport as the third argument to `session()` in `scripts/lib.mjs`.
 
 Exit code 0 means every expectation held. `evidence/<feature>/journey.log` ends with `RESULT pass` or `RESULT fail`. On a failure the script saves `NN-failure.png` and `NN-failure.aria.yml`.
 
@@ -112,5 +115,6 @@ ls "$RUN_DIR/evidence"
 | `journeys/edges.mjs RUN_DIR` | | yes |
 | `journeys/reader.mjs RUN_DIR` | | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
+| `journeys/phone.mjs RUN_DIR` | touch viewport; one Claude prefetch | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

@@ -538,7 +538,7 @@ app.route('/', practiceRoutes)
 
 const port = Number(process.env.API_PORT ?? 3001)
 // oxlint-disable-next-line no-console -- startup message telling the developer where the API is listening
-const server = serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}`))
+const server = serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? '127.0.0.1' }, () => console.log(`API listening on http://localhost:${port}`))
 
 function shutdown(signal: string) {
   agentLimiter.abortAll(`Server shutting down (${signal})`)

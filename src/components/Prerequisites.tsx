@@ -68,7 +68,7 @@ export function PrerequisitesView({
                 <button type="button" className="font-medium hover:underline" onClick={() => onSelectNode(id)}>
                   {term}
                 </button>
-                <span className="flex gap-0.5 opacity-0 group-hover:opacity-100">
+                <span className="flex gap-0.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
                   {r.status === 'confirmed' && (
                     <Button
                       size="icon"

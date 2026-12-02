@@ -1,6 +1,6 @@
 import { Background, Controls, MarkerType, Panel, ReactFlow, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore } from '@xyflow/react'
 import type { Connection, Edge, EdgeChange, Node, NodeChange } from '@xyflow/react'
-import { SparklesIcon } from 'lucide-react'
+import { PlusIcon, SparklesIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
@@ -10,7 +10,7 @@ import { forceLayout } from '@/lib/forceLayout'
 import { radialLayout } from '@/lib/radialLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, confirmNodeDelete } from '@/lib/utils'
 
 interface Props {
   // The domain's members (or every node when domain is null) and the edges between them.
@@ -39,9 +39,18 @@ interface Props {
   onConnect: (sourceId: string, targetId: string) => void
   onDeleteNodes: (ids: Array<string>) => void
   onDeleteEdges: (ids: Array<string>) => void
-  // Told when the user switches between the 'edges' and 'prerequisites' views.
-  onViewChange?: (view: 'edges' | 'prerequisites') => void
+  // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
+  // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
+  // The rows are computed, not saved, so switching back restores the saved positions.
+  view: GraphView
+  onViewChange: (view: GraphView) => void
+  phone?: { onShowPanel: () => void }
 }
+
+export type GraphView = 'edges' | 'prerequisites'
+
+const MIN_ZOOM = 0.2
+const PHONE_MIN_ZOOM = 0.05
 
 const edgeTypes = { floating: FloatingEdge }
 
@@ -60,19 +69,18 @@ declare module 'react' {
 const pair = (p: Prerequisite) => ({ source: p.prerequisiteId, target: p.dependentId })
 
 export function GraphPane(props: Props) {
-  const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId } = props
+  const { nodes, edges, domain, prerequisites, status, mastery, selectedId, selectedEdgeId, view } = props
   const [rfNodes, setRfNodes] = useState<Array<Node>>([])
   const [rfEdges, setRfEdges] = useState<Array<Edge>>([])
   const [term, setTerm] = useState('')
+  const { phone } = props
+  const [addRowOpen, setAddRowOpen] = useState(false)
+  const [connectFrom, setConnectFrom] = useState<string | null>(null)
   const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
   const paneWidth = useStore((s) => s.width)
   const paneHeight = useStore((s) => s.height)
   const zoom = useStore((s) => s.transform[2])
 
-  // 'edges': the user's edges at the saved positions. 'prerequisites': confirmed
-  // prerequisite edges and learn-together pairs, laid out in rows by dagLayout.
-  // The rows are computed, not saved, so switching back restores the saved positions.
-  const [view, setView] = useState<'edges' | 'prerequisites'>('edges')
   // The node at the other end of the selected edge from the selected node. It gets
   // the node-edge-partner outline in index.css.
   const selectedEdge = selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) : undefined
@@ -130,9 +138,12 @@ export function GraphPane(props: Props) {
       )
     }
     // oxlint-disable-next-line react/set-state-in-effect -- React Flow owns rfNodes (drags and measurements change them), so props are copied in when they change
-    setRfNodes(
-      nodes.map((n) => ({
+    setRfNodes((previous) => {
+      const measured = new Map(previous.map((n) => [n.id, n.measured]))
+      return nodes.map((n) => ({
         id: n.id,
+        // React Flow hides a node until it is measured, and it measures again only when the size changes.
+        measured: measured.get(n.id),
         // Both maps hold every node, so the fallback never applies.
         position: positions.get(n.id) ?? { x: n.x, y: n.y },
         data: {
@@ -157,8 +168,8 @@ export function GraphPane(props: Props) {
           n.id === partnerId && 'node-edge-partner',
         ),
         selected: n.id === selectedId,
-      })),
-    )
+      }))
+    })
     // Fit once the switched view's positions are in place.
     if (fittedView.current !== view) {
       fittedView.current = view
@@ -265,83 +276,108 @@ export function GraphPane(props: Props) {
             opacity: faded ? 0.15 : 1,
             filter: chosen ? `drop-shadow(0 0 4px ${INCIDENT_EDGE_COLOR})` : undefined,
           },
-          interactionWidth: faded ? 6 : 16,
+          interactionWidth: (faded ? 6 : 16) * (phone ? 2 : 1),
         }
       }),
     )
     // confirmed and together are read through prerequisiteKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edges, prerequisiteKey, selectedEdgeId, selectedId, view])
+  }, [edges, prerequisiteKey, selectedEdgeId, selectedId, view, !!phone])
 
-  return (
+  function addTerm(e: React.FormEvent) {
+    e.preventDefault()
+    if (!term.trim()) { return }
+    props.onAddNode(term)
+    setTerm('')
+    setAddRowOpen(false)
+  }
+
+  function clickNode(id: string) {
+    if (!connectFrom) { return props.onSelect(id) }
+    if (id !== connectFrom) { props.onConnect(connectFrom, id) }
+    setConnectFrom(null)
+  }
+
+  const tidyButton = view === 'edges' && (
+    <Button
+      size="sm"
+      variant="outline"
+      type="button"
+      onClick={tidy}
+      disabled={nodes.length < 2}
+      title={
+        domain
+          ? `Arrange in rings around ${domain.name}: each ring is one more edge away from it`
+          : 'Spread nodes out: connected nodes pull together, the rest push apart'
+      }
+    >
+      <SparklesIcon /> Tidy
+    </Button>
+  )
+
+  const flow = (
     <ReactFlow
       nodes={rfNodes}
       edges={rfEdges}
       onNodesChange={(changes: Array<NodeChange>) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
       onEdgesChange={(changes: Array<EdgeChange>) => setRfEdges((es) => applyEdgeChanges(changes, es))}
-      onNodeClick={(_, node) => props.onSelect(node.id)}
+      onNodeClick={(_, node) => clickNode(node.id)}
       onEdgeClick={(_, edge) => !edge.id.startsWith('prerequisite:') && props.onSelectEdge(edge.id)}
       onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
       zoomOnDoubleClick={false}
-      onPaneClick={() => props.onSelect(null)}
-      nodesDraggable={view === 'edges'}
-      nodesConnectable={view === 'edges'}
+      onPaneClick={() => {
+        setConnectFrom(null)
+        props.onSelect(null)
+      }}
+      nodesDraggable={!phone && view === 'edges'}
+      nodesConnectable={!phone && view === 'edges'}
       onNodeDragStop={(_, node) => props.onMoveNode(node.id, node.position.x, node.position.y)}
       onConnect={(c: Connection) => props.onConnect(c.source, c.target)}
       deleteKeyCode={view === 'edges' ? ['Backspace', 'Delete'] : null}
       onBeforeDelete={async ({ nodes: doomed }) => {
         if (doomed.length === 0) { return true }
-        const names = doomed.map((n) => `"${String(n.data.term)}"`).join(', ')
-        return window.confirm(`Delete ${names}? Its notes and edges are deleted too.`)
+        return confirmNodeDelete(doomed.map((n) => String(n.data.term)))
       }}
       onNodesDelete={(ns) => props.onDeleteNodes(ns.map((n) => n.id))}
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
       edgeTypes={edgeTypes}
       fitView
-      minZoom={0.2}
+      minZoom={phone ? PHONE_MIN_ZOOM : MIN_ZOOM}
       style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
       proOptions={{ hideAttribution: true }}
     >
       <Background />
       <Controls showInteractive={false} />
       <Panel position="top-left">
-        <form
-          className="flex gap-2 rounded-md border bg-background p-1 shadow-sm"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!term.trim()) { return }
-            props.onAddNode(term)
-            setTerm('')
-          }}
-        >
-          <Input
-            className="h-8 w-48"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="New concept"
-          />
-          <Button size="sm" type="submit">
-            Add
-          </Button>
-          {view === 'edges' && (
+        {phone ? (
+          <div className="flex gap-1 rounded-md border bg-background p-1 shadow-sm">
             <Button
-              size="sm"
-              variant="outline"
-              type="button"
-              onClick={tidy}
-              disabled={nodes.length < 2}
-              title={
-                domain
-                  ? `Arrange in rings around ${domain.name}: each ring is one more edge away from it`
-                  : 'Spread nodes out: connected nodes pull together, the rest push apart'
-              }
+              size="icon-sm"
+              variant={addRowOpen ? 'secondary' : 'outline'}
+              aria-label="Add a concept"
+              aria-expanded={addRowOpen}
+              onClick={() => setAddRowOpen((open) => !open)}
             >
-              <SparklesIcon /> Tidy
+              <PlusIcon />
             </Button>
-          )}
-        </form>
+            {tidyButton}
+          </div>
+        ) : (
+          <form className="flex gap-2 rounded-md border bg-background p-1 shadow-sm" onSubmit={addTerm}>
+            <Input
+              className="h-8 w-48"
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+              placeholder="New concept"
+            />
+            <Button size="sm" type="submit">
+              Add
+            </Button>
+            {tidyButton}
+          </form>
+        )}
       </Panel>
-      <Panel position="bottom-right">
+      {!phone && <Panel position="bottom-right">
         <div className="flex flex-wrap gap-2 rounded-md border bg-background px-2 py-1 text-[11px] shadow-sm">
           {Object.entries(STATUS).map(([k, s]) => (
             <span key={k} className="flex items-center gap-1" title={s.hint}>
@@ -350,7 +386,7 @@ export function GraphPane(props: Props) {
             </span>
           ))}
         </div>
-      </Panel>
+      </Panel>}
       <Panel position="top-right">
         <div role="tablist" className="flex gap-0.5 rounded-md border bg-background p-0.5 text-sm shadow-sm">
           {(
@@ -370,8 +406,8 @@ export function GraphPane(props: Props) {
               aria-selected={view === key}
               title={hint}
               onClick={() => {
-                setView(key)
-                props.onViewChange?.(key)
+                setConnectFrom(null)
+                props.onViewChange(key)
               }}
               className={cn(
                 'rounded px-2.5 py-1 text-muted-foreground hover:text-foreground',
@@ -384,6 +420,68 @@ export function GraphPane(props: Props) {
         </div>
       </Panel>
     </ReactFlow>
+  )
+  if (!phone) { return flow }
+
+  const termOf = (id: string) => nodes.find((n) => n.id === id)?.term ?? '?'
+  const selectedNode = selectedId ? nodes.find((n) => n.id === selectedId) : undefined
+  const bar = connectFrom ? (
+    <>
+      <span className="min-w-0 flex-1 text-sm">Tap the node “{termOf(connectFrom)}” points at</span>
+      <Button size="sm" variant="outline" onClick={() => setConnectFrom(null)}>
+        Cancel
+      </Button>
+    </>
+  ) : selectedEdge ? (
+    <>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        {termOf(selectedEdge.sourceId)} → {termOf(selectedEdge.targetId)}
+      </span>
+      <Button size="sm" onClick={phone.onShowPanel}>
+        Define
+      </Button>
+    </>
+  ) : selectedNode ? (
+    <>
+      <span className="min-w-0 flex-1 truncate text-sm">
+        <span className="font-medium">{selectedNode.term}</span>
+        <span className="text-muted-foreground"> · {STATUS[status[selectedNode.id] ?? 'unexplained'].label}</span>
+      </span>
+      <Button size="sm" variant="outline" onClick={() => props.onOpenNode(selectedNode.id)}>
+        Read
+      </Button>
+      <Button size="sm" variant="outline" onClick={phone.onShowPanel}>
+        Notes
+      </Button>
+      {view === 'edges' && (
+        <Button size="sm" variant="outline" onClick={() => setConnectFrom(selectedNode.id)}>
+          Connect
+        </Button>
+      )}
+    </>
+  ) : null
+
+  return (
+    <div className="flex h-full flex-col">
+      {addRowOpen && (
+        <form className="flex gap-2 border-b p-2" onSubmit={addTerm}>
+          <Input
+            autoFocus
+            className="h-9 min-w-0 flex-1"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder="New concept"
+          />
+          <Button type="submit">Add</Button>
+        </form>
+      )}
+      <div className="min-h-0 flex-1">{flow}</div>
+      {bar && (
+        <div role="toolbar" aria-label="Selection" className="flex items-center gap-1.5 border-t bg-background px-3 py-2">
+          {bar}
+        </div>
+      )}
+    </div>
   )
 }
 
