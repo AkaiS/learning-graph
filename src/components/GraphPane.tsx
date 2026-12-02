@@ -1,5 +1,5 @@
-import { Background, Controls, MarkerType, Panel, ReactFlow, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore } from '@xyflow/react'
-import type { Connection, Edge, EdgeChange, Node, NodeChange } from '@xyflow/react'
+import { Background, Controls, MarkerType, Panel, ReactFlow, useReactFlow, useViewportStore } from '@xyflow/react'
+import type { Connection, Edge, Node } from '@xyflow/react'
 import { PlusIcon, SparklesIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
@@ -59,6 +59,10 @@ const INCIDENT_EDGE_COLOR = 'rgb(59 130 246)'
 // The selected edge: a darker blue, drawn thicker and with a halo (see the edge effect below).
 const SELECTED_EDGE_COLOR = 'rgb(29 78 216)'
 
+// React Flow 13 reads a numeric fitView padding as pixels. These percentages per side
+// match the old numeric paddings (p becomes p / (2 * (1 + p))): 0.1 is the old default.
+const FIT_VIEW_PADDING = '4.55%'
+
 // index.css scales the node-focus ring by this custom property.
 declare module 'react' {
   interface CSSProperties {
@@ -77,9 +81,9 @@ export function GraphPane(props: Props) {
   const [addRowOpen, setAddRowOpen] = useState(false)
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
   const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
-  const paneWidth = useStore((s) => s.width)
-  const paneHeight = useStore((s) => s.height)
-  const zoom = useStore((s) => s.transform[2])
+  const paneWidth = useViewportStore((s) => s.width)
+  const paneHeight = useViewportStore((s) => s.height)
+  const zoom = useViewportStore((s) => s.transform[2])
 
   // The node at the other end of the selected edge from the selected node. It gets
   // the node-edge-partner outline in index.css.
@@ -117,7 +121,7 @@ export function GraphPane(props: Props) {
         ? radialLayout(current, pairs, domain.centerId)
         : forceLayout(current, pairs)
     props.onMoveNodes([...laid].map(([id, p]) => ({ id, ...p })))
-    requestAnimationFrame(() => void fitView({ duration: 400, padding: 0.2 }))
+    requestAnimationFrame(() => void fitView({ duration: 400, padding: '8.33%' }))
   }
 
   useEffect(() => {
@@ -173,7 +177,7 @@ export function GraphPane(props: Props) {
     // Fit once the switched view's positions are in place.
     if (fittedView.current !== view) {
       fittedView.current = view
-      setTimeout(() => void fitView({ duration: 300, padding: 0.15 }), 50)
+      setTimeout(() => void fitView({ duration: 300, padding: '6.52%' }), 50)
     }
     // confirmed, together and edges are read through prerequisiteKey and edges.length.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,8 +323,8 @@ export function GraphPane(props: Props) {
     <ReactFlow
       nodes={rfNodes}
       edges={rfEdges}
-      onNodesChange={(changes: Array<NodeChange>) => setRfNodes((ns) => applyNodeChanges(changes, ns))}
-      onEdgesChange={(changes: Array<EdgeChange>) => setRfEdges((es) => applyEdgeChanges(changes, es))}
+      onNodesChange={(changes) => setRfNodes((ns) => changes.applyTo(ns))}
+      onEdgesChange={(changes) => setRfEdges((es) => changes.applyTo(es))}
       onNodeClick={(_, node) => clickNode(node.id)}
       onEdgeClick={(_, edge) => !edge.id.startsWith('prerequisite:') && props.onSelectEdge(edge.id)}
       onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
@@ -342,6 +346,13 @@ export function GraphPane(props: Props) {
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
       edgeTypes={edgeTypes}
       fitView
+      fitViewOptions={{ padding: FIT_VIEW_PADDING }}
+      // React Flow 13 follows the system color scheme, raises selected edges, and treats
+      // a pane drag under 1px as a click by default. These keep the React Flow 12 behavior:
+      // the app has no dark mode and orders edges itself (the edge effect below).
+      forceColorMode="light"
+      elevateEdgesOnSelect={false}
+      paneDragThreshold={0}
       minZoom={phone ? PHONE_MIN_ZOOM : MIN_ZOOM}
       style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
       proOptions={{ hideAttribution: true }}
