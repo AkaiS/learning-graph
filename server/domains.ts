@@ -79,13 +79,15 @@ export function createDomain(centerId: string): Domain | null {
   if (db.select().from(domains).where(eq(domains.centerNodeId, centerId)).get()) { return null }
   const name = center.articleTitle ? displayTitle(center.articleTitle) : center.term
   const id = randomUUID()
-  db.insert(domains).values({ id, centerNodeId: centerId, createdAt: new Date().toISOString() }).run()
-  const joining = db
-    .select()
-    .from(nodes)
-    .all()
-    .filter((n) => n.id === centerId || seriesOf(n.articleTitle).includes(name))
-  for (const n of joining) { db.insert(domainMembers).values({ domainId: id, nodeId: n.id }).run() }
+  db.transaction((tx) => {
+    tx.insert(domains).values({ id, centerNodeId: centerId, createdAt: new Date().toISOString() }).run()
+    const joining = tx
+      .select()
+      .from(nodes)
+      .all()
+      .filter((n) => n.id === centerId || seriesOf(n.articleTitle).includes(name))
+    for (const n of joining) { tx.insert(domainMembers).values({ domainId: id, nodeId: n.id }).run() }
+  })
   const created = listDomains().find((d) => d.id === id)
   if (!created) { throw new Error(`Domain ${id} was not found after it was created`) }
   return created

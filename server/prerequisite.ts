@@ -102,41 +102,43 @@ export async function suggestPrerequisites(): Promise<SuggestResult> {
     }
   }
 
-  const existing = new Map(
-    db
-      .select()
-      .from(prerequisites)
-      .all()
-      .map((r) => [r.pairKey, r]),
-  )
-  for (const [key, s] of pairs) {
-    const row = existing.get(key)
-    if (row?.userLabel) { continue }
-    const dir = candidateDirection(s)
-    if (!dir) {
-      if (row) { db.delete(prerequisites).where(eq(prerequisites.id, row.id)).run() }
-      continue
+  db.transaction((tx) => {
+    const existing = new Map(
+      tx
+        .select()
+        .from(prerequisites)
+        .all()
+        .map((r) => [r.pairKey, r]),
+    )
+    for (const [key, s] of pairs) {
+      const row = existing.get(key)
+      if (row?.userLabel) { continue }
+      const dir = candidateDirection(s)
+      if (!dir) {
+        if (row) { tx.delete(prerequisites).where(eq(prerequisites.id, row.id)).run() }
+        continue
+      }
+      const values = {
+        ...directed(s, dir),
+        verdict: 'prerequisite' as const,
+        status: 'confirmed' as const,
+        sources: [
+          { title: s.a.node.articleTitle, revision: s.a.revision },
+          { title: s.b.node.articleTitle, revision: s.b.revision },
+        ],
+        model: null,
+        judgedAt: null,
+      }
+      if (row) { tx.update(prerequisites).set(values).where(eq(prerequisites.id, row.id)).run() }
+      else {
+        tx.insert(prerequisites)
+          .values({ id: randomUUID(), pairKey: key, createdAt: new Date().toISOString(), ...values })
+          .run()
+      }
     }
-    const values = {
-      ...directed(s, dir),
-      verdict: 'prerequisite' as const,
-      status: 'confirmed' as const,
-      sources: [
-        { title: s.a.node.articleTitle, revision: s.a.revision },
-        { title: s.b.node.articleTitle, revision: s.b.revision },
-      ],
-      model: null,
-      judgedAt: null,
-    }
-    if (row) { db.update(prerequisites).set(values).where(eq(prerequisites.id, row.id)).run() }
-    else {
-      db.insert(prerequisites)
-        .values({ id: randomUUID(), pairKey: key, createdAt: new Date().toISOString(), ...values })
-        .run()
-    }
-  }
 
-  settleGraph()
+    settleGraph()
+  })
   return { rows: listPrerequisites() }
 }
 
@@ -186,8 +188,10 @@ export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boole
           status: 'confirmed',
           userLabel: 'flipped',
         }
-  db.update(prerequisites).set(set).where(eq(prerequisites.id, id)).run()
-  settleGraph()
+  db.transaction((tx) => {
+    tx.update(prerequisites).set(set).where(eq(prerequisites.id, id)).run()
+    settleGraph()
+  })
   return true
 }
 
@@ -378,26 +382,28 @@ function pairKey(x: string, y: string): string {
 // ---- Cycles and redundant edges ----
 
 export function settleGraph() {
-  db.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()
-  let confirmed = db.select().from(prerequisites).where(eq(prerequisites.status, 'confirmed')).all()
+  db.transaction((tx) => {
+    tx.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()
+    let confirmed = tx.select().from(prerequisites).where(eq(prerequisites.status, 'confirmed')).all()
 
-  // Break each cycle at its weakest edge. User-flipped edges are kept when possible.
-  for (let cycle = findCycle(confirmed); cycle; cycle = findCycle(confirmed)) {
-    const weakest = [...cycle].sort((p, q) => weight(p) - weight(q))[0]
-    warning('prerequisite cycle: {cycle}; returning {pairKey} to candidate', {
-      cycle: cycle.map((r) => `${r.prerequisiteId}->${r.dependentId}`).join(', '),
-      pairKey: weakest.pairKey,
-    })
-    db.update(prerequisites).set({ status: 'candidate' }).where(eq(prerequisites.id, weakest.id)).run()
-    confirmed = confirmed.filter((r) => r.id !== weakest.id)
-  }
-
-  // Transitive reduction: an edge is implied when another path connects its ends.
-  for (const edge of confirmed) {
-    if (reachable(edge.prerequisiteId, edge.dependentId, confirmed, edge.id)) {
-      db.update(prerequisites).set({ status: 'implied' }).where(eq(prerequisites.id, edge.id)).run()
+    // Break each cycle at its weakest edge. User-flipped edges are kept when possible.
+    for (let cycle = findCycle(confirmed); cycle; cycle = findCycle(confirmed)) {
+      const weakest = [...cycle].sort((p, q) => weight(p) - weight(q))[0]
+      warning('prerequisite cycle: {cycle}; returning {pairKey} to candidate', {
+        cycle: cycle.map((r) => `${r.prerequisiteId}->${r.dependentId}`).join(', '),
+        pairKey: weakest.pairKey,
+      })
+      tx.update(prerequisites).set({ status: 'candidate' }).where(eq(prerequisites.id, weakest.id)).run()
+      confirmed = confirmed.filter((r) => r.id !== weakest.id)
     }
-  }
+
+    // Transitive reduction: an edge is implied when another path connects its ends.
+    for (const edge of confirmed) {
+      if (reachable(edge.prerequisiteId, edge.dependentId, confirmed, edge.id)) {
+        tx.update(prerequisites).set({ status: 'implied' }).where(eq(prerequisites.id, edge.id)).run()
+      }
+    }
+  })
 }
 
 function weight(r: Row): number {
