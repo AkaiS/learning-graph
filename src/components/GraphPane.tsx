@@ -138,9 +138,12 @@ export function GraphPane(props: Props) {
       )
     }
     // oxlint-disable-next-line react/set-state-in-effect -- React Flow owns rfNodes (drags and measurements change them), so props are copied in when they change
-    setRfNodes(
-      nodes.map((n) => ({
+    setRfNodes((previous) => {
+      const measured = new Map(previous.map((n) => [n.id, n.measured]))
+      return nodes.map((n) => ({
         id: n.id,
+        // React Flow hides a node until it is measured, and it measures again only when the size changes.
+        measured: measured.get(n.id),
         // Both maps hold every node, so the fallback never applies.
         position: positions.get(n.id) ?? { x: n.x, y: n.y },
         data: {
@@ -165,8 +168,8 @@ export function GraphPane(props: Props) {
           n.id === partnerId && 'node-edge-partner',
         ),
         selected: n.id === selectedId,
-      })),
-    )
+      }))
+    })
     // Fit once the switched view's positions are in place.
     if (fittedView.current !== view) {
       fittedView.current = view
