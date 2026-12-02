@@ -343,7 +343,8 @@ export function GraphPane(props: Props) {
       onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
       edgeTypes={edgeTypes}
       fitView
-      minZoom={0.2}
+      // A phone is narrow enough that a Domain's graph is wider than the screen at 0.2.
+      minZoom={phone ? 0.05 : 0.2}
       style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
       proOptions={{ hideAttribution: true }}
     >
@@ -406,7 +407,10 @@ export function GraphPane(props: Props) {
               role="tab"
               aria-selected={view === key}
               title={hint}
-              onClick={() => props.onViewChange(key)}
+              onClick={() => {
+                setConnectFrom(null)
+                props.onViewChange(key)
+              }}
               className={cn(
                 'rounded px-2.5 py-1 text-muted-foreground hover:text-foreground',
                 view === key && 'bg-muted font-medium text-foreground',
