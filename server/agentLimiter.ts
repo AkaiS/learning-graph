@@ -1,6 +1,9 @@
 import { AbortError as SdkAbortError } from '@anthropic-ai/claude-agent-sdk'
 
 export const DEFAULT_MAX_CONCURRENCY = 5
+// Wall-clock cap on one run once it holds a slot. The slowest askAgent span in 14 days of
+// Logfire data (353 calls, Nov 2026) took 94 s, so 5 minutes only trips on a hung subprocess.
+export const DEFAULT_RUN_TIMEOUT_MS = 5 * 60_000
 
 export type AgentPriority = 'interactive' | 'background'
 
@@ -12,6 +15,7 @@ export interface LimiterRunMeta {
 export interface ScheduleOptions {
   priority?: AgentPriority
   signal?: AbortSignal
+  timeoutMs?: number
 }
 
 export interface ScheduledTask<T> {
@@ -32,6 +36,19 @@ function parseMaxConcurrency(raw = process.env.CLAUDE_MAX_CONCURRENCY): number {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_MAX_CONCURRENCY
 }
 
+function parseRunTimeoutMs(raw = process.env.CLAUDE_RUN_TIMEOUT_MS): number {
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_RUN_TIMEOUT_MS
+}
+
+// Not an AbortError: callers treat AbortError as a cancel and drop it silently, but a timeout is a failure.
+export class AgentTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Claude call timed out after ${Math.round(timeoutMs / 1000)}s`)
+    this.name = 'AgentTimeoutError'
+  }
+}
+
 export function createAbortError(reason?: unknown): Error {
   if (reason instanceof Error && reason.name === 'AbortError') { return reason }
   const message = typeof reason === 'string' && reason ? reason : 'The operation was aborted'
@@ -50,6 +67,7 @@ interface QueueEntry {
   priority: AgentPriority
   enqueuedAt: number
   externalSignal?: AbortSignal
+  timeoutMs: number
   onQueuedAbort?: () => void
   settled: boolean
   started: boolean
@@ -59,16 +77,18 @@ interface QueueEntry {
 
 export class AgentLimiter {
   private maxConcurrency: number
+  private runTimeoutMs: number
   private active = 0
   private interactiveQueue: Array<QueueEntry> = []
   private backgroundQueue: Array<QueueEntry> = []
   private activeControllers = new Set<AbortController>()
 
-  constructor(maxConcurrency = parseMaxConcurrency()) {
+  constructor(maxConcurrency = parseMaxConcurrency(), runTimeoutMs = parseRunTimeoutMs()) {
     if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) {
       throw new RangeError(`maxConcurrency must be a positive integer, got ${maxConcurrency}`)
     }
     this.maxConcurrency = maxConcurrency
+    this.runTimeoutMs = runTimeoutMs
   }
 
   configure(maxConcurrency: number): void {
@@ -112,6 +132,7 @@ export class AgentLimiter {
       priority: options?.priority ?? 'interactive',
       enqueuedAt: Date.now(),
       externalSignal,
+      timeoutMs: options?.timeoutMs ?? this.runTimeoutMs,
       settled: false,
       started: false,
       reject: rejectPromise,
@@ -122,7 +143,8 @@ export class AgentLimiter {
           resolvePromise(result)
         } catch (error) {
           entry.settled = true
-          rejectPromise(error)
+          // fn sees the timeout as an abort; report it as the timeout it was.
+          rejectPromise(runSignal.reason instanceof AgentTimeoutError ? runSignal.reason : error)
         }
       },
     }
@@ -212,10 +234,14 @@ export class AgentLimiter {
       if (entry.externalSignal) {
         entry.externalSignal.addEventListener('abort', forwardAbort, { once: true })
       }
+      const timer = setTimeout(() => {
+        if (!runController.signal.aborted) { runController.abort(new AgentTimeoutError(entry.timeoutMs)) }
+      }, entry.timeoutMs)
 
       void entry
         .run(runController.signal, { queueWaitMs, priority: entry.priority })
         .finally(() => {
+          clearTimeout(timer)
           if (entry.externalSignal) {
             entry.externalSignal.removeEventListener('abort', forwardAbort)
           }

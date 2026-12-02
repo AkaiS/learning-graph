@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { AbortError as SdkAbortError } from '@anthropic-ai/claude-agent-sdk'
 import type { SpawnedProcess } from '@anthropic-ai/claude-agent-sdk'
-import { AgentLimiter, agentLimiter, createAbortError, DEFAULT_MAX_CONCURRENCY, isAbortError } from './agentLimiter.ts'
+import { AgentLimiter, agentLimiter, AgentTimeoutError, createAbortError, DEFAULT_MAX_CONCURRENCY, isAbortError } from './agentLimiter.ts'
 import { askAgentWithUsage } from './judge.ts'
 
 function deferred<T = void>() {
@@ -234,6 +234,20 @@ void describe('AgentLimiter', () => {
     assert.equal(limiter.stats().queued, 0)
   })
 
+  void it('times out a hung run, frees its slot for the queue, and reports a timeout rather than an abort', async () => {
+    const limiter = new AgentLimiter(1, 50)
+    const hung = limiter.schedule(
+      (signal) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(createAbortError(signal.reason)), { once: true })
+      }),
+    )
+    const next = limiter.schedule(async () => 'ran', { timeoutMs: 10_000 })
+
+    await assert.rejects(hung.promise, (err: unknown) => err instanceof AgentTimeoutError && !isAbortError(err))
+    assert.equal(await next.promise, 'ran')
+    assert.equal(limiter.stats().active, 0)
+  })
+
   void it('isAbortError recognizes SDK, custom, and DOMException abort errors', () => {
     assert.equal(isAbortError(new SdkAbortError('sdk abort')), true)
     assert.equal(isAbortError(createAbortError('custom')), true)
@@ -292,6 +306,21 @@ void describe('askAgentWithUsage abort integration', () => {
 
     ac.abort('client disconnected')
     await assert.rejects(runPromise, (err: unknown) => isAbortError(err))
+    assert.equal(killCount, 1)
+    assert.equal(agentLimiter.stats().active, 0)
+  })
+
+  void it('kills a hung subprocess when the call times out and releases the limiter slot', async () => {
+    let killCount = 0
+    await assert.rejects(
+      askAgentWithUsage('sys', schema, 'hello', 'sonnet', {
+        timeoutMs: 50,
+        spawnClaudeCodeProcess: () => makeFakeSpawnedProcess(() => {
+          killCount++
+        }),
+      }),
+      (err: unknown) => err instanceof AgentTimeoutError,
+    )
     assert.equal(killCount, 1)
     assert.equal(agentLimiter.stats().active, 0)
   })
