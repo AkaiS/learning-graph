@@ -12,8 +12,11 @@ import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice
 import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
+import { PhoneLayout } from '@/components/layouts/PhoneLayout'
 import type { BottomTab } from '@/components/layouts/types'
 import { useGraphData } from '@/hooks/useGraphData'
+import { usePhoneLayout } from '@/hooks/usePhoneLayout'
+import { usePhoneScreen } from '@/hooks/usePhoneScreen'
 
 export default function App() {
   return (
@@ -73,6 +76,9 @@ function Workspace() {
   // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
+  const phone = usePhoneLayout()
+  // The pane the phone layout shows. Always 'reader' on desktop, where setScreen does nothing.
+  const [screen, setScreen] = usePhoneScreen(phone)
   const { screenToFlowPosition } = useReactFlow()
 
   const fallBackToFirstDomain = useCallback((ds: Array<Domain>) => {
@@ -126,8 +132,10 @@ function Workspace() {
   }
 
   const openArticle = (title: string) => setOpenRequest({ title, nonce: Date.now() })
-  const openPassage = (target: PassageTarget) =>
+  const openPassage = (target: PassageTarget) => {
     setOpenRequest({ title: target.articleTitle, nonce: Date.now(), highlight: target })
+    setScreen('reader')
+  }
 
   // Open the node's Wikipedia article. A node with no linked article is linked
   // to the top search result for its name first.
@@ -135,6 +143,7 @@ function Workspace() {
     const node = nodes.find((n) => n.id === id)
     if (!node) { return }
     selectNode(id)
+    setScreen('reader')
     if (node.articleTitle) { return openArticle(node.articleTitle) }
     graph.resolveNodeArticle(node, openArticle)
   }
@@ -180,6 +189,7 @@ function Workspace() {
     }
     selectNode(id)
     setCenterRequest({ id, nonce: Date.now() })
+    setScreen('graph')
   }
 
   function makeDomain(centerId: string) {
@@ -249,6 +259,16 @@ function Workspace() {
         onConnect={(sourceId, targetId) => graph.createEdge(sourceId, targetId, (edge) => selectEdge(edge.id))}
         onDeleteNodes={deleteNodes}
         onDeleteEdges={deleteEdges}
+        phone={
+          phone
+            ? {
+                onShowPanel: () => {
+                  selectBottomTab('selection')
+                  setScreen('panel')
+                },
+              }
+            : undefined
+        }
       />
     </div>
   )
@@ -321,11 +341,21 @@ function Workspace() {
       />
     )
 
+  const layout = {
+    reader,
+    graph: graphPane,
+    panel,
+    challengeOpen,
+    bottomTab,
+    tabCounts,
+    onBottomTab: selectBottomTab,
+  }
+
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex items-center justify-between border-b px-3 py-1.5">
         <div className="flex items-center gap-4">
-          <span className="text-sm font-semibold">Learning Graph</span>
+          {!phone && <span className="text-sm font-semibold">Learning Graph</span>}
           <div className="flex items-center gap-1">
             {domains.length > 0 && (
               <DomainSwitcher
@@ -362,15 +392,11 @@ function Workspace() {
           />
         </div>
       </header>
-      <DesktopLayout
-        reader={reader}
-        graph={graphPane}
-        panel={panel}
-        challengeOpen={challengeOpen}
-        bottomTab={bottomTab}
-        tabCounts={tabCounts}
-        onBottomTab={selectBottomTab}
-      />
+      {phone ? (
+        <PhoneLayout {...layout} screen={screen} onScreen={setScreen} />
+      ) : (
+        <DesktopLayout {...layout} />
+      )}
     </div>
   )
 }
