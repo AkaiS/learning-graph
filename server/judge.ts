@@ -207,6 +207,7 @@ export type { AgentPriority } from './agentLimiter.ts'
 export interface AgentCallOptions {
   priority?: AgentPriority
   signal?: AbortSignal
+  timeoutMs?: number
   onQueued?: (promote: () => void) => void
 }
 
@@ -317,7 +318,7 @@ export async function askAgentWithUsage<T>(
         runSignal.removeEventListener('abort', onRunAbort)
       }
     },
-    { priority: extraOptions?.priority, signal: extraOptions?.signal },
+    { priority: extraOptions?.priority, signal: extraOptions?.signal, timeoutMs: extraOptions?.timeoutMs },
   )
 
   extraOptions?.onQueued?.(task.promote)
