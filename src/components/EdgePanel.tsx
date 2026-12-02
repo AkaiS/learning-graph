@@ -7,6 +7,7 @@ import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { isSubmitEnter } from '@/lib/utils'
 
 interface Props {
   edge: GraphEdge
@@ -128,7 +129,7 @@ export function EdgePanel({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (isSubmitEnter(e)) {
               e.preventDefault()
               if (dirty) { void save() }
             }
@@ -137,7 +138,7 @@ export function EdgePanel({
           className="max-h-60 min-h-20"
         />
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">Enter to save · Shift+Enter for a new line</span>
+          <span className="text-xs text-muted-foreground pointer-coarse:invisible">Enter to save · Shift+Enter for a new line</span>
           <Button size="sm" onClick={() => void save()} disabled={!dirty}>
             Save
           </Button>

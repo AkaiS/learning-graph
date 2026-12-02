@@ -9,6 +9,7 @@ import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, No
 import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
+import { deleteNode } from './deleteNode.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
 import { checkNodeUnderstanding, invalidateCoverage, invalidateNode, prefetchSourceClaims, prefetchUnderstandingCheck } from './sourceClaims.ts'
@@ -157,9 +158,11 @@ app.post('/nodes/:id/check-understanding', async (c) => {
 
 app.delete('/nodes/:id', (c) => {
   const id = c.req.param('id')
-  db.delete(nodes).where(eq(nodes.id, c.req.param('id'))).run()
   // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
-  settleGraph()
+  db.transaction(() => {
+    deleteNode(id)
+    settleGraph()
+  })
   invalidateNode(id)
   return c.body(null, 204)
 })
@@ -535,7 +538,7 @@ app.route('/', practiceRoutes)
 
 const port = Number(process.env.API_PORT ?? 3001)
 // oxlint-disable-next-line no-console -- startup message telling the developer where the API is listening
-const server = serve({ fetch: app.fetch, port }, () => console.log(`API listening on http://localhost:${port}`))
+const server = serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? '127.0.0.1' }, () => console.log(`API listening on http://localhost:${port}`))
 
 function shutdown(signal: string) {
   agentLimiter.abortAll(`Server shutting down (${signal})`)

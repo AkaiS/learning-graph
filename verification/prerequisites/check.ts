@@ -42,13 +42,13 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   { file: 'server/prerequisite.ts', action: 'one run at a time', snippet: 'next ??= current' },
   { file: 'server/prerequisite.ts', action: 'ApplyAndSettle live filter', snippet: 'const live = new Set(db.select({ id: nodes.id }).from(nodes).all().map((n) => n.id))' },
   { file: 'server/prerequisite.ts', action: 'SuggestRow label skip', snippet: 'if (row?.userLabel) { continue }' },
-  { file: 'server/prerequisite.ts', action: 'ApplyAndSettle end', snippet: '  settleGraph()\n  return { rows: listPrerequisites() }' },
+  { file: 'server/prerequisite.ts', action: 'ApplyAndSettle end', snippet: '    settleGraph()\n  })\n  return { rows: listPrerequisites() }' },
   {
     file: 'server/prerequisite.ts',
     action: 'Flip / Dismiss settle',
-    snippet: '  db.update(prerequisites).set(set).where(eq(prerequisites.id, id)).run()\n  settleGraph()\n  return true',
+    snippet: '  db.transaction((tx) => {\n    tx.update(prerequisites).set(set).where(eq(prerequisites.id, id)).run()\n    settleGraph()\n  })\n  return true',
   },
-  { file: 'server/prerequisite.ts', action: 'Settle: implied back to confirmed', snippet: "db.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()" },
+  { file: 'server/prerequisite.ts', action: 'Settle: implied back to confirmed', snippet: "tx.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()" },
   { file: 'server/prerequisite.ts', action: 'BreakCycles', snippet: 'for (let cycle = findCycle(confirmed); cycle; cycle = findCycle(confirmed)) {' },
   { file: 'server/prerequisite.ts', action: 'Weakest (userLabel outweighs confidence)', snippet: 'return (r.userLabel ? 1e6 : 0) + confidence(r)' },
   { file: 'server/prerequisite.ts', action: 'Reduce', snippet: 'if (reachable(edge.prerequisiteId, edge.dependentId, confirmed, edge.id)) {' },
@@ -57,7 +57,7 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   {
     file: 'server/index.ts',
     action: 'DeleteNode settle',
-    snippet: "  db.delete(nodes).where(eq(nodes.id, c.req.param('id'))).run()\n  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.\n  settleGraph()",
+    snippet: "  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.\n  db.transaction(() => {\n    deleteNode(id)\n    settleGraph()\n  })",
   },
 ]
 
@@ -151,7 +151,7 @@ function checkAnchors(): Array<string> {
     const n = countIn(fs.readFileSync(path.join(root, a.file), 'utf8'), a.snippet)
     if (n !== 1) { problems.push(`${a.file}: [${a.action}] found ${n} times, expected 1:\n      ${a.snippet.replaceAll('\n', '\n      ')}`) }
   }
-  const writers = countsByFile(/db\s*\.\s*(update|insert|delete)\(prerequisites\)/g)
+  const writers = countsByFile(/\b(db|tx)\s*\.\s*(update|insert|delete)\(prerequisites\)/g)
   if (!sameCounts(writers, WRITERS)) { problems.push(`writes to the prerequisites table changed: ${JSON.stringify(writers)}, expected ${JSON.stringify(WRITERS)}`) }
   const calls = countsByFile(/\bsuggestPrerequisites\(/g)
   if (!sameCounts(calls, SUGGEST_CALLS)) { problems.push(`callers of suggestPrerequisites() changed: ${JSON.stringify(calls)}, expected ${JSON.stringify(SUGGEST_CALLS)}`) }

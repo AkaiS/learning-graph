@@ -14,6 +14,8 @@ npm run dev
 
 Open http://localhost:5173. The API server runs on port 3001 (`API_PORT` to change it). Data is stored in `data/learning-graph.db` (SQLite).
 
+Both servers listen on `127.0.0.1` only (`API_HOST` overrides the API's). To open the app from a phone on your tailnet, run `tailscale serve --bg http://127.0.0.1:5173` once and open the `https://<machine>.<tailnet>.ts.net/` address it prints. Vite accepts `*.ts.net` hosts. Do not use `tailscale funnel`: the API has no login.
+
 The API server sends traces to Logfire as service `learning-graph-api`. `server/instrumentation.ts` configures it, and the `dev:api` script preloads that file. The write token is read from `.logfire/logfire_credentials.json` (gitignored), or from `LOGFIRE_TOKEN` when set.
 
 ## Layout

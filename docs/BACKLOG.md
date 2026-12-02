@@ -45,3 +45,8 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Status:** Done
 - **Summary:** Removed learner-attached article quotes (`anchor_article_title`, `anchor_section_title`, `anchor_quote` on `notes` and `questions`; `SourceAnchor` type; `AnchorChip` and `pendingAnchor` in `NodePanel` / `EntryList` / `App`; text-selection attach UI in `ReaderPane`; and `anchorQuote` usage in `server/practice.ts` and `server/index.ts`).
 - **Why:** Attaching verbatim quotes to Notes or Questions violates the core learning principle that everything saved by the learner should be generated/stated by the learner themselves. System-cited **Source Passages** remain the sole place verbatim article text appears.
+
+## 8. Orphaned Practice Rows on `DELETE /edges/:id`
+- **Status:** Open (bug)
+- **Summary:** `DELETE /edges/:id` (`server/index.ts`) deletes the edge's `judgments` rows but not its `mastery` or `challenges` rows. These tables reference their target by `(target_kind, target_id)` with no foreign key, so nothing cascades. A learner-drawn edge (`origin = 'user'`) is deleted outright and leaves `mastery` and `challenges` rows pointing at an edge id that no longer exists. A Wikipedia edge is only set `dismissed`, and `server/practice.ts` skips dismissed edges, so its rows stay in place but are never shown.
+- **Fix:** Delete `mastery` and `challenges` rows with `target_kind = 'edge'` for the edge in the same `db.transaction` as the edge write, as `deleteNode()` in `server/deleteNode.ts` already does for a node's edges. Decide whether a dismissed Wikipedia edge keeps its practice history or loses it.

@@ -28,7 +28,7 @@
     "@opentelemetry/auto-instrumentations-node": "^0.81.2",
     "@opentelemetry/instrumentation": "^0.223.2",
     "@pydantic/logfire-node": "^0.24.0",
-    "@xyflow/react": "^12.12.1",
+    "@xyflow/react": "^13.0.3",
     "better-sqlite3": "^13.1.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

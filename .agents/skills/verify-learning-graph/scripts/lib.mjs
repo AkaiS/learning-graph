@@ -15,11 +15,12 @@ export function loadRun(runDir) {
   return { ...env, evidence: path.join(runDir, 'evidence') }
 }
 
-export async function session(run, feature) {
+// pageOptions go to browser.newPage, e.g. a phone viewport with hasTouch and isMobile.
+export async function session(run, feature, pageOptions = {}) {
   const dir = path.join(run.evidence, feature)
   fs.mkdirSync(dir, { recursive: true })
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, ...pageOptions })
   const log = []
   page.on('console', (m) => m.type() === 'error' && log.push(`console.error: ${m.text()}`))
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`))

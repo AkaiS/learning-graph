@@ -7,7 +7,7 @@ import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
+import { cn, isSubmitEnter } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 
 export const STAGE_LABEL: Record<MasteryStage, string> = {
@@ -336,7 +336,7 @@ function ChallengeView({
               onChange={(e) => setAnswer(e.target.value)}
               disabled={!challenge || grading}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                if (isSubmitEnter(e)) {
                   e.preventDefault()
                   void submit()
                 }
@@ -345,7 +345,7 @@ function ChallengeView({
               className="max-h-60 min-h-20"
             />
             <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">Enter to submit · Shift+Enter for a new line</span>
+              <span className="text-xs text-muted-foreground pointer-coarse:invisible">Enter to submit · Shift+Enter for a new line</span>
               <Button size="sm" onClick={() => void submit()} disabled={!challenge || !answer.trim() || grading}>
                 {grading && <LoaderIcon className="size-3 animate-spin" />}
                 {grading ? 'Checking…' : 'Submit'}
