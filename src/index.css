@@ -210,3 +210,19 @@
     box-shadow: 0 0 0 calc(3px * var(--focus-scale, 1)) rgb(59 130 246);
   }
 }
+
+/* With a node selected in the 'edges' view, edges that are not its own fade, lose their
+   label and get a narrower click area (GraphPane sets data-focus and marks the selected
+   node's edges edge-lit). Done here so a tap changes only the edge objects whose role changed. */
+.react-flow[data-focus='node'] .react-flow__edge:not(.edge-lit) {
+  opacity: 0.15;
+}
+.react-flow[data-focus='node'] .react-flow__edge:not(.edge-lit) .react-flow__edge-textwrapper {
+  display: none;
+}
+.react-flow[data-focus='node'] .react-flow__edge:not(.edge-lit) .react-flow__edge-interaction {
+  stroke-width: 6px;
+}
+.react-flow[data-focus='node'][data-phone] .react-flow__edge:not(.edge-lit) .react-flow__edge-interaction {
+  stroke-width: 12px;
+}

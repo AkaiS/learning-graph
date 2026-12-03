@@ -1,7 +1,8 @@
 import { Background, Controls, MarkerType, Panel, ReactFlow, useReactFlow, useViewportStore } from '@xyflow/react'
 import type { Connection, Edge, Node } from '@xyflow/react'
 import { PlusIcon, SparklesIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { EdgeChangeset, NodeChangeset } from '@xyflow/react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
@@ -53,6 +54,7 @@ const MIN_ZOOM = 0.2
 const PHONE_MIN_ZOOM = 0.05
 
 const edgeTypes = { floating: FloatingEdge }
+const DELETE_KEYS = ['Backspace', 'Delete']
 
 // The selected node's edges in the 'edges' view: the blue of the node-focus ring in index.css.
 const INCIDENT_EDGE_COLOR = 'rgb(59 130 246)'
@@ -143,36 +145,45 @@ export function GraphPane(props: Props) {
     }
     // oxlint-disable-next-line react/set-state-in-effect -- React Flow owns rfNodes (drags and measurements change them), so props are copied in when they change
     setRfNodes((previous) => {
-      const measured = new Map(previous.map((n) => [n.id, n.measured]))
-      return nodes.map((n) => ({
-        id: n.id,
-        // React Flow hides a node until it is measured, and it measures again only when the size changes.
-        measured: measured.get(n.id),
+      const before = new Map(previous.map((n) => [n.id, n]))
+      return nodes.map((n) => {
         // Both maps hold every node, so the fallback never applies.
-        position: positions.get(n.id) ?? { x: n.x, y: n.y },
-        data: {
-          term: n.term,
-          label:
-            mastery[n.id] || domain?.boundary[n.id] ? (
-              <div className="flex flex-col items-center gap-0.5">
-                <span>{n.term}</span>
-                {domain?.boundary[n.id] && (
-                  <span className="text-[10px] leading-tight opacity-70">↔ {domain.boundary[n.id].join(', ')}</span>
-                )}
-                {mastery[n.id] && <StageBadge mastery={mastery[n.id]} />}
-              </div>
-            ) : (
-              n.term
-            ),
-        },
-        className: cn(
+        const position = positions.get(n.id) ?? { x: n.x, y: n.y }
+        const className = cn(
           STATUS[status[n.id] ?? 'unexplained'].node,
           n.id === domain?.centerId && '!border-2 !font-semibold !text-base',
           n.id === selectedId && 'node-focus',
           n.id === partnerId && 'node-edge-partner',
-        ),
-        selected: n.id === selectedId,
-      }))
+        )
+        const boundary = domain?.boundary[n.id]
+        // Every input of the node object. A node whose key is unchanged keeps its object,
+        // so React Flow re-renders only the nodes a change touches (a tap: old and new focus, partner).
+        const key = JSON.stringify([n.term, position.x, position.y, className, boundary ?? null, mastery[n.id] ?? null])
+        const old = before.get(n.id)
+        if (old && old.data.key === key) { return old }
+        return {
+          id: n.id,
+          // React Flow hides a node until it is measured, and it measures again only when the size changes.
+          measured: old?.measured,
+          position,
+          data: {
+            key,
+            term: n.term,
+            label:
+              mastery[n.id] || boundary ? (
+                <div className="flex flex-col items-center gap-0.5">
+                  <span>{n.term}</span>
+                  {boundary && <span className="text-[10px] leading-tight opacity-70">↔ {boundary.join(', ')}</span>}
+                  {mastery[n.id] && <StageBadge mastery={mastery[n.id]} />}
+                </div>
+              ) : (
+                n.term
+              ),
+          },
+          className,
+          selected: n.id === selectedId,
+        }
+      })
     })
     // Fit once the switched view's positions are in place.
     if (fittedView.current !== view) {
@@ -249,12 +260,17 @@ export function GraphPane(props: Props) {
       ])
       return
     }
-    setRfEdges(
-      edges.map((e) => {
+    setRfEdges((previous) => {
+      const before = new Map(previous.map((e) => [e.id, e]))
+      return edges.map((e) => {
         const defined = !!e.description
         const chosen = e.id === selectedEdgeId
         const incident = !!selectedId && (e.sourceId === selectedId || e.targetId === selectedId)
-        const faded = !!selectedId && !incident && !chosen
+        // The fade of the other edges is the data-focus rule in index.css, so an edge
+        // object changes only when its own role changes (a tap: the incident edges).
+        const key = `${e.sourceId}>${e.targetId}|${e.description ?? ''}|${chosen ? 'c' : incident ? 'i' : ''}|${phone ? 'p' : ''}`
+        const old = before.get(e.id)
+        if (old && old.data?.key === key) { return old }
         const color = chosen
           ? SELECTED_EDGE_COLOR
           : incident
@@ -264,12 +280,14 @@ export function GraphPane(props: Props) {
             : 'var(--muted-foreground)'
         return {
           id: e.id,
+          data: { key },
+          className: chosen || incident ? 'edge-lit' : undefined,
           type: 'floating',
           source: e.sourceId,
           target: e.targetId,
           selected: chosen,
           zIndex: chosen ? 6 : incident ? 5 : 0,
-          label: e.description && !faded ? truncate(e.description, 40) : undefined,
+          label: e.description ? truncate(e.description, 40) : undefined,
           labelStyle: { fontSize: 11 },
           labelBgPadding: [4, 2] as [number, number],
           markerEnd: { type: MarkerType.ArrowClosed, color },
@@ -277,13 +295,12 @@ export function GraphPane(props: Props) {
             stroke: color,
             strokeWidth: chosen ? 3.5 : incident ? 2 : defined ? 1.5 : 1.25,
             strokeDasharray: defined ? undefined : '6 4',
-            opacity: faded ? 0.15 : 1,
             filter: chosen ? `drop-shadow(0 0 4px ${INCIDENT_EDGE_COLOR})` : undefined,
           },
-          interactionWidth: (faded ? 6 : 16) * (phone ? 2 : 1),
+          interactionWidth: 16 * (phone ? 2 : 1),
         }
-      }),
-    )
+      })
+    })
     // confirmed and together are read through prerequisiteKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edges, prerequisiteKey, selectedEdgeId, selectedId, view, !!phone])
@@ -319,31 +336,51 @@ export function GraphPane(props: Props) {
     </Button>
   )
 
+  // React Flow passes these handlers into every memoized node and edge wrapper, so a new
+  // function each render would re-render all of them. They read the latest props through a ref.
+  const latest = useRef({ props, clickNode })
+  useLayoutEffect(() => {
+    latest.current = { props, clickNode }
+  })
+  const [handlers] = useState(() => ({
+    onNodesChange: (changes: NodeChangeset) => setRfNodes((ns) => changes.applyTo(ns)),
+    onEdgesChange: (changes: EdgeChangeset) => setRfEdges((es) => changes.applyTo(es)),
+    onNodeClick: (_: unknown, node: Node) => latest.current.clickNode(node.id),
+    onEdgeClick: (_: unknown, edge: Edge) => {
+      if (!edge.id.startsWith('prerequisite:')) { latest.current.props.onSelectEdge(edge.id) }
+    },
+    onNodeDoubleClick: (_: unknown, node: Node) => latest.current.props.onOpenNode(node.id),
+    onPaneClick: () => {
+      setConnectFrom(null)
+      latest.current.props.onSelect(null)
+    },
+    onNodeDragStop: (_: unknown, node: Node) => latest.current.props.onMoveNode(node.id, node.position.x, node.position.y),
+    onConnect: (c: Connection) => latest.current.props.onConnect(c.source, c.target),
+    onBeforeDelete: async ({ nodes: doomed }: { nodes: Array<Node> }) =>
+      doomed.length === 0 || confirmNodeDelete(doomed.map((n) => String(n.data.term))),
+    onNodesDelete: (ns: Array<Node>) => latest.current.props.onDeleteNodes(ns.map((n) => n.id)),
+    onEdgesDelete: (es: Array<Edge>) => latest.current.props.onDeleteEdges(es.map((e) => e.id)),
+  }))
+
   const flow = (
     <ReactFlow
       nodes={rfNodes}
       edges={rfEdges}
-      onNodesChange={(changes) => setRfNodes((ns) => changes.applyTo(ns))}
-      onEdgesChange={(changes) => setRfEdges((es) => changes.applyTo(es))}
-      onNodeClick={(_, node) => clickNode(node.id)}
-      onEdgeClick={(_, edge) => !edge.id.startsWith('prerequisite:') && props.onSelectEdge(edge.id)}
-      onNodeDoubleClick={(_, node) => props.onOpenNode(node.id)}
+      onNodesChange={handlers.onNodesChange}
+      onEdgesChange={handlers.onEdgesChange}
+      onNodeClick={handlers.onNodeClick}
+      onEdgeClick={handlers.onEdgeClick}
+      onNodeDoubleClick={handlers.onNodeDoubleClick}
       zoomOnDoubleClick={false}
-      onPaneClick={() => {
-        setConnectFrom(null)
-        props.onSelect(null)
-      }}
+      onPaneClick={handlers.onPaneClick}
       nodesDraggable={!phone && view === 'edges'}
       nodesConnectable={!phone && view === 'edges'}
-      onNodeDragStop={(_, node) => props.onMoveNode(node.id, node.position.x, node.position.y)}
-      onConnect={(c: Connection) => props.onConnect(c.source, c.target)}
-      deleteKeyCode={view === 'edges' ? ['Backspace', 'Delete'] : null}
-      onBeforeDelete={async ({ nodes: doomed }) => {
-        if (doomed.length === 0) { return true }
-        return confirmNodeDelete(doomed.map((n) => String(n.data.term)))
-      }}
-      onNodesDelete={(ns) => props.onDeleteNodes(ns.map((n) => n.id))}
-      onEdgesDelete={(es) => props.onDeleteEdges(es.map((e) => e.id))}
+      onNodeDragStop={handlers.onNodeDragStop}
+      onConnect={handlers.onConnect}
+      deleteKeyCode={view === 'edges' ? DELETE_KEYS : null}
+      onBeforeDelete={handlers.onBeforeDelete}
+      onNodesDelete={handlers.onNodesDelete}
+      onEdgesDelete={handlers.onEdgesDelete}
       edgeTypes={edgeTypes}
       fitView
       fitViewOptions={{ padding: FIT_VIEW_PADDING }}
@@ -355,6 +392,8 @@ export function GraphPane(props: Props) {
       paneDragThreshold={0}
       minZoom={phone ? PHONE_MIN_ZOOM : MIN_ZOOM}
       style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
+      data-focus={view === 'edges' && selectedId ? 'node' : undefined}
+      data-phone={phone ? '' : undefined}
       proOptions={{ hideAttribution: true }}
     >
       <Background />
