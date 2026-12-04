@@ -1,9 +1,5 @@
-// Journey: desktop graph interactions, renderer-independent. Every graph selector goes through
-// scripts/graph.mjs; the assertions read stored state (GET /api/graph) and on-screen geometry.
-// Covers: fitView on load, add placement, select highlight and fade, edge click and the anchor
-// rule, a click on a faded edge, empty-pane deselect, drag saves position and edges follow,
-// zoom buttons, wheel zoom, drag pan, pan to an offscreen selection, double-click lookup,
-// Delete on a node (with confirm) and Backspace on an edge.
+// Journey: desktop graph: fit on load, add, select, edge click, drag, zoom, pan, double-click
+// lookup, and delete a node and an edge.
 // Usage: node .agents/skills/verify-learning-graph/journeys/graph-desktop.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'

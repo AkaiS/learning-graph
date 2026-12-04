@@ -1,7 +1,5 @@
-// Journey: phone graph gestures in a 412x915 touch context. Add placement and the free-spot
-// grid, tap-select highlight, edge tap targets (lit vs faded), one-finger pan, two-finger pinch,
-// the 0.05 minimum zoom, no node drag on phone, and pane tap to deselect.
-// Every node is a Qzxv term with no article, so nothing calls Claude.
+// Journey: phone graph gestures: add placement, tap select, edge tap targets, pan, pinch to the
+// minimum zoom, no node drag, and pane tap to deselect.
 // Usage: node .agents/skills/verify-learning-graph/journeys/graph-phone.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph, touch } from '../scripts/graph.mjs'
@@ -15,7 +13,6 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol
 const nav = page.getByRole('navigation', { name: 'Screens' })
 const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
 const storedNode = async (id) => (await s.api('/graph')).nodes.find((n) => n.id === id)
-// A point `off` px from the edge's midpoint, perpendicular to the edge.
 const beside = async (edgeId, off) => {
   const { start, end, mid } = await g.edgeLine(edgeId)
   const len = Math.hypot(end.x - start.x, end.y - start.y)
@@ -37,7 +34,7 @@ try {
   step('add a concept: it lands at the centre of the graph pane; a second one takes a free spot, clear of every node')
   const added = []
   for (const term of ['Qzxv phone new', 'Qzxv phone new2']) {
-    // The new node is centred on the pane as it was before the add; the Selection toolbar then shrinks the pane.
+    // Measured before the add: the Selection toolbar shrinks the pane once the new node is selected.
     const pane0 = await g.paneBox()
     await page.getByRole('button', { name: 'Add a concept' }).tap()
     await page.getByPlaceholder('New concept').fill(term)

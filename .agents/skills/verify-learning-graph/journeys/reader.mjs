@@ -1,7 +1,5 @@
-// Journey: search Wikipedia, open an article, show its node in the graph with `In graph`, follow a
-// link, step Back/Forward, and Refresh. The "Ohm's law" node is arranged through the API with no
-// article, so `In graph` finds it by term. The journey never clicks `Node`, which would start a
-// Claude call (prefetchSourceClaims).
+// Journey: search Wikipedia, open an article, `In graph`, follow a link, step Back/Forward, and
+// Refresh. Never clicks `Node`, which starts a Claude call (prefetchSourceClaims).
 // Usage: node .agents/skills/verify-learning-graph/journeys/reader.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'

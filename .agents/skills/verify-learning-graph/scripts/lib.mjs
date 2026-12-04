@@ -42,7 +42,6 @@ export async function session(run, feature, pageOptions = {}) {
       fs.writeFileSync(path.join(dir, `api${route.replaceAll('/', '_')}.json`), JSON.stringify(body, null, 2))
       return body
     },
-    // Arranges a precondition through the API. Throws on a non-2xx answer.
     async arrange(method, route, body) {
       const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
       if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }

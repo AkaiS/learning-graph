@@ -1,4 +1,4 @@
-// Journey: switch the Domain select and check that the graph is tidied around the domain's center.
+// Journey: switch Domains and check the graph is tidied around the chosen Domain's center.
 // Usage: node .agents/skills/verify-learning-graph/journeys/domains.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
@@ -8,8 +8,6 @@ const s = await session(run, 'domains')
 const { page, step } = s
 const g = graph(page)
 
-// Precondition (arranged through the API): two domains far apart on the canvas, and
-// Beta's members scattered so that only a tidy brings them together around Beta.
 const ALPHA = ['Qzxv Alpha', 'Qzxv Alpha one', 'Qzxv Alpha two']
 const BETA = ['Qzxv Beta', 'Qzxv Beta one', 'Qzxv Beta two', 'Qzxv Beta three', 'Qzxv Beta four']
 const BETA_AT = [[6000, 4000], [9000, 4000], [6000, 8000], [3000, 9000], [9500, 9000]]
@@ -59,8 +57,8 @@ try {
   const center = stored[0]
   const ring = stored.slice(1).map((n) => Math.round(Math.hypot(n.x - center.x, n.y - center.y)))
   step(`distance of each Beta member from the Beta center: ${ring.join(', ')}`)
-  // radialLayout puts every one-hop member on the first ring, at least RING_GAP (190) out. Stored
-  // positions are top-left corners, so node widths spread the measured distances a little.
+  // radialLayout's first ring is at least RING_GAP (190) out. Stored positions are top-left
+  // corners, so node widths spread the measured distances a little.
   expect(Math.min(...ring) >= 150 && Math.max(...ring) - Math.min(...ring) <= 40, 'the Beta members sit on one ring around the Beta center')
   ok = true
 } catch (e) {

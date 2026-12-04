@@ -1,8 +1,5 @@
-// Journey: the Prerequisites view draws confirmed prerequisites as arrows in rows, each
-// prerequisite above what builds on it, and learn-together pairs as dashed lines. The view is
-// read-only, fits on switch, and leaves the saved My edges layout alone.
-// Prerequisite rows are arranged by writing the run's SQLite file: no API route creates one,
-// and Find prerequisites needs nodes with Wikipedia articles.
+// Journey: the Prerequisites view draws prerequisites as arrows in rows and learn-together pairs
+// as dashed lines, is read-only, and leaves the My edges layout alone.
 // Usage: node .agents/skills/verify-learning-graph/journeys/graph-prerequisites.mjs RUN_DIR
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'

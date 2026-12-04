@@ -1,6 +1,5 @@
-// Journey: what a graph node shows. NodeStatus colours against the legend swatches, the mastery
-// StageBadge (not held, then held), the Domain centre style, the boundary line, and keyboard
-// focus on nodes. State is arranged through the API and the run's SQLite file, so no Claude call runs.
+// Journey: node styles: NodeStatus colours against the legend, StageBadge, the Domain centre,
+// the boundary line, and keyboard focus.
 // Usage: node .agents/skills/verify-learning-graph/journeys/graph-styles.mjs RUN_DIR
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
