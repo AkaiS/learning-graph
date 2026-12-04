@@ -11,6 +11,8 @@ interface Props {
   currentTitle: string
   // True while the reader fetches currentTitle; shows a spinner in the box.
   loading?: boolean
+  // Mobile Chrome-style pill appearance with 16px text to prevent iOS zoom on focus.
+  pill?: boolean
   onOpen: (title: string) => void
 }
 
@@ -32,7 +34,7 @@ function isAbortError(error: unknown) {
 // for the typed text. If those suggestions have not loaded yet, Enter waits for
 // them; typing cancels the wait. If the search fails, Enter opens the typed
 // text as an exact title.
-export function TitleSearch({ currentTitle, loading = false, onOpen }: Props) {
+export function TitleSearch({ currentTitle, loading = false, pill = false, onOpen }: Props) {
   const [query, setQuery] = useState(currentTitle)
   const [editing, setEditing] = useState(false)
   // True once the user has typed since focusing the box. Focus alone does not search.
@@ -201,7 +203,10 @@ export function TitleSearch({ currentTitle, loading = false, onOpen }: Props) {
         aria-expanded={showList}
         aria-autocomplete="list"
         aria-busy={status.kind === 'searching' || loading}
-        className={cn(loading && !editing && 'pr-8 text-muted-foreground')}
+        className={cn(
+          pill && 'h-9 rounded-full bg-muted/60 px-3.5 text-base shadow-none',
+          loading && !editing && 'pr-8 text-muted-foreground',
+        )}
       />
       {loading && !editing && (
         <Loader2Icon

@@ -1,18 +1,60 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { EntryKind, NodeEntry } from '@/api'
-import { useChecks } from '@/components/Judgment'
+import type { EntryKind, Judgment, NodeEntry } from '@/api'
+import { runCheck, useChecks } from '@/components/Judgment'
 import { errorMessage } from '../../../shared/errorMessage'
 
 export type Entries = Record<EntryKind, Array<NodeEntry>>
 type EntriesUpdate = (e: Entries) => Entries
 
-// The mounted list for each node id. A judge, answer or delete call can finish after the
-// user left the node and came back, and its result belongs on the remounted list.
+// The mounted list for each node id. A judge, answer, delete or quick-note call can finish
+// while the panel is mounted or after the user left the node and came back.
 const shownLists = new Map<string, (update: EntriesUpdate) => void>()
 
 function updateShown(nodeId: string, update: EntriesUpdate) {
   shownLists.get(nodeId)?.(update)
+}
+
+function triggerCheckNote(
+  nodeId: string,
+  entryId: string,
+  onNotesChanged: () => void,
+  onJudged?: (judgment: Judgment) => void,
+) {
+  void runCheck(
+    entryId,
+    () => api.judgeNote(entryId),
+    (judgment) => {
+      updateShown(nodeId, (e) => ({
+        ...e,
+        notes: e.notes.map((y) => (y.id === entryId ? { ...y, judgment } : y)),
+      }))
+      onNotesChanged()
+      onJudged?.(judgment)
+    },
+  )
+}
+
+// Saves a Note from outside NodePanel (mobile reader quick-note), keeping any mounted
+// NodePanel list in sync and starting its background Note Judgment.
+export async function saveQuickNote({
+  nodeId,
+  text,
+  activeDomainId,
+  onNotesChanged,
+  onJudged,
+}: {
+  nodeId: string
+  text: string
+  activeDomainId: string | null
+  onNotesChanged: () => void
+  onJudged?: (judgment: Judgment) => void
+}): Promise<NodeEntry> {
+  const created = await api.createEntry('notes', nodeId, text, activeDomainId)
+  updateShown(nodeId, (e) => ({ ...e, notes: [...e.notes, created] }))
+  triggerCheckNote(nodeId, created.id, onNotesChanged, onJudged)
+  onNotesChanged()
+  return created
 }
 
 interface Options {
@@ -63,17 +105,7 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
   }, [nodeId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function checkNote(id: string) {
-    void checks.check(
-      id,
-      () => api.judgeNote(id),
-      (judgment) => {
-        updateShown(nodeId, (e) => ({
-          ...e,
-          notes: e.notes.map((y) => (y.id === id ? { ...y, judgment } : y)),
-        }))
-        onNotesChanged()
-      },
-    )
+    triggerCheckNote(nodeId, id, onNotesChanged)
   }
 
   function answerQuestion(id: string) {
