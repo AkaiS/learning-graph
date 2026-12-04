@@ -7,11 +7,6 @@ const run = loadRun(process.argv[2])
 const s = await session(run, 'domains')
 const { page, step } = s
 const g = graph(page)
-const post = async (route, body, method = 'POST') => {
-  const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  expect(res.ok, `${method} ${route} answered ${res.status}`)
-  return res.json()
-}
 
 // Precondition (arranged through the API): two domains far apart on the canvas, and
 // Beta's members scattered so that only a tidy brings them together around Beta.
@@ -22,15 +17,15 @@ let ok = false
 try {
   step('arrange: create Alpha and Beta domains through the API')
   const alpha = []
-  for (const [i, term] of ALPHA.entries()) { alpha.push(await post('/nodes', { term, x: i * 200, y: 0 })) }
+  for (const [i, term] of ALPHA.entries()) { alpha.push(await s.arrange('POST', '/nodes', { term, x: i * 200, y: 0 })) }
   const beta = []
-  for (const [i, term] of BETA.entries()) { beta.push(await post('/nodes', { term, x: BETA_AT[i][0], y: BETA_AT[i][1] })) }
-  const alphaDomain = await post('/domains', { centerId: alpha[0].id })
-  const betaDomain = await post('/domains', { centerId: beta[0].id })
-  for (const n of alpha.slice(1)) { await post(`/domains/${alphaDomain.id}/members/${n.id}`, {}, 'PUT') }
-  for (const n of beta.slice(1)) { await post(`/domains/${betaDomain.id}/members/${n.id}`, {}, 'PUT') }
-  for (const n of alpha.slice(1)) { await post('/edges', { sourceId: alpha[0].id, targetId: n.id }) }
-  for (const n of beta.slice(1)) { await post('/edges', { sourceId: beta[0].id, targetId: n.id }) }
+  for (const [i, term] of BETA.entries()) { beta.push(await s.arrange('POST', '/nodes', { term, x: BETA_AT[i][0], y: BETA_AT[i][1] })) }
+  const alphaDomain = await s.arrange('POST', '/domains', { centerId: alpha[0].id })
+  const betaDomain = await s.arrange('POST', '/domains', { centerId: beta[0].id })
+  for (const n of alpha.slice(1)) { await s.arrange('PUT', `/domains/${alphaDomain.id}/members/${n.id}`, {}) }
+  for (const n of beta.slice(1)) { await s.arrange('PUT', `/domains/${betaDomain.id}/members/${n.id}`, {}) }
+  for (const n of alpha.slice(1)) { await s.arrange('POST', '/edges', { sourceId: alpha[0].id, targetId: n.id }) }
+  for (const n of beta.slice(1)) { await s.arrange('POST', '/edges', { sourceId: beta[0].id, targetId: n.id }) }
 
   await page.goto(run.WEB_URL)
   const select = page.locator('header select')

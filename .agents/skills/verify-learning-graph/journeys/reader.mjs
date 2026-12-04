@@ -14,9 +14,7 @@ const g = graph(page)
 let ok = false
 try {
   step(`arrange through the API: a node named "${QUERY}" with no article`)
-  const res = await fetch(`${run.API_URL}/nodes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ term: QUERY, x: 0, y: 0 }) })
-  expect(res.ok, `POST /nodes answered ${res.status}`)
-  const ohm = await res.json()
+  const ohm = await s.arrange('POST', '/nodes', { term: QUERY, x: 0, y: 0 })
   await page.goto(run.WEB_URL)
   const emptyMsg = page.getByText('Search for a Wikipedia article to start reading.')
   await emptyMsg.waitFor()

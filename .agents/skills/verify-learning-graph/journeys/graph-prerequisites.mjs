@@ -15,11 +15,6 @@ const db = path.join(process.argv[2], 'state/learning-graph.db')
 const s = await session(run, 'graph-prerequisites')
 const { page, step } = s
 const g = graph(page)
-const post = async (route, body) => {
-  const res = await fetch(`${run.API_URL}${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  if (!res.ok) { throw new Error(`POST ${route}: ${res.status} ${await res.text()}`) }
-  return res.json()
-}
 const settle = () => page.waitForTimeout(700) // the view switch fits after 50 ms and animates 300 ms
 const inside = (b, p) => b.x >= p.x - 1 && b.y >= p.y - 1 && b.x + b.width <= p.x + p.width + 1 && b.y + b.height <= p.y + p.height + 1
 let ok = false
@@ -27,9 +22,9 @@ try {
   step('arrange: six article-less nodes; a user edge A→F; prerequisite rows A→B, B→C (confirmed) and D~E (learn together)')
   const n = {}
   for (const [k, x, y] of [['A', 0, 0], ['B', 260, 120], ['C', -200, 260], ['D', 420, -80], ['E', 600, 200], ['F', -380, -40]]) {
-    n[k] = await post('/nodes', { term: `Qzxv prereq ${k}`, x, y })
+    n[k] = await s.arrange('POST', '/nodes', { term: `Qzxv prereq ${k}`, x, y })
   }
-  const userEdge = await post('/edges', { sourceId: n.A.id, targetId: n.F.id })
+  const userEdge = await s.arrange('POST', '/edges', { sourceId: n.A.id, targetId: n.F.id })
   const now = new Date().toISOString()
   const row = (a, b, status, verdict) => {
     const id = randomUUID()

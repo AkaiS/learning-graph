@@ -12,11 +12,6 @@ const run = loadRun(process.argv[2])
 const s = await session(run, 'graph-desktop')
 const { page, step } = s
 const g = graph(page)
-const post = async (route, body, method = 'POST') => {
-  const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }
-  return res.json()
-}
 const settle = () => page.waitForTimeout(600) // setCenter and fitView animate for 300-400 ms
 const inside = (b, p, slack = 1) => b.x >= p.x - slack && b.y >= p.y - slack && b.x + b.width <= p.x + p.width + slack && b.y + b.height <= p.y + p.height + slack
 const near = (a, b, tol) => Math.abs(a - b) <= tol
@@ -28,13 +23,13 @@ try {
   step('arrange through the API (feature precondition): four article-less nodes, edges A→B, A→C, C→D (described)')
   const nodes = {}
   for (const [k, term, x, y] of [['A', 'Qzxv graph A', 0, 0], ['B', 'Qzxv graph B', 320, 0], ['C', 'Qzxv graph C', 0, 220], ['D', 'Qzxv graph D', 320, 220]]) {
-    nodes[k] = await post('/nodes', { term, x, y })
+    nodes[k] = await s.arrange('POST', '/nodes', { term, x, y })
   }
-  const edge = async (a, b) => post('/edges', { sourceId: nodes[a].id, targetId: nodes[b].id })
+  const edge = (a, b) => s.arrange('POST', '/edges', { sourceId: nodes[a].id, targetId: nodes[b].id })
   const AB = await edge('A', 'B')
   const AC = await edge('A', 'C')
   const CD = await edge('C', 'D')
-  await post(`/edges/${CD.id}`, { description: 'Qzxv C leads to Qzxv D' }, 'PATCH')
+  await s.arrange('PATCH', `/edges/${CD.id}`, { description: 'Qzxv C leads to Qzxv D' })
 
   await page.goto(run.WEB_URL)
   for (const n of Object.values(nodes)) { await g.waitNode(n.id) }
@@ -51,14 +46,10 @@ try {
   step('add from the toolbar: the new node lands at the centre of the pane')
   await page.getByPlaceholder('New concept').fill('Qzxv graph new')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  let added
-  for (let i = 0; i < 50 && !added; i++) {
-    added = (await s.api('/graph')).nodes.find((n) => n.term === 'Qzxv graph new')
-    if (!added) { await page.waitForTimeout(100) }
-  }
-  expect(added, 'GET /api/graph has the new node')
-  await g.waitNode(added.id)
+  await g.waitNode({ term: 'Qzxv graph new' })
   await settle()
+  const added = (await s.api('/graph')).nodes.find((n) => n.term === 'Qzxv graph new')
+  expect(added, 'GET /api/graph has the new node')
   const nb = await g.nodeBox(added.id)
   step(`new node centre (${Math.round(nb.cx)}, ${Math.round(nb.cy)}), pane centre (${Math.round(pane.cx)}, ${Math.round(pane.cy)})`)
   expect(near(nb.cx, pane.cx, 12) && near(nb.cy, pane.cy, 12), 'new node is centred in the pane')

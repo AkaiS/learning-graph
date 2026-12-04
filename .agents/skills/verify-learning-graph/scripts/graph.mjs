@@ -30,16 +30,13 @@ export function graph(page) {
   }
 
   return {
-    pane,
     paneBox: () => box(pane()),
     node: nodeById,
     // Waits for the node with this id to be drawn.
     waitNode: (id, state = 'visible') => nodeById(id).waitFor({ state }),
     nodeBox: (id) => box(nodeById(id)),
-    nodeCount: () => page.locator('.react-flow__node').count(),
     edgeCount: () => page.locator('.react-flow__edge').count(),
-    // Ids of all drawn nodes and edges.
-    nodeIds: () => page.locator('.react-flow__node').evaluateAll((els) => els.map((e) => e.dataset.id)),
+    // Ids of all drawn edges.
     edgeIds: () => page.locator('.react-flow__edge').evaluateAll((els) => els.map((e) => e.dataset.id)),
     click: async (id) => { await nodeById(id).click() },
     dblclick: async (id) => { await nodeById(id).dblclick() },
@@ -69,17 +66,15 @@ export function graph(page) {
         return { start: at(0), end: at(len), mid: at(len / 2) }
       })
     },
-    // How the edge is drawn: effective opacity, whether its label shows, stroke width (px) and colour.
+    // How the edge is drawn: effective opacity, whether its label shows, and its colour.
     async edgeLook(id) {
       return edgeById(id).evaluate((g) => {
         const path = g.querySelector('.react-flow__edge-path')
         const label = g.querySelector('.react-flow__edge-textwrapper')
-        const cs = getComputedStyle(path)
         return {
           opacity: Number(getComputedStyle(g).opacity),
           label: label && getComputedStyle(label).display !== 'none' ? label.textContent : null,
-          strokeWidth: parseFloat(cs.strokeWidth),
-          stroke: cs.stroke,
+          stroke: getComputedStyle(path).stroke,
         }
       })
     },

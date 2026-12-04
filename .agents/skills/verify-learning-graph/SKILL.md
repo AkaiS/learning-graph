@@ -114,7 +114,7 @@ ls "$RUN_DIR/evidence"
 | `scripts/launch.sh [RUN_ID]` | env `VERIFY_WEB_PORT`, `VERIFY_API_PORT` | yes |
 | `scripts/doctor.sh RUN_DIR` | read-only | yes |
 | `scripts/stop.sh RUN_DIR` | | yes |
-| `scripts/lib.mjs` | imported by journeys | yes |
+| `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition) | yes |
 | `scripts/graph.mjs` | imported by journeys: `graph(page)`, `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/feedback.mjs RUN_DIR` | | yes |

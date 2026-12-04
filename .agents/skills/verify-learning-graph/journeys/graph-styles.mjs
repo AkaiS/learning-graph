@@ -13,11 +13,6 @@ const sql = (q) => execFileSync('sqlite3', [db, q], { encoding: 'utf8' })
 const s = await session(run, 'graph-styles')
 const { page, step } = s
 const g = graph(page)
-const call = async (method, route, body) => {
-  const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
-  if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }
-  return res.status === 204 ? null : res.json()
-}
 const look = (id) => g.node(id).evaluate((el) => {
   const cs = getComputedStyle(el)
   return { borderStyle: cs.borderTopStyle, borderColor: cs.borderTopColor, borderWidth: cs.borderTopWidth, background: cs.backgroundColor, fontWeight: Number(cs.fontWeight), text: el.innerText }
@@ -36,9 +31,9 @@ let ok = false
 try {
   step('arrange: one node per NodeStatus (notes, understood flag, a stored check with a gap) and a Recalled mastery card')
   const n = {}
-  for (const k of ['none', 'notes', 'understood', 'gaps']) { n[k] = await call('POST', '/nodes', { term: `Qzxv style ${k}`, x: ['none', 'notes', 'understood', 'gaps'].indexOf(k) * 220, y: 0 }) }
-  for (const k of ['notes', 'understood', 'gaps']) { await call('POST', `/nodes/${n[k].id}/notes`, { text: `Qzxv note for ${k}` }) }
-  await call('PUT', `/nodes/${n.understood.id}/understood`)
+  for (const k of ['none', 'notes', 'understood', 'gaps']) { n[k] = await s.arrange('POST', '/nodes', { term: `Qzxv style ${k}`, x: ['none', 'notes', 'understood', 'gaps'].indexOf(k) * 220, y: 0 }) }
+  for (const k of ['notes', 'understood', 'gaps']) { await s.arrange('POST', `/nodes/${n[k].id}/notes`, { text: `Qzxv note for ${k}` }) }
+  await s.arrange('PUT', `/nodes/${n.understood.id}/understood`)
   const check = JSON.stringify({ totalCore: 2, coveredCount: 1, gaps: [{ sourceClaimId: 'qzxv', status: 'uncovered', sourcePassage: { articleTitle: 'Qzxv', section: 'Introduction', quote: 'qzxv' } }] })
   sql(`update nodes set last_understanding_check = '${check}' where id = '${n.gaps.id}';`)
   const now = new Date()
@@ -80,11 +75,11 @@ try {
   await s.capture('statuses-and-badge')
 
   step('Domain centre and boundary line: a centre node and a member whose cached article names another series')
-  const center = await call('POST', '/nodes', { term: 'Qzxv style center', x: 0, y: 200 })
-  const member = await call('POST', '/nodes', { term: 'Qzxv style member', x: 260, y: 200 })
+  const center = await s.arrange('POST', '/nodes', { term: 'Qzxv style center', x: 0, y: 200 })
+  const member = await s.arrange('POST', '/nodes', { term: 'Qzxv style member', x: 260, y: 200 })
   sql(`insert into articles (title, html, canonical_url, fetched_at) values ('Qzxv_side', '<table><tr><th class="sidebar-title"><a href="./Qzxv_series">Qzxv series</a></th></tr></table>', 'https://example.invalid/Qzxv_side', '${now.toISOString()}'); update nodes set article_title = 'Qzxv side' where id = '${member.id}';`)
-  const domain = await call('POST', '/domains', { centerId: center.id })
-  await call('PUT', `/domains/${domain.id}/members/${member.id}`)
+  const domain = await s.arrange('POST', '/domains', { centerId: center.id })
+  await s.arrange('PUT', `/domains/${domain.id}/members/${member.id}`)
   const stored = (await s.api('/graph')).domains.find((d) => d.id === domain.id)
   expect(stored.boundary[member.id]?.includes('Qzxv series'), `GET /api/graph lists the member as a boundary node (${JSON.stringify(stored.boundary)})`)
   await page.reload()

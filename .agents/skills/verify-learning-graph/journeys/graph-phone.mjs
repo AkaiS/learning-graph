@@ -10,11 +10,6 @@ const run = loadRun(process.argv[2])
 const s = await session(run, 'graph-phone', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, hasTouch: true, isMobile: true })
 const { page, step } = s
 const g = graph(page)
-const post = async (route, body) => {
-  const res = await fetch(`${run.API_URL}${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  if (!res.ok) { throw new Error(`POST ${route}: ${res.status} ${await res.text()}`) }
-  return res.json()
-}
 const settle = () => page.waitForTimeout(600)
 const near = (a, b, tol) => Math.abs(a - b) <= tol
 const nav = page.getByRole('navigation', { name: 'Screens' })
@@ -30,9 +25,9 @@ let ok = false
 try {
   step('arrange through the API: A, B, C with edges A→B and C→B')
   const n = {}
-  for (const [k, x, y] of [['A', 0, 0], ['B', 320, 0], ['C', 0, 260]]) { n[k] = await post('/nodes', { term: `Qzxv phone ${k}`, x, y }) }
-  const AB = await post('/edges', { sourceId: n.A.id, targetId: n.B.id })
-  const CB = await post('/edges', { sourceId: n.C.id, targetId: n.B.id })
+  for (const [k, x, y] of [['A', 0, 0], ['B', 320, 0], ['C', 0, 260]]) { n[k] = await s.arrange('POST', '/nodes', { term: `Qzxv phone ${k}`, x, y }) }
+  const AB = await s.arrange('POST', '/edges', { sourceId: n.A.id, targetId: n.B.id })
+  const CB = await s.arrange('POST', '/edges', { sourceId: n.C.id, targetId: n.B.id })
   await page.goto(run.WEB_URL)
   await nav.getByRole('button', { name: /^Graph/ }).tap()
   for (const k of Object.keys(n)) { await g.waitNode(n[k].id) }
