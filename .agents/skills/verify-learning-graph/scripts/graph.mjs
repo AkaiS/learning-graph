@@ -1,3 +1,4 @@
+// Every renderer-specific selector lives in this file; journeys call only these functions.
 export function graph(page) {
   const pane = () => page.locator('.react-flow')
   const nodeById = (ref) => typeof ref === 'string'
@@ -11,6 +12,7 @@ export function graph(page) {
     return { ...b, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }
   }
 
+  // Skips the pane's top quarter, bottom tenth, left 40 px and right 220 px, where the toolbar, view tabs, zoom controls and legend Panels sit.
   async function emptyPoint() {
     const p = await box(pane())
     const taken = await page.locator('.react-flow__node').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))
