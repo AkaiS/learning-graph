@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const TERM = 'Photosynthesis'
 const NOTE = 'Plants, algae and cyanobacteria use light energy to turn carbon dioxide and water into sugar, releasing oxygen.'
@@ -48,7 +49,7 @@ try {
   await send('POST', `/nodes/${node.id}/notes`, { text: NOTE })
   await send('PUT', `/nodes/${node.id}/understood`)
   await page.goto(run.WEB_URL)
-  await page.locator('.react-flow__node', { hasText: TERM }).waitFor()
+  await graph(page).waitNode({ term: TERM })
 
   step('1. answer the Recall challenge wrongly')
   const failLine = await answerRecall(WRONG, 'fail')

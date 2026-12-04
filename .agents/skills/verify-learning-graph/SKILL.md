@@ -62,9 +62,13 @@ node $S/journeys/phone.mjs "$RUN_DIR"
 
 `phone.mjs` drives the phone layout. Pass page options such as a touch viewport as the third argument to `session()` in `scripts/lib.mjs`.
 
+To gate a change to the graph renderer, run the four `graph-*.mjs` journeys plus `edges.mjs`, `domains.mjs`, `reader.mjs` and `phone.mjs` (see `features/graph.md`).
+
+Each journey creates fixed `Qzxv` terms. Different journeys can share one instance, but running the same journey twice on one instance fails on duplicate terms: launch a fresh instance to re-run one.
+
 Exit code 0 means every expectation held. `evidence/<feature>/journey.log` ends with `RESULT pass` or `RESULT fail`. On a failure the script saves `NN-failure.png` and `NN-failure.aria.yml`.
 
-For a journey that has no script yet, follow the feature file in `features/` and write a script in `journeys/` on the model of `concept-notes.mjs`. Use `getByRole`, `getByPlaceholder` and `getByText` with the strings listed in the feature file. The one exception is graph nodes: React Flow nodes have no role, so select them with `.react-flow__node` filtered by `hasText`.
+For a journey that has no script yet, follow the feature file in `features/` and write a script in `journeys/` on the model of `concept-notes.mjs`. Use `getByRole`, `getByPlaceholder` and `getByText` with the strings listed in the feature file. The one exception is the graph: reach nodes, edges and the viewport only through `graph(page)` and `touch(page)` in `scripts/graph.mjs`. That file holds every renderer-specific selector, so a renderer swap rewrites it and leaves the journeys alone. When a journey needs a new graph action, add a function there.
 
 An alternative control is the T3 Code `preview_*` tools on `http://localhost:<web port>`. `preview_evaluate` works on a hidden tab. `preview_snapshot` and `preview_act` fail with "not producing screenshot frames" unless the T3 Code window is visible. Do not use the T3 preview tools unless the window is visible.
 
@@ -86,9 +90,10 @@ Do not create state through `POST /api/...` and then claim that a UI journey wor
 
 - **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article.
 - **Claude Agent SDK (the user's subscription).** These actions start Claude calls:
-  - creating or linking a node with an `articleTitle`, or opening its Notes tab (`prefetchComponents`)
+  - creating or linking a node with an `articleTitle` (`prefetchSourceClaims`)
   - saving a Note (`prefetchGapCheck` + automatic `judge`), saving an Edge description (automatic `judge`), or saving a Question (automatic `answer`) on a node that has or matches a Wikipedia article
-  - `Check`, `I understand this`, `Find prerequisites`, `Answer` / `Re-answer`, and Practice grading
+  - saving a Note through `POST /api/nodes/:id/notes` on a node with an article starts a background understanding check (`prefetchUnderstandingCheck`)
+  - `Check`, `Check understanding`, `Answer` / `Re-answer`, and Practice grading
 
   Use concept terms with no Wikipedia match (the journeys use terms that start with `Qzxv`). With such a term, the node keeps `articleTitle: null` and no Claude call starts (automatic `judge`/`answer` calls return HTTP `502` with no source article). Run a journey that calls Claude only when the task is about that feature.
 
@@ -110,6 +115,7 @@ ls "$RUN_DIR/evidence"
 | `scripts/doctor.sh RUN_DIR` | read-only | yes |
 | `scripts/stop.sh RUN_DIR` | | yes |
 | `scripts/lib.mjs` | imported by journeys | yes |
+| `scripts/graph.mjs` | imported by journeys: `graph(page)`, `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/feedback.mjs RUN_DIR` | | yes |
 | `journeys/edges.mjs RUN_DIR` | | yes |
@@ -118,5 +124,9 @@ ls "$RUN_DIR/evidence"
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |
 | `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
 | `journeys/phone.mjs RUN_DIR` | touch viewport; one Claude prefetch | yes |
+| `journeys/graph-desktop.mjs RUN_DIR` | arranges nodes and edges through the API; one Wikipedia search | yes |
+| `journeys/graph-prerequisites.mjs RUN_DIR` | inserts prerequisite rows with `sqlite3` | yes |
+| `journeys/graph-styles.mjs RUN_DIR` | writes the run's SQLite file with `sqlite3` | yes |
+| `journeys/graph-phone.mjs RUN_DIR` | touch viewport; CDP multi-touch | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

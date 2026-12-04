@@ -1,12 +1,14 @@
 // Journey: add a concept from the graph toolbar, write a Note on it, reload, confirm it persisted.
 // Usage: node .agents/skills/verify-learning-graph/journeys/concept-notes.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const TERM = 'Qzxv verify concept' // no Wikipedia match, so no article fetch and no Claude call
 const NOTE = 'Verification note: written from the Notes tab.'
 const run = loadRun(process.argv[2])
 const s = await session(run, 'concept-notes')
 const { page, step } = s
+const g = graph(page)
 let ok = false
 try {
   await page.goto(run.WEB_URL)
@@ -19,7 +21,7 @@ try {
   const name = page.getByRole('textbox', { name: 'Concept name' })
   await name.waitFor()
   expect((await name.inputValue()) === TERM, 'Selection tab shows the new concept')
-  await page.locator('.react-flow__node', { hasText: TERM }).waitFor()
+  await g.waitNode({ term: TERM })
   await s.capture('concept-added')
 
   step('Notes tab: type the note, click Save')
@@ -32,7 +34,7 @@ try {
 
   step('reload, select the concept node, confirm the note is still there')
   await page.reload()
-  await page.locator('.react-flow__node', { hasText: TERM }).click()
+  await g.click({ term: TERM })
   await page.getByRole('tab', { name: /^Notes/ }).click()
   await page.getByText(NOTE).waitFor()
   await s.capture('after-reload')

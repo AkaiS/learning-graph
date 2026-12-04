@@ -9,7 +9,9 @@ A user connects two concept nodes by dragging from one node's handle to another'
 - `edge-reverse` flips the edge with the button titled `Reverse direction`.
 - `edge-delete` deletes the edge with the button titled `Delete edge`. For a Wikipedia-suggested edge, the button is titled `Dismiss this suggestion`.
 - `view-switch` switches the graph with the `My edges` and `Prerequisites` tabs at the top right of the graph.
-- `tidy` lays out the nodes with the `Tidy` button. It is enabled when there are at least 2 nodes and the `My edges` view is shown.
+- `tidy` lays out the nodes with the `Tidy` button. It is enabled when there are at least 2 nodes and the `My edges` view is shown. A Domain switch also tidies (see [domains.md](./domains.md)).
+- `edge-key-delete`: Delete or Backspace on a selected edge deletes it with no confirm dialog.
+- `prerequisites-view` draws confirmed prerequisites as arrows, each prerequisite in a row above what builds on it, and learn-together pairs as dashed lines. It is read-only: lines cannot be selected, nodes cannot be dragged or deleted, and its layout is not saved. See [graph.md](./graph.md).
 
 ## How to get to it (user POV)
 
@@ -25,17 +27,18 @@ Preconditions:
 
 Steps:
 
-- **Connect.** Drag from `.react-flow__node:has-text("Qzxv source") .react-flow__handle.source` to `.react-flow__node:has-text("Qzxv target") .react-flow__handle.target` (e.g. `sourceHandle.dragTo(targetHandle)`). An edge appears, and the edge panel shows the textarea with placeholder `How does Qzxv source relate to Qzxv target?`.
+- **Connect.** `graph(page).connect({ term: 'Qzxv source' }, { term: 'Qzxv target' })` (`scripts/graph.mjs`). It pans the pair to the pane centre, then drags from the source node's bottom handle to the target node's top handle. An edge appears, and the edge panel shows the textarea with placeholder `How does Qzxv source relate to Qzxv target?`.
 - **Describe.** Fill that textarea, then click `Save`. `GET /api/graph` shows the edge with that `description`.
 - **Reverse and delete.** Click `Reverse direction` and verify `GET /api/graph` shows `sourceId` and `targetId` swapped. Register `page.once('dialog', (d) => d.accept())`, then click `Delete edge` (accepting `window.confirm('Delete this edge?')`); `GET /api/graph` then shows no edge.
 - **Views.** `getByRole('tab', { name: 'Prerequisites', exact: true }).click()`. That tab gets `aria-selected=true`, and the `Tidy` button is hidden. Switch back with `getByRole('tab', { name: 'My edges', exact: true }).click()`.
 
-Driven end to end by `journeys/edges.mjs`.
+Driven end to end by `journeys/edges.mjs`. `journeys/graph-desktop.mjs` drives edge click, key delete and the anchor highlight; `journeys/graph-prerequisites.mjs` drives the Prerequisites view.
 
 ## Gotchas
 
-- The handle class names above come from React Flow, not from this app. If a drag does not create an edge, check them against an ARIA snapshot and a screenshot.
+- The handle selectors are React Flow's and are kept in `scripts/graph.mjs`. If a drag does not create an edge, check them against an ARIA snapshot and a screenshot. A handle under the toolbar panel at the top left cannot be grabbed, which is why `connect` pans first.
+- `journeys/edges.mjs` adds its nodes through the UI with fixed terms, so it needs a fresh database.
 - `Delete edge` (and `Dismiss this suggestion` for Wikipedia edges) opens a `window.confirm` dialog. Playwright auto-dismisses confirm dialogs unless a `dialog` handler accepts them.
 - Match the graph view tab with `{ name: 'Prerequisites', exact: true }` so it does not collide with the node panel's `Prerequisites N` tab when a node is selected.
 - Saving an edge description automatically triggers `POST /api/edges/:id/judge` (calling Claude on linked nodes, or returning HTTP `502` with `No source article to check against` on article-less `Qzxv` nodes). Clicking `Check` also calls Claude.
-- `Find prerequisites` in the `Prerequisites` / `Leads to` node tabs calls Claude.
+- `Find prerequisites` in the `Prerequisites` / `Leads to` node tabs calls no Claude. It fetches Wikipedia articles for nodes that have them and scores link counts (`server/prerequisiteHeuristic.ts`). On `Qzxv` nodes it makes no request. It only writes `verdict: 'prerequisite'` rows; learn-together rows (`verdict: 'mutual'`, `status: 'rejected'`) come only from older data or a direct SQL insert. No API route creates a prerequisite row.

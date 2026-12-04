@@ -7,6 +7,7 @@
 // every other node is a Qzxv term with no article, so nothing else calls Claude.
 // Usage: node .agents/skills/verify-learning-graph/journeys/phone.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const ARTICLE = "Ohm's law"
 const SOURCE = 'Qzxv phone source'
@@ -26,7 +27,7 @@ let ok = false
 
 const nav = page.getByRole('navigation', { name: 'Screens' })
 const navItem = (name) => nav.getByRole('button', { name: new RegExp(`^${name}`) })
-const node = (term) => page.locator('.react-flow__node', { hasText: term })
+const node = (term) => graph(page).node({ term })
 const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
 
 async function checkScreen(expected, label) {
@@ -64,7 +65,7 @@ try {
   await checkScreen('reader', 'reader-empty')
 
   step(`search "${ARTICLE}" and tap the suggestion`)
-  await page.getByRole('combobox').fill(ARTICLE)
+  await page.getByRole('combobox', { name: 'Search Wikipedia' }).fill(ARTICLE)
   const option = page.getByRole('option', { name: /Ohm's law/i }).first()
   await option.waitFor({ timeout: 15000 })
   await option.tap()
