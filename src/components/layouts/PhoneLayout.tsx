@@ -24,7 +24,8 @@ export function PhoneLayout({
   onBottomTab,
   screen,
   onScreen,
-}: LayoutProps & { screen: PhoneScreen; onScreen: (screen: PhoneScreen) => void }) {
+  hideNav = false,
+}: LayoutProps & { screen: PhoneScreen; onScreen: (screen: PhoneScreen) => void; hideNav?: boolean }) {
   const slots: Record<PhoneScreen, ReactNode> = { reader, graph, panel }
   const current = screen === 'panel' ? bottomTab : screen
   const items: Array<{ key: NavKey; label: string; icon: LucideIcon; count?: number | null }> = [
@@ -58,26 +59,28 @@ export function PhoneLayout({
           </div>
         ))}
       </div>
-      <nav aria-label="Screens" className="flex border-t bg-background pb-[env(safe-area-inset-bottom)]">
-        {items.map(({ key, label, icon: Icon, count }) => (
-          <button
-            type="button"
-            key={key}
-            aria-current={current === key ? 'page' : undefined}
-            className={cn(
-              'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] text-muted-foreground',
-              current === key && 'font-medium text-foreground',
-            )}
-            onClick={() => go(key)}
-          >
-            <Icon className="size-5" />
-            <span>
-              {label}
-              {count !== undefined && count !== null && ` ${count}`}
-            </span>
-          </button>
-        ))}
-      </nav>
+      {!hideNav && (
+        <nav aria-label="Screens" className="flex border-t bg-background pb-[env(safe-area-inset-bottom)]">
+          {items.map(({ key, label, icon: Icon, count }) => (
+            <button
+              type="button"
+              key={key}
+              aria-current={current === key ? 'page' : undefined}
+              className={cn(
+                'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] text-muted-foreground',
+                current === key && 'font-medium text-foreground',
+              )}
+              onClick={() => go(key)}
+            >
+              <Icon className="size-5" />
+              <span>
+                {label}
+                {count !== undefined && count !== null && ` ${count}`}
+              </span>
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   )
 }

@@ -18,6 +18,7 @@ import type { BottomTab } from '@/components/layouts/types'
 import { useGraphData } from '@/hooks/useGraphData'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { usePhoneScreen } from '@/hooks/usePhoneScreen'
+import { useVisualViewport } from '@/hooks/useVisualViewport'
 import { confirmNodeDelete } from '@/lib/utils'
 
 export default function App() {
@@ -76,10 +77,13 @@ function Workspace() {
   const [challengeOpen, setChallengeOpen] = useState(false)
   // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
+  const [quickNoteOpen, setQuickNoteOpen] = useState(false)
   const graphRef = useRef<HTMLDivElement>(null)
   const phone = usePhoneLayout()
   const [screen, setScreen] = usePhoneScreen(phone)
   const { screenToFlowPosition } = useReactFlow()
+  const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
+  const visualViewport = useVisualViewport(effectiveQuickNoteOpen)
 
   const fallBackToFirstDomain = useCallback((ds: Array<Domain>) => {
     setActiveDomainId((id) => (ds.some((d) => d.id === id) ? id : (ds[0]?.id ?? null)))
@@ -125,7 +129,7 @@ function Workspace() {
           y: rect.top + rect.height / 2,
         })
       : { x: 0, y: 0 }
-    graph.addNode(term, freeSpotNear(center, nodes), articleTitle, domain?.id ?? null, (node) => {
+    return graph.addNode(term, freeSpotNear(center, nodes), articleTitle, domain?.id ?? null, (node) => {
       setCenterRequest({ id: node.id, nonce: Date.now() })
       if (select) { selectNode(node.id) }
     })
@@ -193,7 +197,7 @@ function Workspace() {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
     }
     selectNode(id)
-    setCenterRequest({ id, nonce: Date.now() })
+    setCenterRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }))
     setScreen('graph')
   }
 
@@ -224,6 +228,12 @@ function Workspace() {
     if (tab !== 'selection') { refreshPractice() }
   }
 
+  function openNodePanelOnPhone(id: string) {
+    selectNode(id)
+    selectBottomTab('selection')
+    setScreen('panel')
+  }
+
   const reader = (
     <div className="relative h-full">
       {challengeOpen && (
@@ -234,10 +244,27 @@ function Workspace() {
       <ReaderPane
         openRequest={openRequest}
         nodes={nodes}
-        onAddNode={addNode}
+        onAddNode={(term, select, articleTitle) => void addNode(term, select, articleTitle)}
         onSelectNode={showNode}
         onArticleChange={setReaderTitle}
         phone={phone}
+        mobile={
+          phone
+            ? {
+                active: screen === 'reader' && !challengeOpen,
+                composerOpen: effectiveQuickNoteOpen,
+                onComposerOpenChange: setQuickNoteOpen,
+                selectedNode: selected,
+                activeDomainId: domain?.id ?? null,
+                domains,
+                onSelectDomain: chooseDomain,
+                onNotesChanged: refreshPractice,
+                onViewNodePanel: openNodePanelOnPhone,
+                onCreateNodeForNote: (title) => addNode(title, false, title),
+                graphError: graph.error,
+              }
+            : undefined
+        }
       />
     </div>
   )
@@ -259,7 +286,7 @@ function Workspace() {
         onSelect={clickNode}
         onSelectEdge={selectEdge}
         onOpenNode={openNodeArticle}
-        onAddNode={(term) => addNode(term, true)}
+        onAddNode={(term) => { void addNode(term, true) }}
         onMoveNode={graph.moveNode}
         onMoveNodes={graph.moveNodes}
         onConnect={(sourceId, targetId) => graph.createEdge(sourceId, targetId, (edge) => selectEdge(edge.id))}
@@ -358,49 +385,68 @@ function Workspace() {
     onBottomTab: selectBottomTab,
   }
 
+  const showAppHeader = !(phone && screen === 'reader')
+
   return (
-    <div className="flex h-dvh flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between border-b px-3 py-1.5">
-        <div className="flex items-center gap-4">
-          {!phone && <span className="text-sm font-semibold">Learning Graph</span>}
-          <div className="flex items-center gap-1">
-            {domains.length > 0 && (
-              <DomainSwitcher
+    <div
+      className="flex h-dvh flex-col bg-background text-foreground"
+      style={
+        visualViewport
+          ? { height: `${visualViewport.height}px`, transform: `translateY(${visualViewport.offsetTop}px)` }
+          : undefined
+      }
+    >
+      {showAppHeader && (
+        <header className="flex items-center justify-between border-b px-3 py-1.5">
+          <div className="flex items-center gap-4">
+            {!phone && <span className="text-sm font-semibold">Learning Graph</span>}
+            <div className="flex items-center gap-1">
+              {domains.length > 0 && (
+                <DomainSwitcher
+                  domains={domains}
+                  activeId={domain?.id ?? null}
+                  nodeCount={nodes.length}
+                  onChange={chooseDomain}
+                />
+              )}
+              <ManageDomains
                 domains={domains}
                 activeId={domain?.id ?? null}
-                nodeCount={nodes.length}
-                onChange={chooseDomain}
+                selected={selected}
+                onShow={chooseDomain}
+                onMakeDomain={makeDomain}
+                onRemove={removeDomain}
               />
-            )}
-            <ManageDomains
-              domains={domains}
-              activeId={domain?.id ?? null}
-              selected={selected}
-              onShow={chooseDomain}
-              onMakeDomain={makeDomain}
-              onRemove={removeDomain}
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            {graph.error && <span className="text-xs text-destructive">{graph.error}</span>}
+            <FeedbackButton
+              getContext={() => ({
+                nodeId: selected?.id ?? null,
+                nodeTerm: selected?.term ?? null,
+                edgeId: selectedEdge?.id ?? null,
+                edgeLabel: selectedEdge ? `${edgeSource?.term ?? '?'} → ${edgeTarget?.term ?? '?'}` : null,
+                readerTitle,
+                domainId: domain?.id ?? null,
+                domainName: domain?.name ?? null,
+                graphView,
+                bottomTab,
+              })}
             />
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          {graph.error && <span className="text-xs text-destructive">{graph.error}</span>}
-          <FeedbackButton
-            getContext={() => ({
-              nodeId: selected?.id ?? null,
-              nodeTerm: selected?.term ?? null,
-              edgeId: selectedEdge?.id ?? null,
-              edgeLabel: selectedEdge ? `${edgeSource?.term ?? '?'} → ${edgeTarget?.term ?? '?'}` : null,
-              readerTitle,
-              domainId: domain?.id ?? null,
-              domainName: domain?.name ?? null,
-              graphView,
-              bottomTab,
-            })}
-          />
-        </div>
-      </header>
+        </header>
+      )}
       {phone ? (
-        <PhoneLayout {...layout} screen={screen} onScreen={setScreen} />
+        <PhoneLayout
+          {...layout}
+          screen={screen}
+          onScreen={(next) => {
+            if (next !== 'reader') { setQuickNoteOpen(false) }
+            setScreen(next)
+          }}
+          hideNav={effectiveQuickNoteOpen}
+        />
       ) : (
         <DesktopLayout {...layout} />
       )}

@@ -87,7 +87,7 @@ function subscribeChecks(listener: () => void) {
 }
 
 // Ignores a call for an id that already has one in flight.
-async function check<T = Judgment>(id: string, run: () => Promise<T>, onJudged: (j: T) => void) {
+export async function runCheck<T = Judgment>(id: string, run: () => Promise<T>, onJudged: (j: T) => void) {
   if (checksState.busy.has(id)) { return }
   setChecks(({ busy, errors: { [id]: _old, ...errors } }) => ({ busy: new Set(busy).add(id), errors }))
   try {
@@ -107,7 +107,7 @@ async function check<T = Judgment>(id: string, run: () => Promise<T>, onJudged: 
 // and one started from the Check button show the same state.
 export function useChecks() {
   const { busy, errors } = useSyncExternalStore(subscribeChecks, () => checksState)
-  return { busy, errors, check }
+  return { busy, errors, check: runCheck }
 }
 
 // Runs the judge. Takes ~5–15 seconds.

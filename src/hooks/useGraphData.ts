@@ -89,22 +89,29 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     load().then(() => setError(null), (error_: unknown) => setError(errorMessage(error_)))
   }, [syncEdges, suggestPrerequisites, refreshPractice, onDomainsLoaded])
 
-  function addNode(
+  async function addNode(
     term: string,
     position: { x: number; y: number },
     articleTitle: string | null,
     domainId: string | null,
-    onCreated: (node: GraphNode) => void,
-  ) {
-    void run(async () => {
+    onCreated?: (node: GraphNode) => void,
+  ): Promise<GraphNode | null> {
+    try {
       const node = await api.createNode(term.trim(), position.x, position.y, articleTitle, domainId)
       setNodes((ns) => [...ns, node])
       if (domainId) {
         setDomains((ds) => ds.map((d) => (d.id === domainId ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
       }
-      onCreated(node)
-      if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
-    })
+      onCreated?.(node)
+      setError(null)
+      void run(async () => {
+        if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
+      })
+      return node
+    } catch (error_) {
+      setError(errorMessage(error_))
+      return null
+    }
   }
 
   function replaceNode(updated: GraphNode) {

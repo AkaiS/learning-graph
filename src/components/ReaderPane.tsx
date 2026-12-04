@@ -10,14 +10,34 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { Article, GraphNode } from '@/api'
+import type { Article, Domain, GraphNode } from '@/api'
+import { VERDICTS } from '@/components/Judgment'
+import { MobileReaderMenu } from '@/components/MobileReaderMenu'
+import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
+import type { QuickNoteTarget } from '@/components/QuickNoteComposer'
 import { TitleSearch } from '@/components/TitleSearch'
+import { saveQuickNote } from '@/components/node-panel/useNodeEntries'
 import { Button } from '@/components/ui/button'
 import { cleanArticle } from '@/lib/cleanArticle'
+import { cn } from '@/lib/utils'
 import { formatMath, normalize } from '../../shared/articleText'
 import { errorMessage } from '../../shared/errorMessage'
 
 const LAST_ARTICLE_KEY = 'lg:lastArticle'
+
+export interface MobileReaderConfig {
+  active: boolean
+  composerOpen: boolean
+  onComposerOpenChange: (open: boolean) => void
+  selectedNode: GraphNode | null
+  activeDomainId: string | null
+  domains: Array<Domain>
+  onSelectDomain: (id: string | null) => void
+  onNotesChanged: () => void
+  onViewNodePanel: (nodeId: string) => void
+  onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
+  graphError: string | null
+}
 
 interface Props {
   // Bumped by the parent to load an article (e.g. "open source" on an explanation),
@@ -30,6 +50,8 @@ interface Props {
   // Phone layout: a text selection fills a bar docked under the article (Android's
   // selection menu covers anything placed next to the selection).
   phone: boolean
+  // Phone-only unified Chrome bar, ⋮ menu, Whisper Pill and keyboard-docked quick note composer.
+  mobile?: MobileReaderConfig
 }
 
 interface HistoryEntry {
@@ -48,7 +70,7 @@ interface SelectionState {
   left: number
 }
 
-export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArticleChange, phone }: Props) {
+export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArticleChange, phone, mobile }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
   const [history, setHistory] = useState<Array<HistoryEntry>>([])
   const [index, setIndex] = useState(-1)
@@ -59,8 +81,92 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
   const [selection, setSelection] = useState<SelectionState | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
+  // Mobile quick-note state: scroll-tucked Whisper Pill, persistent draft, and background save status.
+  const [pillTucked, setPillTucked] = useState(false)
+  const [quickDraft, setQuickDraft] = useState('')
+  const [quickSaving, setQuickSaving] = useState(false)
+  const [quickError, setQuickError] = useState<string | null>(null)
+  const [quickStatus, setQuickStatus] = useState<{ text: string; nodeId?: string } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const lastScrollTop = useRef(0)
+  const scrollPauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const proseTapStart = useRef<{ x: number; y: number } | null>(null)
+
+  const composerOpen = !!mobile?.composerOpen && !!article
+
+  function showQuickStatus(text: string, nodeId?: string) {
+    clearTimeout(statusTimer.current)
+    setQuickStatus({ text, nodeId })
+    statusTimer.current = setTimeout(() => setQuickStatus(null), 3500)
+  }
+
+  useEffect(() => () => {
+    clearTimeout(scrollPauseTimer.current)
+    clearTimeout(statusTimer.current)
+  }, [])
+
+  // Passive scroll listener for mobile Whisper Pill tuck/bloom physics.
+  useEffect(() => {
+    if (!phone || !mobile) { return }
+    const scroller = scrollRef.current
+    if (!scroller) { return }
+    const onScroll = () => {
+      const top = scroller.scrollTop
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      const delta = top - lastScrollTop.current
+      lastScrollTop.current = top
+      clearTimeout(scrollPauseTimer.current)
+      if (top < 24 || maxScroll - top < 32) {
+        setPillTucked(false)
+      } else if (delta > 8) {
+        setPillTucked(true)
+      } else if (delta < -8) {
+        setPillTucked(false)
+      }
+      scrollPauseTimer.current = setTimeout(() => setPillTucked(false), 900)
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      clearTimeout(scrollPauseTimer.current)
+    }
+  }, [phone, mobile])
+
+  async function handleSaveQuickNote(target: QuickNoteTarget, text: string) {
+    if (!mobile) { return }
+    setQuickSaving(true)
+    setQuickError(null)
+    try {
+      let nodeId: string
+      let createdNodeTerm: string | null = null
+      if (target.kind === 'create') {
+        const created = await mobile.onCreateNodeForNote(target.articleTitle)
+        if (!created) { throw new Error(`Could not add “${target.articleTitle}” to the graph.`) }
+        nodeId = created.id
+        createdNodeTerm = created.term
+      } else {
+        nodeId = target.node.id
+      }
+      await saveQuickNote({
+        nodeId,
+        text,
+        activeDomainId: mobile.activeDomainId,
+        onNotesChanged: mobile.onNotesChanged,
+        onJudged: (judgment) => {
+          showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeId)
+        },
+      })
+      setQuickDraft('')
+      mobile.onComposerOpenChange(false)
+      showQuickStatus(createdNodeTerm ? `Added “${createdNodeTerm}” · Checking…` : 'Note saved · Checking…')
+    } catch (error_) {
+      setQuickError(errorMessage(error_))
+    } finally {
+      setQuickSaving(false)
+    }
+  }
 
   async function load(title: string, nav: Navigation) {
     if (!title.trim()) { return }
@@ -251,117 +357,242 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-1 border-b p-2">
-        <Button variant="ghost" size="icon" disabled={index <= 0 || loading} onClick={() => go(-1)} title="Back">
-          <ArrowLeftIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled={index >= history.length - 1 || loading}
-          onClick={() => go(1)}
-          title="Forward"
-        >
-          <ArrowRightIcon />
-        </Button>
-        <TitleSearch
-          currentTitle={loadingTitle ?? article?.title ?? ''}
-          loading={loading}
-          onOpen={(t) => void load(t, { kind: 'push' })} />
-        {article &&
-          (articleNode ? (
-            <Button variant="outline" size="sm" onClick={() => onSelectNode(articleNode.id)} title="Select this node">
-              <CircleDotIcon /> In graph
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onAddNode(article.title, true, article.title)}
-              title={`Add "${article.title}" as a node`}
-            >
-              <PlusIcon /> Node
-            </Button>
-          ))}
-        {article && (
-          <Button variant="ghost" size="icon" asChild title="Open on Wikipedia">
-            <a href={article.canonicalUrl} target="_blank" rel="noopener">
-              <ExternalLinkIcon />
-            </a>
-          </Button>
-        )}
-      </div>
-      {loading && <div className="h-0.5 animate-pulse bg-primary/40" />}
-
-      <div ref={scrollRef} className="relative flex-1 overflow-y-auto" onMouseDown={() => setSelection(null)}>
-        {error && <p className="p-4 text-sm text-destructive">{error}</p>}
-        {!article && !error && !loadingTitle && (
-          <p className="p-4 text-sm text-muted-foreground">Search for a Wikipedia article to start reading.</p>
-        )}
-        {loadingTitle && (
-          <div className="mx-auto max-w-[72ch] px-6 py-4" role="status" aria-live="polite">
-            <h1 className="mb-1 text-3xl font-semibold text-muted-foreground">{loadingTitle}</h1>
-            <div className="mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Loader2Icon className="size-3 animate-spin" /> Loading article…
-            </div>
-            <div className="space-y-3">
-              {[100, 95, 98, 80, 92, 60].map((w, i) => (
-                <div key={i} className="h-3 animate-pulse rounded bg-muted" style={{ width: `${w}%` }} />
-              ))}
-            </div>
-          </div>
-        )}
-        {article && !loadingTitle && (
-          <article className="reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert">
-            <h1 className="mb-1">{article.title}</h1>
-            <div className="not-prose mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span
-                title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
-                  article.revision ? `, revision ${article.revision}` : ''
-                }. The reader shows this saved copy until you refresh it.`}
-              >
-                Saved copy · {formatSaved(article.fetchedAt)}
-              </span>
+      {phone && mobile ? (
+        <div className="flex h-12 shrink-0 items-center gap-1 border-b bg-background pr-1 pl-2">
+          <TitleSearch
+            pill
+            currentTitle={loadingTitle ?? article?.title ?? ''}
+            loading={loading}
+            onOpen={(t) => void load(t, { kind: 'push' })}
+          />
+          {article &&
+            (articleNode ? (
               <button
                 type="button"
-                className="flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
-                onClick={() => void refresh()}
-                disabled={refreshing}
-                title="Fetch the current version from Wikipedia"
+                onClick={() => onSelectNode(articleNode.id)}
+                title="Select this node"
+                className="inline-flex h-11 shrink-0 items-center px-0.5"
               >
-                <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
-                {refreshing ? 'Refreshing…' : 'Refresh'}
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium text-foreground">
+                  <span className="size-1.5 rounded-full bg-blue-500" aria-hidden />
+                  In graph
+                </span>
               </button>
-              {refreshNote && <span>· {refreshNote}</span>}
+            ) : (
+              <button
+                type="button"
+                onClick={() => onAddNode(article.title, true, article.title)}
+                title={`Add "${article.title}" as a node`}
+                className="inline-flex h-11 shrink-0 items-center px-0.5"
+              >
+                <span className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground">
+                  <PlusIcon className="size-3.5" />
+                  Node
+                </span>
+              </button>
+            ))}
+          <MobileReaderMenu
+            article={article}
+            canBack={index > 0}
+            canForward={index < history.length - 1}
+            loading={loading}
+            onBack={() => go(-1)}
+            onForward={() => go(1)}
+            domains={mobile.domains}
+            activeDomainId={mobile.activeDomainId}
+            nodeCount={nodes.length}
+            onSelectDomain={mobile.onSelectDomain}
+          />
+        </div>
+      ) : (
+        <div className="flex items-center gap-1 border-b p-2">
+          <Button variant="ghost" size="icon" disabled={index <= 0 || loading} onClick={() => go(-1)} title="Back">
+            <ArrowLeftIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={index >= history.length - 1 || loading}
+            onClick={() => go(1)}
+            title="Forward"
+          >
+            <ArrowRightIcon />
+          </Button>
+          <TitleSearch
+            currentTitle={loadingTitle ?? article?.title ?? ''}
+            loading={loading}
+            onOpen={(t) => void load(t, { kind: 'push' })}
+          />
+          {article &&
+            (articleNode ? (
+              <Button variant="outline" size="sm" onClick={() => onSelectNode(articleNode.id)} title="Select this node">
+                <CircleDotIcon /> In graph
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onAddNode(article.title, true, article.title)}
+                title={`Add "${article.title}" as a node`}
+              >
+                <PlusIcon /> Node
+              </Button>
+            ))}
+          {article && (
+            <Button variant="ghost" size="icon" asChild title="Open on Wikipedia">
+              <a href={article.canonicalUrl} target="_blank" rel="noopener">
+                <ExternalLinkIcon />
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+      {phone && mobile?.graphError && (
+        <p className="border-b bg-destructive/10 px-3 py-1 text-xs text-destructive">{mobile.graphError}</p>
+      )}
+      {loading && <div className="h-0.5 animate-pulse bg-primary/40" />}
+
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          className="relative flex-1 overflow-y-auto"
+          onMouseDown={() => setSelection(null)}
+          onPointerDown={(e) => {
+            if (!composerOpen) { return }
+            if (isElement(e.target) && e.target.closest('a, button')) { return }
+            proseTapStart.current = { x: e.clientX, y: e.clientY }
+          }}
+          onPointerUp={(e) => {
+            if (!composerOpen || !proseTapStart.current) { return }
+            const dist = Math.hypot(e.clientX - proseTapStart.current.x, e.clientY - proseTapStart.current.y)
+            proseTapStart.current = null
+            if (dist < 8 && !window.getSelection()?.toString().trim()) {
+              mobile?.onComposerOpenChange(false)
+            }
+          }}
+          onPointerCancel={() => {
+            proseTapStart.current = null
+          }}
+        >
+          {error && <p className="p-4 text-sm text-destructive">{error}</p>}
+          {!article && !error && !loadingTitle && (
+            <p className="p-4 text-sm text-muted-foreground">Search for a Wikipedia article to start reading.</p>
+          )}
+          {loadingTitle && (
+            <div className="mx-auto max-w-[72ch] px-6 py-4" role="status" aria-live="polite">
+              <h1 className="mb-1 text-3xl font-semibold text-muted-foreground">{loadingTitle}</h1>
+              <div className="mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2Icon className="size-3 animate-spin" /> Loading article…
+              </div>
+              <div className="space-y-3">
+                {[100, 95, 98, 80, 92, 60].map((w, i) => (
+                  <div key={i} className="h-3 animate-pulse rounded bg-muted" style={{ width: `${w}%` }} />
+                ))}
+              </div>
             </div>
+          )}
+          {article && !loadingTitle && (
+            <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
+              <h1 className="mb-1">{article.title}</h1>
+              <div className="not-prose mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span
+                  title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
+                    article.revision ? `, revision ${article.revision}` : ''
+                  }. The reader shows this saved copy until you refresh it.`}
+                >
+                  Saved copy · {formatSaved(article.fetchedAt)}
+                </span>
+                <button
+                  type="button"
+                  className="flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  onClick={() => void refresh()}
+                  disabled={refreshing}
+                  title="Fetch the current version from Wikipedia"
+                >
+                  <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
+                  {refreshing ? 'Refreshing…' : 'Refresh'}
+                </button>
+                {refreshNote && <span>· {refreshNote}</span>}
+              </div>
+              <div
+                ref={contentRef}
+                onClick={handleClick}
+                onMouseUp={phone ? undefined : handleMouseUp}
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            </article>
+          )}
+
+          {!phone && selection && article && (
             <div
-              ref={contentRef}
-              onClick={handleClick}
-              onMouseUp={phone ? undefined : handleMouseUp}
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-          </article>
+              className="absolute z-10 flex gap-1 rounded-md border bg-popover p-1 shadow-md"
+              style={{ top: selection.top, left: selection.left }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={selection.text.length > 80}
+                title={selection.text.length > 80 ? 'Select a shorter phrase to add it as a node' : undefined}
+                onClick={addSelection}
+              >
+                <PlusIcon /> Add as node
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {phone && mobile?.active && article && !loadingTitle && !composerOpen && !selection && (
+          <WhisperPill
+            tucked={pillTucked}
+            hasDraft={quickDraft.trim().length > 0}
+            inGraph={!!articleNode}
+            onClick={() => {
+              setQuickError(null)
+              mobile.onComposerOpenChange(true)
+            }}
+          />
         )}
 
-        {!phone && selection && article && (
+        {phone && mobile?.active && quickStatus && !composerOpen && (
           <div
-            className="absolute z-10 flex gap-1 rounded-md border bg-popover p-1 shadow-md"
-            style={{ top: selection.top, left: selection.left }}
-            onMouseDown={(e) => e.stopPropagation()}
+            role="status"
+            aria-live="polite"
+            className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-6.5rem)] items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
           >
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={selection.text.length > 80}
-              title={selection.text.length > 80 ? 'Select a shorter phrase to add it as a node' : undefined}
-              onClick={addSelection}
-            >
-              <PlusIcon /> Add as node
-            </Button>
+            <span className="truncate">{quickStatus.text}</span>
+            {quickStatus.nodeId && (
+              <button
+                type="button"
+                className="shrink-0 font-semibold text-blue-600 dark:text-blue-400"
+                onClick={() => {
+                  const id = quickStatus.nodeId
+                  setQuickStatus(null)
+                  if (id) { mobile.onViewNodePanel(id) }
+                }}
+              >
+                View
+              </button>
+            )}
           </div>
         )}
       </div>
-      {phone && selection && article && (
+
+      {phone && mobile && composerOpen && article && (
+        <QuickNoteComposer
+          articleTitle={article.title}
+          articleNode={articleNode}
+          selectedNode={mobile.selectedNode}
+          draft={quickDraft}
+          onDraftChange={setQuickDraft}
+          saving={quickSaving}
+          error={quickError}
+          onDismiss={() => mobile.onComposerOpenChange(false)}
+          onSave={handleSaveQuickNote}
+        />
+      )}
+
+      {phone && selection && article && !composerOpen && (
         <div className="flex items-center gap-2 border-t bg-background px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-sm">“{selection.text}”</span>
           <Button
