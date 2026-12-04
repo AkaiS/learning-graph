@@ -20,6 +20,8 @@ interface Props {
   domain: Domain | null
   // Center this node at the current zoom once it is drawn (after a domain switch, say).
   centerRequest: { id: string; nonce: number } | null
+  // Tidy once every node is drawn and measured in the 'edges' view (after a domain switch).
+  tidyRequest: number | null
   edges: Array<GraphEdge>
   // Prerequisite edges. Confirmed ones set the layout's rows and are drawn as faint
   // arrows where the user has no edge between the pair.
@@ -199,6 +201,17 @@ export function GraphPane(props: Props) {
     return () => cancelAnimationFrame(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.centerRequest, rfNodes])
+
+  const tidied = useRef<number | null>(null)
+  useEffect(() => {
+    const request = props.tidyRequest
+    if (request === null || tidied.current === request || view !== 'edges') { return }
+    const ids = new Set(nodes.map((n) => n.id))
+    if (rfNodes.length !== ids.size || !rfNodes.every((n) => ids.has(n.id) && n.measured)) { return }
+    tidied.current = request
+    tidy()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.tidyRequest, rfNodes, view])
 
   // When the selected node is outside the visible area (it was picked from To do or
   // a prerequisite list), pan to it at the current zoom.
