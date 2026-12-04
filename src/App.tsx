@@ -76,6 +76,8 @@ function Workspace() {
   const [challengeOpen, setChallengeOpen] = useState(false)
   // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
+  // Asks the graph to tidy once the switched-to domain's nodes are drawn.
+  const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const graphRef = useRef<HTMLDivElement>(null)
   const phone = usePhoneLayout()
   const [screen, setScreen] = usePhoneScreen(phone)
@@ -89,6 +91,7 @@ function Workspace() {
 
   const chooseDomain = (id: string | null) => {
     setActiveDomainId(id)
+    if (id) { setTidyRequest(Date.now()) }
     try {
       if (id) { localStorage.setItem(DOMAIN_KEY, id) }
       else { localStorage.removeItem(DOMAIN_KEY) }
@@ -248,6 +251,7 @@ function Workspace() {
         nodes={shownNodes}
         domain={domain}
         centerRequest={centerRequest}
+        tidyRequest={tidyRequest}
         mastery={practice?.mastery ?? {}}
         edges={shownEdges}
         prerequisites={prerequisites}

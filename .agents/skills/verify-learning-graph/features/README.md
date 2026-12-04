@@ -34,6 +34,7 @@ Each feature file starts with an H1 and one paragraph that describes the behavio
 - [Wikipedia reader](./reader.md): search, open an article, navigate back and forward, refresh, add the article or a selected phrase as a node. Journey: `journeys/reader.mjs`. **Verified.**
 - [Edges and graph views](./edges.md): connect two concepts, describe, reverse and delete the edge, switch between `My edges` and `Prerequisites`. Journey: `journeys/edges.mjs`. **Verified.**
 - [Practice](./practice.md): fail then pass a Recall challenge, and check the ts-fsrs card and review date it stores. Calls Claude and Wikipedia. Journey: `journeys/practice.mjs`. **Verified.**
+- [Domains](./domains.md): switch the `Domain` select and check that the graph is tidied around the Domain's center. Journey: `journeys/domains.mjs`. **Verified.**
 - [Phone layout](./phone.md): one pane at a time in a touch viewport, bottom bar, graph selection bar, Connect, Back between screens. Journey: `journeys/phone.mjs`. **Verified.**
 
-Not in this seed map: Domains (`Manage domains` dialog, `Domain` select), the To do tab, Practice due reviews and the articulate and apply modes, Prerequisite suggestions, the `Check` judgment, `I understand this` and gap checks, and Question answering. Every one of these except Domains calls the Claude Agent SDK.
+Not in this seed map: the `Manage domains` dialog, the To do tab, Practice due reviews and the articulate and apply modes, Prerequisite suggestions, the `Check` judgment, `I understand this` and gap checks, and Question answering. Every one of these except the `Manage domains` dialog calls the Claude Agent SDK.
