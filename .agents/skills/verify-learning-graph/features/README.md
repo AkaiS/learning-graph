@@ -12,7 +12,7 @@ This directory is the maintained list of Learning Graph's user-facing features a
 ## Driving conventions
 
 - Start each journey from the page load at `WEB_URL`.
-- Locate elements by role and accessible name, placeholder, or visible text, using the strings in the feature files. Graph nodes are the one exception: use `.react-flow__node` filtered by text.
+- Locate elements by role and accessible name, placeholder, or visible text, using the strings in the feature files. Graph nodes, edges and the viewport are the exception: graph nodes have `role="group"` and no accessible name, so reach them only through `graph(page)` in `scripts/graph.mjs`. No journey uses a renderer class name directly.
 - Concept terms for fixtures start with `Qzxv`. Wikipedia has no match for them, so nodes stay article-less and no Claude call starts.
 - Copy quoted UI strings exactly. Some contain typographic characters: `…`, `“ ”`.
 
@@ -29,12 +29,13 @@ Each feature file starts with an H1 and one paragraph that describes the behavio
 
 ## Features
 
-- [Concepts and notes](./concept-notes.md): add a concept from the graph toolbar, write Notes and Questions, rename it, and check that they persist. Journey: `journeys/concept-notes.mjs`. **Verified.**
+- [Concepts and notes](./concept-notes.md): add a concept from the graph toolbar, write Notes and Questions, rename it, and check that they persist; pending AI results survive a node panel remount. Journeys: `journeys/concept-notes.mjs`, `journeys/nodepanel-ai-persistence.mjs`. **Verified.**
 - [Feedback issues](./feedback.md): save an issue from the header with the current selection as context. Journey: `journeys/feedback.mjs`. **Verified.**
-- [Wikipedia reader](./reader.md): search, open an article, navigate back and forward, refresh, add the article or a selected phrase as a node. Journey: `journeys/reader.mjs`. **Verified.**
+- [Wikipedia reader](./reader.md): search, open an article, show its node with `In graph`, navigate back and forward, refresh, add the article or a selected phrase as a node. Journey: `journeys/reader.mjs`. **Verified.**
 - [Edges and graph views](./edges.md): connect two concepts, describe, reverse and delete the edge, switch between `My edges` and `Prerequisites`. Journey: `journeys/edges.mjs`. **Verified.**
 - [Practice](./practice.md): fail then pass a Recall challenge, and check the ts-fsrs card and review date it stores. Calls Claude and Wikipedia. Journey: `journeys/practice.mjs`. **Verified.**
 - [Domains](./domains.md): switch the `Domain` select and check that the graph is tidied around the Domain's center. Journey: `journeys/domains.mjs`. **Verified.**
+- [Graph canvas](./graph.md): add placement, select and edge highlight, drag, delete keys, pan and zoom, pinch, fit, the Prerequisites view, node status styles and Mastery badges. Journeys: `journeys/graph-desktop.mjs`, `journeys/graph-prerequisites.mjs`, `journeys/graph-styles.mjs`, `journeys/graph-phone.mjs`. **Verified.**
 - [Phone layout](./phone.md): one pane at a time in a touch viewport, bottom bar, graph selection bar, Connect, Back between screens. Journey: `journeys/phone.mjs`. **Verified.**
 
-Not in this seed map: the `Manage domains` dialog, the To do tab, Practice due reviews and the articulate and apply modes, Prerequisite suggestions, the `Check` judgment, `I understand this` and gap checks, and Question answering. Every one of these except the `Manage domains` dialog calls the Claude Agent SDK.
+Not in this map: the `Manage domains` dialog, the To do tab, Practice due reviews and the articulate and apply modes, `Find prerequisites`, the `Check` judgment, `Check understanding` and its gap checks, and Question answering. The `Check` judgment, `Check understanding`, Question answering and Practice grading call the Claude Agent SDK. Listing the To do tab and `Find prerequisites` do not; `Find prerequisites` fetches Wikipedia articles.

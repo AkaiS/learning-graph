@@ -33,7 +33,8 @@ try {
   const issue = issues.find((i) => i.text === ISSUE)
   expect(issue, 'GET /api/feedback returns the issue')
   expect(issue.nodeTerm === TERM, `issue context names the selected node (got ${issue.nodeTerm})`)
-  step(`stored: feedback ${issue.id} nodeTerm=${issue.nodeTerm} bottomTab=${issue.bottomTab}`)
+  expect(issue.graphView === 'edges', `issue context records the My edges graph view (got ${issue.graphView})`)
+  step(`stored: feedback ${issue.id} nodeTerm=${issue.nodeTerm} graphView=${issue.graphView} bottomTab=${issue.bottomTab}`)
   ok = true
 } catch (error) {
   step(String(error))

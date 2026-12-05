@@ -42,6 +42,11 @@ export async function session(run, feature, pageOptions = {}) {
       fs.writeFileSync(path.join(dir, `api${route.replaceAll('/', '_')}.json`), JSON.stringify(body, null, 2))
       return body
     },
+    async arrange(method, route, body) {
+      const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+      if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }
+      return res.status === 204 ? null : res.json()
+    },
     async close(ok) {
       log.push(ok ? 'RESULT pass' : 'RESULT fail')
       fs.writeFileSync(path.join(dir, 'journey.log'), log.join('\n') + '\n')
