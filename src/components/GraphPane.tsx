@@ -67,13 +67,6 @@ const SELECTED_EDGE_COLOR = 'rgb(29 78 216)'
 // match the old numeric paddings (p becomes p / (2 * (1 + p))): 0.1 is the old default.
 const FIT_VIEW_PADDING = '4.55%'
 
-// index.css scales the node-focus ring by this custom property.
-declare module 'react' {
-  interface CSSProperties {
-    '--focus-scale'?: number
-  }
-}
-
 const pair = (p: Prerequisite) => ({ source: p.prerequisiteId, target: p.dependentId })
 
 export function GraphPane(props: Props) {
@@ -87,7 +80,6 @@ export function GraphPane(props: Props) {
   const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
   const paneWidth = useViewportStore((s) => s.width)
   const paneHeight = useViewportStore((s) => s.height)
-  const zoom = useViewportStore((s) => s.transform[2])
 
   // The node at the other end of the selected edge from the selected node. It gets
   // the node-edge-partner outline in index.css.
@@ -355,6 +347,26 @@ export function GraphPane(props: Props) {
   useLayoutEffect(() => {
     latest.current = { props, clickNode }
   })
+  // index.css sizes the node-focus ring and the partner outline by --focus-scale (1 / zoom, at
+  // least 1). It is set on those two nodes only, outside React: set on the root, every zoom
+  // frame would restyle all nodes and edges.
+  const flowRef = useRef<HTMLDivElement>(null)
+  const focusIds = useRef<Array<string>>([])
+  function scaleFocus(zoom: number) {
+    const scale = String(Math.max(1, 1 / zoom))
+    for (const id of focusIds.current) {
+      flowRef.current
+        ?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
+        ?.style.setProperty('--focus-scale', scale)
+    }
+  }
+  // Runs a frame later, once React Flow has drawn the change: a new or redrawn node element
+  // has no inline value yet.
+  useEffect(() => {
+    focusIds.current = [selectedId, partnerId].filter((id): id is string => !!id)
+    const frame = requestAnimationFrame(() => scaleFocus(getViewport().zoom))
+    return () => cancelAnimationFrame(frame)
+  }, [rfNodes, selectedId, partnerId, getViewport])
   const [handlers] = useState(() => ({
     onNodesChange: (changes: NodeChangeset) => setRfNodes((ns) => changes.applyTo(ns)),
     onEdgesChange: (changes: EdgeChangeset) => setRfEdges((es) => changes.applyTo(es)),
@@ -373,6 +385,7 @@ export function GraphPane(props: Props) {
       doomed.length === 0 || confirmNodeDelete(doomed.map((n) => String(n.data.term))),
     onNodesDelete: (ns: Array<Node>) => latest.current.props.onDeleteNodes(ns.map((n) => n.id)),
     onEdgesDelete: (es: Array<Edge>) => latest.current.props.onDeleteEdges(es.map((e) => e.id)),
+    onMove: (_: unknown, viewport: { zoom: number }) => scaleFocus(viewport.zoom),
   }))
 
   const flow = (
@@ -404,7 +417,8 @@ export function GraphPane(props: Props) {
       elevateEdgesOnSelect={false}
       paneDragThreshold={0}
       minZoom={phone ? PHONE_MIN_ZOOM : MIN_ZOOM}
-      style={{ '--focus-scale': Math.max(1, 1 / zoom) }}
+      ref={flowRef}
+      onMove={handlers.onMove}
       data-focus={view === 'edges' && selectedId ? 'node' : undefined}
       data-phone={phone ? '' : undefined}
       proOptions={{ hideAttribution: true }}

@@ -174,8 +174,8 @@
 
 /* The selected node (the one the node panel is writing about): a blue ring with a
    slow halo, distinct from the NodeStatus border colors. --focus-scale (set by
-   GraphPane to 1 / zoom, at least 1) keeps the ring the same size on screen when
-   the graph is zoomed out. */
+   GraphPane on this node and the partner node to 1 / zoom, at least 1) keeps the
+   ring the same size on screen when the graph is zoomed out. */
 @keyframes node-focus-halo {
   0%,
   100% {
