@@ -247,7 +247,7 @@ function Workspace() {
       <ReaderPane
         openRequest={openRequest}
         nodes={nodes}
-        onAddNode={(term, select, articleTitle) => void addNode(term, select, articleTitle)}
+        onAddArticleNode={(title) => void addNode(title, true, title)}
         onSelectNode={showNode}
         onArticleChange={setReaderTitle}
         phone={phone}

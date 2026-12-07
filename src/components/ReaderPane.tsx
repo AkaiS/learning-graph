@@ -6,7 +6,6 @@ import {
   Loader2Icon,
   PlusIcon,
   RefreshCwIcon,
-  XIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
@@ -44,11 +43,9 @@ interface Props {
   // optionally scrolling to and highlighting a quoted passage in it.
   openRequest: { title: string; nonce: number; highlight?: { quote: string; paragraphId?: string } } | null
   nodes: Array<GraphNode>
-  onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
+  onAddArticleNode: (title: string) => void
   onSelectNode: (id: string) => void
   onArticleChange: (title: string | null) => void
-  // Phone layout: a text selection fills a bar docked under the article (Android's
-  // selection menu covers anything placed next to the selection).
   phone: boolean
   // Phone-only unified Chrome bar, ⋮ menu, Whisper Pill and keyboard-docked quick note composer.
   mobile?: MobileReaderConfig
@@ -64,13 +61,7 @@ type Navigation =
   | { kind: 'replace' }
   | { kind: 'jump'; index: number }
 
-interface SelectionState {
-  text: string
-  top: number
-  left: number
-}
-
-export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArticleChange, phone, mobile }: Props) {
+export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode, onArticleChange, phone, mobile }: Props) {
   const [article, setArticle] = useState<Article | null>(null)
   const [history, setHistory] = useState<Array<HistoryEntry>>([])
   const [index, setIndex] = useState(-1)
@@ -78,7 +69,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
   // The title load() is fetching, shown in the search box and the article area until it arrives.
   const [loadingTitle, setLoadingTitle] = useState<string | null>(null)
   const loading = loadingTitle !== null
-  const [selection, setSelection] = useState<SelectionState | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
   // Mobile quick-note state: scroll-tucked Whisper Pill, persistent draft, and background save status.
@@ -174,7 +164,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     const scrollTop = scrollRef.current?.scrollTop ?? 0
     setLoadingTitle(title)
     setError(null)
-    setSelection(null)
     clearPassageHighlight()
     try {
       const a = await api.getArticle(title)
@@ -270,33 +259,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest])
 
-  // Phone: there is no mouseup after a long-press selection, so follow the selection itself.
-  useEffect(() => {
-    if (!phone) { return }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const onChange = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        const sel = window.getSelection()
-        const text = sel?.toString().trim() ?? ''
-        const inArticle =
-          !!sel && sel.rangeCount > 0 && !!contentRef.current?.contains(sel.getRangeAt(0).commonAncestorContainer)
-        setSelection(text && inArticle ? { text, top: 0, left: 0 } : null)
-      }, 200)
-    }
-    document.addEventListener('selectionchange', onChange)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('selectionchange', onChange)
-    }
-  }, [phone])
-
-  function addSelection() {
-    if (!selection) { return }
-    onAddNode(selection.text, false)
-    clearSelection()
-  }
-
   useEffect(() => onArticleChange(article?.title ?? null), [article?.title]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
@@ -328,33 +290,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     }
   }
 
-  function handleMouseUp() {
-    const sel = window.getSelection()
-    const text = sel?.toString().trim() ?? ''
-    if (!sel || !text || sel.rangeCount === 0 || !contentRef.current || !scrollRef.current) {
-      setSelection(null)
-      return
-    }
-    const range = sel.getRangeAt(0)
-    if (!contentRef.current.contains(range.commonAncestorContainer)) { return }
-    const rect = range.getBoundingClientRect()
-    const box = scrollRef.current.getBoundingClientRect()
-    setSelection({
-      text,
-      // Above the selection, or below it when there is no room above.
-      top:
-        rect.top - box.top < 48
-          ? rect.bottom - box.top + scrollRef.current.scrollTop + 4
-          : rect.top - box.top + scrollRef.current.scrollTop - 44,
-      left: Math.max(8, rect.left - box.left),
-    })
-  }
-
-  function clearSelection() {
-    window.getSelection()?.removeAllRanges()
-    setSelection(null)
-  }
-
   return (
     <div className="flex h-full flex-col">
       {phone && mobile ? (
@@ -381,7 +316,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
             ) : (
               <button
                 type="button"
-                onClick={() => onAddNode(article.title, true, article.title)}
+                onClick={() => onAddArticleNode(article.title)}
                 title={`Add "${article.title}" as a node`}
                 className="inline-flex h-11 shrink-0 items-center px-0.5"
               >
@@ -432,7 +367,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onAddNode(article.title, true, article.title)}
+                onClick={() => onAddArticleNode(article.title)}
                 title={`Add "${article.title}" as a node`}
               >
                 <PlusIcon /> Node
@@ -456,7 +391,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
         <div
           ref={scrollRef}
           className="relative flex-1 overflow-y-auto"
-          onMouseDown={() => setSelection(null)}
           onPointerDown={(e) => {
             if (!composerOpen) { return }
             if (isElement(e.target) && e.target.closest('a, button')) { return }
@@ -517,32 +451,14 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
               <div
                 ref={contentRef}
                 onClick={handleClick}
-                onMouseUp={phone ? undefined : handleMouseUp}
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             </article>
           )}
 
-          {!phone && selection && article && (
-            <div
-              className="absolute z-10 flex gap-1 rounded-md border bg-popover p-1 shadow-md"
-              style={{ top: selection.top, left: selection.left }}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={selection.text.length > 80}
-                title={selection.text.length > 80 ? 'Select a shorter phrase to add it as a node' : undefined}
-                onClick={addSelection}
-              >
-                <PlusIcon /> Add as node
-              </Button>
-            </div>
-          )}
         </div>
 
-        {phone && mobile?.active && article && !loadingTitle && !composerOpen && !selection && (
+        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (
           <WhisperPill
             tucked={pillTucked}
             hasDraft={quickDraft.trim().length > 0}
@@ -592,25 +508,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
         />
       )}
 
-      {phone && selection && article && !composerOpen && (
-        <div className="flex items-center gap-2 border-t bg-background px-3 py-2">
-          <span className="min-w-0 flex-1 truncate text-sm">“{selection.text}”</span>
-          <Button
-            size="sm"
-            disabled={selection.text.length > 80}
-            // pointerdown, not click: the tap would clear the selection first.
-            onPointerDown={(e) => {
-              e.preventDefault()
-              addSelection()
-            }}
-          >
-            <PlusIcon /> Add as node
-          </Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Clear selection" onClick={clearSelection}>
-            <XIcon />
-          </Button>
-        </div>
-      )}
     </div>
   )
 }

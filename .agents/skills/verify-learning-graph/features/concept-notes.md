@@ -14,7 +14,7 @@ A user adds a concept node to the graph, and it becomes selected in the bottom `
 ## How to get to it (user POV)
 
 - Type in the `New concept` field at the top left of the graph, then click `Add` or press Enter.
-- Alternatively, from the reader: the `Node` button (selects the new node), or `Add as node` on a text selection (adds the node without selecting it). See [reader.md](./reader.md).
+- Alternatively, from the reader: the `Node` button adds the open article as a node and selects it. See [reader.md](./reader.md).
 - Click an existing node in the graph to select it.
 
 ## Driving it with Playwright

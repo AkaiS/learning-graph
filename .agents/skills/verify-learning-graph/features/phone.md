@@ -8,7 +8,6 @@ Under 768px wide, or with a coarse pointer under 1024px, the app shows one pane 
 - `phone-selection-bar` appears under the graph (`toolbar` named `Selection`) for a selected node (`Read`, `Notes`, `Connect`) or edge (`Define`). Tapping a node selects it and stays on Graph.
 - `phone-connect`: `Connect`, then tap the target node. The bar reads `Tap the node “<term>” points at` until then.
 - `phone-add-concept`: the `Add a concept` button opens the `New concept` input row.
-- `phone-reader-selection`: selecting text in the article fills a bar with `Add as node`.
 - `touch-enter`: on a coarse pointer, Enter in a note, edge or answer box inserts a line break; `Save` saves.
 
 ## How to get to it (user POV)
