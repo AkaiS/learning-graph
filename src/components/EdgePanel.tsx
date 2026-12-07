@@ -1,5 +1,5 @@
 import { ArrowLeftRightIcon, BookOpenIcon, Trash2Icon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { GraphEdge, GraphNode, Judgment } from '@/api'
 import { CheckButton, JudgmentView, useChecks } from '@/components/Judgment'
@@ -7,6 +7,7 @@ import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
 import { isSubmitEnter } from '@/lib/utils'
 
 interface Props {
@@ -21,6 +22,10 @@ interface Props {
   onSelectNode: (id: string) => void
 }
 
+function initialEdgeDraft(id: string, description: string | null): string {
+  return loadDraft(`edge:${id}`) || (description ?? '')
+}
+
 export function EdgePanel({
   edge,
   source,
@@ -32,20 +37,27 @@ export function EdgePanel({
   onJudged,
   onSelectNode,
 }: Props) {
-  const [draft, setDraft] = useState(edge.description ?? '')
+  const draftKey = `edge:${edge.id}`
+  const [draft, setDraft] = useState(() => initialEdgeDraft(edge.id, edge.description))
   const [synced, setSynced] = useState({ id: edge.id, description: edge.description })
   if (synced.id !== edge.id || synced.description !== edge.description) {
     setSynced({ id: edge.id, description: edge.description })
-    setDraft(edge.description ?? '')
+    setDraft(synced.id !== edge.id ? initialEdgeDraft(edge.id, edge.description) : (edge.description ?? ''))
   }
   const evidenceArticle = edge.origin === 'wikipedia' ? edge.evidenceArticle : null
 
   const dirty = draft.trim() !== (edge.description ?? '')
+  useEffect(() => {
+    if (dirty && draft) { saveDraft(draftKey, draft) }
+    else { clearDraft(draftKey) }
+  }, [draftKey, draft, dirty])
+
   const checks = useChecks()
   const checkEdge = () => void checks.check(edge.id, () => api.judgeEdge(edge.id), onJudged)
 
   async function save() {
     const saved = await onDefine(draft.trim() || null)
+    if (saved) { clearDraft(draftKey) }
     if (saved?.description) { void checks.check(saved.id, () => api.judgeEdge(saved.id), onJudged) }
   }
 

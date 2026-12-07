@@ -1,0 +1,159 @@
+import type { BottomTab } from '../components/layouts/types.ts'
+
+export type GraphView = 'edges' | 'prerequisites'
+export type PhoneScreen = 'reader' | 'graph' | 'panel'
+export type NavKind = 'init' | 'push' | 'replace' | 'pop'
+export type HistoryMode = 'auto' | 'push' | 'replace'
+
+export interface ChallengeRef {
+  targetKind: 'node' | 'edge'
+  targetId: string
+}
+
+export interface RouteState {
+  screen: PhoneScreen
+  article: string | null
+  selectedId: string | null
+  selectedEdgeId: string | null
+  bottomTab: BottomTab
+  graphView: GraphView
+  challenge: ChallengeRef | null
+}
+
+const SCREEN_HASH: Record<PhoneScreen, string> = {
+  reader: '#read',
+  graph: '#graph',
+  panel: '#panel',
+}
+
+export function sameChallenge(a: ChallengeRef | null, b: ChallengeRef | null): boolean {
+  if (a === b) { return true }
+  if (!a || !b) { return false }
+  return a.targetKind === b.targetKind && a.targetId === b.targetId
+}
+
+export function sameRoute(a: RouteState, b: RouteState): boolean {
+  return (
+    a.screen === b.screen &&
+    a.article === b.article &&
+    a.selectedId === b.selectedId &&
+    a.selectedEdgeId === b.selectedEdgeId &&
+    a.bottomTab === b.bottomTab &&
+    a.graphView === b.graphView &&
+    sameChallenge(a.challenge, b.challenge)
+  )
+}
+
+function parseChallenge(raw: string | null): ChallengeRef | null {
+  if (!raw) { return null }
+  const sep = raw.indexOf(':')
+  if (sep < 1) { return null }
+  const kind = raw.slice(0, sep)
+  const id = raw.slice(sep + 1).trim()
+  if ((kind !== 'node' && kind !== 'edge') || !id) { return null }
+  return { targetKind: kind, targetId: id }
+}
+
+export function parseRoute(search: string, hash: string): RouteState {
+  const params = new URLSearchParams(search)
+  const screen: PhoneScreen = hash === '#graph' ? 'graph' : hash === '#panel' ? 'panel' : 'reader'
+  const article = params.get('article')?.trim() || null
+  const selectedId = params.get('node')?.trim() || null
+  const selectedEdgeId = params.get('edge')?.trim() || null
+  const rawTab = params.get('tab')
+  const challenge = parseChallenge(params.get('challenge'))
+  const bottomTab: BottomTab =
+    challenge !== null
+      ? 'practice'
+      : rawTab === 'todo'
+        ? 'todo'
+        : rawTab === 'practice'
+          ? 'practice'
+          : 'selection'
+  const graphView: GraphView = params.get('view') === 'prerequisites' ? 'prerequisites' : 'edges'
+  return {
+    screen,
+    article,
+    selectedId,
+    selectedEdgeId,
+    bottomTab,
+    graphView,
+    challenge,
+  }
+}
+
+export function formatRouteUrl(route: RouteState, phone: boolean, pathname = '/'): string {
+  const params = new URLSearchParams()
+  if (route.article) { params.set('article', route.article) }
+  if (route.selectedId) { params.set('node', route.selectedId) }
+  if (route.selectedEdgeId) { params.set('edge', route.selectedEdgeId) }
+  if (route.bottomTab !== 'selection') { params.set('tab', route.bottomTab) }
+  if (route.graphView !== 'edges') { params.set('view', route.graphView) }
+  if (route.challenge && route.bottomTab === 'practice') {
+    params.set('challenge', `${route.challenge.targetKind}:${route.challenge.targetId}`)
+  }
+  const qs = params.toString()
+  const query = qs ? `?${qs}` : ''
+  const hash = phone ? SCREEN_HASH[route.screen] : ''
+  return `${pathname}${query}${hash}`
+}
+
+export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteState {
+  const next: RouteState = { ...prev, ...patch }
+  if (next.bottomTab !== 'practice') {
+    next.challenge = null
+  }
+  return next
+}
+
+export function decideHistoryMode(
+  prev: RouteState,
+  next: RouteState,
+  phone: boolean,
+  explicit: HistoryMode = 'auto',
+): 'push' | 'replace' {
+  if (explicit === 'push' || explicit === 'replace') { return explicit }
+  if (sameRoute(prev, next)) { return 'replace' }
+
+  const articleSwitched = prev.article !== null && next.article !== null && prev.article !== next.article
+
+  if (!phone) {
+    return articleSwitched ? 'push' : 'replace'
+  }
+
+  if (prev.screen !== next.screen) { return 'push' }
+  if (next.screen === 'panel' && prev.bottomTab !== next.bottomTab) { return 'push' }
+  if (articleSwitched) { return 'push' }
+  if (!sameChallenge(prev.challenge, next.challenge)) { return 'push' }
+  if (next.screen === 'panel' && next.bottomTab === 'selection') {
+    const prevSubject = prev.selectedEdgeId ? `edge:${prev.selectedEdgeId}` : prev.selectedId ? `node:${prev.selectedId}` : null
+    const nextSubject = next.selectedEdgeId ? `edge:${next.selectedEdgeId}` : next.selectedId ? `node:${next.selectedId}` : null
+    if (prevSubject !== null && nextSubject !== null && prevSubject !== nextSubject) {
+      return 'push'
+    }
+  }
+  return 'replace'
+}
+
+export interface PopstateResolution {
+  route: RouteState
+  needsUrlSync: boolean
+}
+
+export function resolvePopstate(
+  current: RouteState,
+  popped: RouteState,
+  phone: boolean,
+): PopstateResolution {
+  if (phone) {
+    return { route: popped, needsUrlSync: false }
+  }
+  const merged: RouteState = {
+    ...current,
+    article: popped.article,
+  }
+  return {
+    route: merged,
+    needsUrlSync: !sameRoute(merged, popped),
+  }
+}

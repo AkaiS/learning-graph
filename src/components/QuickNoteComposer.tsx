@@ -1,6 +1,7 @@
 import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { GraphNode } from '@/api'
+import { loadQuickNoteTarget, saveQuickNoteTarget } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
 export function WhisperPill({
@@ -73,8 +74,12 @@ export function QuickNoteComposer({
   onDismiss,
   onSave,
 }: ComposerProps) {
-  const [targetChoice, setTargetChoice] = useState<'article' | 'selected'>('article')
+  const [targetChoice, setTargetChoice] = useState<'article' | 'selected'>(loadQuickNoteTarget)
   const [pickerOpen, setPickerOpen] = useState(false)
+
+  useEffect(() => {
+    saveQuickNoteTarget(targetChoice)
+  }, [targetChoice])
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const swipeStartY = useRef<number | null>(null)
 

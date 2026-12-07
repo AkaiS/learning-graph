@@ -8,7 +8,9 @@ import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
 import { dagLayout } from '@/lib/dagLayout'
 import { forceLayout } from '@/lib/forceLayout'
+import { loadGraphViewport, saveGraphViewport, subscribePageHide, viewportKey } from '@/lib/persistence'
 import { radialLayout } from '@/lib/radialLayout'
+import type { GraphView } from '@/lib/router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn, confirmNodeDelete } from '@/lib/utils'
@@ -38,7 +40,7 @@ interface Props {
   phone?: { onShowPanel: () => void }
 }
 
-export type GraphView = 'edges' | 'prerequisites'
+export type { GraphView }
 
 const MIN_ZOOM = 0.2
 const PHONE_MIN_ZOOM = 0.05
@@ -63,9 +65,12 @@ export function GraphPane(props: Props) {
   const { phone } = props
   const [addRowOpen, setAddRowOpen] = useState(false)
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
-  const { getNodes, getNode, getViewport, setCenter, fitView } = useReactFlow()
+  const { getNodes, getNode, getViewport, setCenter, setViewport, fitView } = useReactFlow()
   const paneWidth = useViewportStore((s) => s.width)
   const paneHeight = useViewportStore((s) => s.height)
+  const currentVpKey = viewportKey(domain?.id ?? null, view)
+  const [initialViewport] = useState(() => loadGraphViewport(currentVpKey))
+  const restoredInitialVp = useRef(false)
 
   const selectedEdge = selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) : undefined
   const partnerId =
@@ -194,6 +199,20 @@ export function GraphPane(props: Props) {
     tidyOnRequest()
   }, [props.tidyRequest, rfNodes, view, nodes])
 
+  useEffect(() => {
+    if (restoredInitialVp.current || !initialViewport || rfNodes.length === 0) { return }
+    restoredInitialVp.current = true
+    void setViewport(initialViewport, { duration: 0 })
+  }, [initialViewport, rfNodes.length, setViewport])
+
+  useEffect(() => {
+    return subscribePageHide(() => {
+      if (rfNodes.length > 0) {
+        saveGraphViewport(currentVpKey, getViewport())
+      }
+    })
+  }, [currentVpKey, getViewport, rfNodes.length])
+
   const panIntoView = useEffectEvent((id: string) => {
     const n = getNode(id)
     if (!n) { return }
@@ -205,8 +224,11 @@ export function GraphPane(props: Props) {
     const inView = left >= 0 && top >= 0 && left + w * zoom <= paneWidth && top + h * zoom <= paneHeight
     if (!inView) { void setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom, duration: 400 }) }
   })
+  const prevSelectedId = useRef<string | null>(selectedId)
   useEffect(() => {
-    if (!selectedId) { return }
+    const changed = prevSelectedId.current !== selectedId
+    prevSelectedId.current = selectedId
+    if (!selectedId || !changed) { return }
     const id = requestAnimationFrame(() => panIntoView(selectedId))
     return () => cancelAnimationFrame(id)
   }, [selectedId])
@@ -307,9 +329,9 @@ export function GraphPane(props: Props) {
 
   // React Flow passes these handlers into every memoized node and edge wrapper, so a new
   // function each render would re-render all of them. They read the latest props through a ref.
-  const latest = useRef({ props, clickNode })
+  const latest = useRef({ props, clickNode, currentVpKey, hasNodes: rfNodes.length > 0 })
   useLayoutEffect(() => {
-    latest.current = { props, clickNode }
+    latest.current = { props, clickNode, currentVpKey, hasNodes: rfNodes.length > 0 }
   })
   const flowRef = useRef<HTMLDivElement>(null)
   const focusIds = useRef<Array<string>>([])
@@ -339,6 +361,11 @@ export function GraphPane(props: Props) {
       latest.current.props.onSelect(null)
     },
     onNodeDragStop: (_: unknown, node: Node) => latest.current.props.onMoveNode(node.id, node.position.x, node.position.y),
+    onMoveEnd: (_: unknown, viewport: { x: number; y: number; zoom: number }) => {
+      if (latest.current.hasNodes) {
+        saveGraphViewport(latest.current.currentVpKey, viewport)
+      }
+    },
     onConnect: (c: Connection) => latest.current.props.onConnect(c.source, c.target),
     onBeforeDelete: async ({ nodes: doomed }: { nodes: Array<Node> }) =>
       doomed.length === 0 || confirmNodeDelete(doomed.map((n) => String(n.data.term))),
@@ -361,13 +388,14 @@ export function GraphPane(props: Props) {
       nodesDraggable={!phone && view === 'edges'}
       nodesConnectable={!phone && view === 'edges'}
       onNodeDragStop={handlers.onNodeDragStop}
+      onMoveEnd={handlers.onMoveEnd}
       onConnect={handlers.onConnect}
       deleteKeyCode={view === 'edges' ? DELETE_KEYS : null}
       onBeforeDelete={handlers.onBeforeDelete}
       onNodesDelete={handlers.onNodesDelete}
       onEdgesDelete={handlers.onEdgesDelete}
       edgeTypes={edgeTypes}
-      fitView
+      fitView={!initialViewport}
       fitViewOptions={{ padding: FIT_VIEW_PADDING }}
       // React Flow 13 follows the system color scheme, raises selected edges, and treats
       // a pane drag under 1px as a click by default. These keep the React Flow 12 behavior:

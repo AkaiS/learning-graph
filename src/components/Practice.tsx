@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ChevronRightIcon, LoaderIcon, TargetIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { Challenge, ChallengeMode, Mastery, MasteryStage, Practice, PracticeItem, PracticeKind, PracticeTargetKind } from '@/api'
 import { PassageQuote, VERDICTS } from '@/components/Judgment'
@@ -7,6 +7,8 @@ import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
+import type { ChallengeRef } from '@/lib/router'
 import { cn, isSubmitEnter } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 
@@ -56,7 +58,7 @@ export function StageBadge({ mastery, className }: { mastery?: Mastery; classNam
   )
 }
 
-interface Target {
+export interface ChallengeTarget {
   targetKind: PracticeTargetKind
   targetId: string
   title: string
@@ -65,6 +67,10 @@ interface Target {
 interface Props {
   practice: Practice | null
   kinds: Array<PracticeKind>
+  activeChallenge: ChallengeTarget | null
+  onOpenChallenge: (ref: ChallengeRef) => void
+  onCloseChallenge: () => void
+  onChallengeGraded: () => void
   onRefresh: () => void
   onSelectNode: (id: string) => void
   onSelectEdge: (id: string) => void
@@ -75,14 +81,28 @@ interface Props {
 export function PracticePanel({
   practice,
   kinds,
+  activeChallenge,
+  onOpenChallenge,
+  onCloseChallenge,
+  onChallengeGraded,
   onRefresh,
   onSelectNode,
   onSelectEdge,
   onOpenPassage,
   onChallengeOpen,
 }: Props) {
-  const [active, setActive] = useState<Target | null>(null)
+  const [gradedTarget, setGradedTarget] = useState<ChallengeTarget | null>(null)
   const [expanded, setExpanded] = useState<Set<PracticeKind>>(new Set())
+
+  const handleGraded = useCallback(
+    (graded: ChallengeTarget) => {
+      setGradedTarget(graded)
+      onChallengeGraded()
+    },
+    [onChallengeGraded],
+  )
+
+  const active = activeChallenge ?? gradedTarget
 
   if (active) {
     return (
@@ -90,10 +110,12 @@ export function PracticePanel({
         key={`${active.targetKind}:${active.targetId}`}
         target={active}
         onBack={() => {
-          setActive(null)
+          setGradedTarget(null)
+          onCloseChallenge()
           onChallengeOpen(false)
           onRefresh()
         }}
+        onGraded={handleGraded}
         onOpenPassage={onOpenPassage}
         onChallengeOpen={onChallengeOpen}
       />
@@ -112,9 +134,14 @@ export function PracticePanel({
   }
 
   function open(item: PracticeItem) {
-    if (item.kind === 'due' || item.kind === 'ready') { setActive(item) }
-    else if (item.targetKind === 'edge') { onSelectEdge(item.targetId) }
-    else { onSelectNode(item.targetId) }
+    if (item.kind === 'due' || item.kind === 'ready') {
+      setGradedTarget(null)
+      onOpenChallenge({ targetKind: item.targetKind, targetId: item.targetId })
+    } else if (item.targetKind === 'edge') {
+      onSelectEdge(item.targetId)
+    } else {
+      onSelectNode(item.targetId)
+    }
   }
 
   return (
@@ -176,18 +203,25 @@ export function PracticePanel({
 function ChallengeView({
   target,
   onBack,
+  onGraded,
   onOpenPassage,
   onChallengeOpen,
 }: {
-  target: Target
+  target: ChallengeTarget
   onBack: () => void
+  onGraded: (target: ChallengeTarget) => void
   onOpenPassage: (t: PassageTarget) => void
   onChallengeOpen: (open: boolean) => void
 }) {
+  const draftKey = `challenge:${target.targetKind}:${target.targetId}`
   const [challenge, setChallenge] = useState<Challenge | null>(null)
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useState(() => loadDraft(draftKey))
   const [grading, setGrading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    saveDraft(draftKey, answer)
+  }, [draftKey, answer])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -197,7 +231,10 @@ function ChallengeView({
       .then((c) => {
         if (controller.signal.aborted) { return }
         setChallenge(c)
-        if (c.result) { onChallengeOpen(false) }
+        if (c.result) {
+          onChallengeOpen(false)
+          onGraded({ targetKind: target.targetKind, targetId: target.targetId, title: target.title })
+        }
       })
       .catch((error_: unknown) => {
         if (controller.signal.aborted) { return }
@@ -207,7 +244,7 @@ function ChallengeView({
       controller.abort()
       onChallengeOpen(false)
     }
-  }, [target.targetKind, target.targetId, onChallengeOpen])
+  }, [target.targetKind, target.targetId, target.title, onChallengeOpen, onGraded])
 
   async function submit() {
     if (!challenge || !answer.trim() || grading) { return }
@@ -215,8 +252,11 @@ function ChallengeView({
     setError(null)
     try {
       const graded = await api.answerChallenge(challenge.id, answer.trim())
+      clearDraft(draftKey)
+      setAnswer('')
       setChallenge(graded)
       onChallengeOpen(false)
+      onGraded(target)
     } catch (error_) {
       setError(errorMessage(error_))
     } finally {

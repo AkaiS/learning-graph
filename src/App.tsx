@@ -1,25 +1,28 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Domain, GraphNode, PracticeItem } from '@/api'
 import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
-import type { GraphView } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import { FeedbackButton } from '@/components/Feedback'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
+import type { ChallengeTarget } from '@/components/Practice'
 import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
+import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
 import { PhoneLayout } from '@/components/layouts/PhoneLayout'
 import type { BottomTab } from '@/components/layouts/types'
+import { useAppRouter } from '@/hooks/useAppRouter'
 import { useGraphData } from '@/hooks/useGraphData'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
-import { usePhoneScreen } from '@/hooks/usePhoneScreen'
-import { readStored, writeStored } from '@/lib/storage'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
+import { loadQuickNoteOpen, loadStoredDomain, saveQuickNoteOpen, saveStoredDomain } from '@/lib/persistence'
+import { mergeRoute } from '@/lib/router'
+import type { ChallengeRef, HistoryMode, PhoneScreen } from '@/lib/router'
 import { confirmNodeDelete } from '@/lib/utils'
 
 export default function App() {
@@ -50,57 +53,93 @@ function freeSpotNear(center: { x: number; y: number }, nodes: Array<GraphNode>)
   return origin
 }
 
-const DOMAIN_KEY = 'learning-graph.domain'
-
-
 function Workspace() {
-  const [activeDomainId, setActiveDomainId] = useState<string | null>(() => readStored(DOMAIN_KEY))
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
-  const [openRequest, setOpenRequest] = useState<{
-    title: string
-    nonce: number
-    highlight?: PassageTarget
-  } | null>(null)
-  const [readerTitle, setReaderTitle] = useState<string | null>(null)
-  const [bottomTab, setBottomTab] = useState<BottomTab>('selection')
-  const [graphView, setGraphView] = useState<GraphView>('edges')
+  const phone = usePhoneLayout()
+  const { route, navId, navKind, navSeq, navigate, stepHistory } = useAppRouter(phone)
+  const screen: PhoneScreen = phone ? route.screen : 'reader'
+  const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
+
+  const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
+  const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [tidyRequest, setTidyRequest] = useState<number | null>(null)
-  const [quickNoteOpen, setQuickNoteOpen] = useState(false)
+  const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
+  const pushedChallengeRef = useRef(false)
   const graphRef = useRef<HTMLDivElement>(null)
-  const phone = usePhoneLayout()
-  const [screen, setScreen] = usePhoneScreen(phone)
   const { screenToFlowPosition } = useReactFlow()
   const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
   const visualViewport = useVisualViewport(effectiveQuickNoteOpen)
+
+  useEffect(() => {
+    saveQuickNoteOpen(quickNoteOpen)
+  }, [quickNoteOpen])
+
+  const prevScreen = useRef(screen)
+  useEffect(() => {
+    if (prevScreen.current === 'reader' && screen !== 'reader') {
+      setQuickNoteOpen(false)
+    }
+    prevScreen.current = screen
+  }, [screen])
 
   const fallBackToFirstDomain = useCallback((ds: Array<Domain>) => {
     setActiveDomainId((id) => (ds.some((d) => d.id === id) ? id : (ds[0]?.id ?? null)))
   }, [])
   const graph = useGraphData(fallBackToFirstDomain)
-  const { nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
+  const { loaded, nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
+
+  useEffect(() => {
+    if (!loaded) { return }
+    const missingNode = selectedId !== null && !nodes.some((n) => n.id === selectedId)
+    const missingEdge = selectedEdgeId !== null && !edges.some((e) => e.id === selectedEdgeId)
+    const missingChallenge =
+      challengeRef !== null &&
+      (challengeRef.targetKind === 'node'
+        ? !nodes.some((n) => n.id === challengeRef.targetId)
+        : !edges.some((e) => e.id === challengeRef.targetId))
+    if (missingNode || missingEdge || missingChallenge) {
+      navigate(
+        {
+          selectedId: missingNode ? null : selectedId,
+          selectedEdgeId: missingEdge ? null : selectedEdgeId,
+          challenge: missingChallenge ? null : challengeRef,
+        },
+        'replace',
+      )
+    }
+  }, [loaded, nodes, edges, selectedId, selectedEdgeId, challengeRef, navigate])
 
   const chooseDomain = (id: string | null) => {
     setActiveDomainId(id)
     if (id) { setTidyRequest((prev) => (prev ?? 0) + 1) }
-    writeStored(DOMAIN_KEY, id)
+    saveStoredDomain(id)
   }
 
-  const selectNode = useCallback((id: string | null) => {
-    setSelectedId(id)
-    setSelectedEdgeId(null)
-    if (id) { setBottomTab('selection') }
-  }, [])
+  const selectNode = useCallback(
+    (id: string | null) => {
+      navigate((prev) =>
+        mergeRoute(prev, {
+          selectedId: id,
+          selectedEdgeId: null,
+          bottomTab: id ? 'selection' : prev.bottomTab,
+        }),
+      )
+    },
+    [navigate],
+  )
   const selectEdge = useCallback(
     (id: string | null) => {
       const edge = id ? edges.find((e) => e.id === id) : null
-      setSelectedEdgeId(id)
-      setSelectedId((node) => (edge && (edge.sourceId === node || edge.targetId === node) ? node : null))
-      if (id) { setBottomTab('selection') }
+      navigate((prev) =>
+        mergeRoute(prev, {
+          selectedEdgeId: id,
+          selectedId: edge && (edge.sourceId === prev.selectedId || edge.targetId === prev.selectedId) ? prev.selectedId : null,
+          bottomTab: id ? 'selection' : prev.bottomTab,
+        }),
+      )
     },
-    [edges],
+    [edges, navigate],
   )
 
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
@@ -117,30 +156,71 @@ function Workspace() {
     })
   }
 
-  const openArticle = (title: string) => setOpenRequest({ title, nonce: Date.now() })
+  const navigateArticle = useCallback(
+    (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => {
+      if (opts?.fragment) {
+        setScrollTarget({ nonce: Date.now(), title, fragment: opts.fragment })
+      }
+      navigate({ article: title }, opts?.mode ?? 'auto')
+    },
+    [navigate],
+  )
+
+  const handleCanonicalArticle = useCallback(
+    (title: string) => {
+      navigate({ article: title }, 'replace')
+    },
+    [navigate],
+  )
+
   const openPassage = (target: PassageTarget) => {
-    setOpenRequest({ title: target.articleTitle, nonce: Date.now(), highlight: target })
-    setScreen('reader')
+    setScrollTarget({ nonce: Date.now(), title: target.articleTitle, highlight: target })
+    navigate({ article: target.articleTitle, screen: 'reader' })
   }
 
   function openNodeArticle(id: string) {
     const node = nodes.find((n) => n.id === id)
     if (!node) { return }
-    selectNode(id)
-    setScreen('reader')
-    if (node.articleTitle) { return openArticle(node.articleTitle) }
-    graph.resolveNodeArticle(node, openArticle)
+    if (node.articleTitle) {
+      navigate({
+        selectedId: id,
+        selectedEdgeId: null,
+        bottomTab: 'selection',
+        screen: 'reader',
+        article: node.articleTitle,
+      })
+      return
+    }
+    navigate({
+      selectedId: id,
+      selectedEdgeId: null,
+      bottomTab: 'selection',
+      screen: 'reader',
+    })
+    graph.resolveNodeArticle(node, (title) => navigate({ article: title }, 'replace'))
   }
 
   function clickNode(id: string | null) {
-    selectNode(id)
+    if (phone) {
+      selectNode(id)
+      return
+    }
     const node = id ? nodes.find((n) => n.id === id) : null
-    if (node?.articleTitle && node.articleTitle !== readerTitle) { openArticle(node.articleTitle) }
+    if (node?.articleTitle && node.articleTitle !== readerTitle) {
+      navigate({
+        selectedId: id,
+        selectedEdgeId: null,
+        bottomTab: 'selection',
+        article: node.articleTitle,
+      })
+    } else {
+      selectNode(id)
+    }
   }
 
   function deleteNodes(ids: Array<string>) {
     graph.deleteNodes(ids, () => {
-      if (selectedId && ids.includes(selectedId)) { setSelectedId(null) }
+      if (selectedId && ids.includes(selectedId)) { navigate({ selectedId: null }, 'replace') }
     })
   }
 
@@ -151,7 +231,7 @@ function Workspace() {
 
   function deleteEdges(ids: Array<string>) {
     graph.deleteEdges(ids, () => {
-      if (selectedEdgeId && ids.includes(selectedEdgeId)) { setSelectedEdgeId(null) }
+      if (selectedEdgeId && ids.includes(selectedEdgeId)) { navigate({ selectedEdgeId: null }, 'replace') }
     })
   }
 
@@ -172,9 +252,13 @@ function Workspace() {
     if (domain && !domain.memberIds.includes(id)) {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
     }
-    selectNode(id)
+    navigate({
+      selectedId: id,
+      selectedEdgeId: null,
+      bottomTab: 'selection',
+      screen: 'graph',
+    })
     setCenterRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }))
-    setScreen('graph')
   }
 
   function makeDomain(centerId: string) {
@@ -193,19 +277,70 @@ function Workspace() {
   const edgeSource = selectedEdge && nodes.find((n) => n.id === selectedEdge.sourceId)
   const edgeTarget = selectedEdge && nodes.find((n) => n.id === selectedEdge.targetId)
 
+  const activeChallenge: ChallengeTarget | null = (() => {
+    if (bottomTab !== 'practice' || !challengeRef) { return null }
+    if (challengeRef.targetKind === 'node') {
+      const node = nodes.find((n) => n.id === challengeRef.targetId)
+      return node ? { ...challengeRef, title: node.term } : null
+    }
+    const edge = edges.find((e) => e.id === challengeRef.targetId)
+    if (!edge) { return null }
+    const src = nodes.find((n) => n.id === edge.sourceId)
+    const tgt = nodes.find((n) => n.id === edge.targetId)
+    if (!src || !tgt) { return null }
+    return { ...challengeRef, title: `${src.term} → ${tgt.term}` }
+  })()
+
+  const openChallenge = useCallback(
+    (ref: ChallengeRef) => {
+      const res = navigate({ bottomTab: 'practice', challenge: ref })
+      pushedChallengeRef.current = res.mode === 'push'
+    },
+    [navigate],
+  )
+
+  const closeChallenge = useCallback(() => {
+    if (phone && pushedChallengeRef.current) {
+      pushedChallengeRef.current = false
+      stepHistory(-1)
+      return
+    }
+    pushedChallengeRef.current = false
+    navigate({ challenge: null }, 'replace')
+  }, [phone, navigate, stepHistory])
+
+  const handleChallengeGraded = useCallback(() => {
+    pushedChallengeRef.current = false
+    navigate({ challenge: null }, 'replace')
+  }, [navigate])
+
   const tabCount = (kinds: ReadonlyArray<string>) =>
     shownPractice ? shownPractice.items.filter((i) => kinds.includes(i.kind)).length : null
   const tabCounts = { todo: tabCount(TODO_KINDS), practice: tabCount(PRACTICE_KINDS) }
 
   function selectBottomTab(tab: BottomTab) {
-    setBottomTab(tab)
+    navigate({ bottomTab: tab })
     if (tab !== 'selection') { refreshPractice() }
   }
 
+  function navigatePhone(nextScreen: PhoneScreen, nextTab?: BottomTab) {
+    if (nextScreen !== 'reader') { setQuickNoteOpen(false) }
+    if (nextScreen === 'panel' && nextTab) {
+      navigate({ screen: 'panel', bottomTab: nextTab })
+      if (nextTab !== 'selection') { refreshPractice() }
+      return
+    }
+    navigate({ screen: nextScreen })
+  }
+
   function openNodePanelOnPhone(id: string) {
-    selectNode(id)
-    selectBottomTab('selection')
-    setScreen('panel')
+    setQuickNoteOpen(false)
+    navigate({
+      selectedId: id,
+      selectedEdgeId: null,
+      bottomTab: 'selection',
+      screen: 'panel',
+    })
   }
 
   const reader = (
@@ -216,11 +351,17 @@ function Workspace() {
         </div>
       )}
       <ReaderPane
-        openRequest={openRequest}
+        articleTitle={readerTitle}
+        navId={navId}
+        navKind={navKind}
+        navSeq={navSeq}
+        scrollTarget={scrollTarget}
         nodes={nodes}
         onAddNode={(term, select, articleTitle) => void addNode(term, select, articleTitle)}
         onSelectNode={showNode}
-        onArticleChange={setReaderTitle}
+        onNavigateArticle={navigateArticle}
+        onCanonicalArticle={handleCanonicalArticle}
+        onStepBrowserHistory={stepHistory}
         phone={phone}
         mobile={
           phone
@@ -257,7 +398,7 @@ function Workspace() {
         selectedId={selectedId}
         selectedEdgeId={selectedEdgeId}
         view={graphView}
-        onViewChange={setGraphView}
+        onViewChange={(view) => navigate({ graphView: view })}
         onSelect={clickNode}
         onSelectEdge={selectEdge}
         onOpenNode={openNodeArticle}
@@ -270,10 +411,7 @@ function Workspace() {
         phone={
           phone
             ? {
-                onShowPanel: () => {
-                  selectBottomTab('selection')
-                  setScreen('panel')
-                },
+                onShowPanel: () => navigate({ screen: 'panel', bottomTab: 'selection' }),
               }
             : undefined
         }
@@ -287,6 +425,10 @@ function Workspace() {
         key={bottomTab}
         practice={shownPractice}
         kinds={bottomTab === 'todo' ? TODO_KINDS : PRACTICE_KINDS}
+        activeChallenge={activeChallenge}
+        onOpenChallenge={openChallenge}
+        onCloseChallenge={closeChallenge}
+        onChallengeGraded={handleChallengeGraded}
         onRefresh={refreshPractice}
         onSelectNode={selectNode}
         onSelectEdge={selectEdge}
@@ -416,10 +558,7 @@ function Workspace() {
         <PhoneLayout
           {...layout}
           screen={screen}
-          onScreen={(next) => {
-            if (next !== 'reader') { setQuickNoteOpen(false) }
-            setScreen(next)
-          }}
+          onNavigate={navigatePhone}
           hideNav={effectiveQuickNoteOpen}
         />
       ) : (
