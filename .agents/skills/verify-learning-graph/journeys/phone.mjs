@@ -1,11 +1,3 @@
-// Journey: the phone layout in a 412x915 touch context (a Pixel 7). Search and open an
-// article, + Node, switch to Graph, tap a node (stays on Graph), selection bar Read,
-// Notes with a multi-line note, Connect two nodes, Define the edge, To do and Practice,
-// Feedback, and Back between screens. On every screen: the hidden panes are inert and
-// the page does not scroll sideways.
-// "+ Node" on "Ohm's law" starts one background Source Claim prefetch (a Claude call);
-// every other node is a Qzxv term with no article, so nothing else calls Claude.
-// Usage: node .agents/skills/verify-learning-graph/journeys/phone.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 

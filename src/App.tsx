@@ -18,6 +18,7 @@ import type { BottomTab } from '@/components/layouts/types'
 import { useGraphData } from '@/hooks/useGraphData'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { usePhoneScreen } from '@/hooks/usePhoneScreen'
+import { readStored, writeStored } from '@/lib/storage'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
 import { confirmNodeDelete } from '@/lib/utils'
 
@@ -51,18 +52,9 @@ function freeSpotNear(center: { x: number; y: number }, nodes: Array<GraphNode>)
 
 const DOMAIN_KEY = 'learning-graph.domain'
 
-function storedDomain(): string | null {
-  try {
-    return localStorage.getItem(DOMAIN_KEY)
-  } catch {
-    return null
-  }
-}
 
 function Workspace() {
-  // The domain the graph, To do and Practice show; null shows every node.
-  // A stored id whose domain is gone counts as null.
-  const [activeDomainId, setActiveDomainId] = useState<string | null>(storedDomain)
+  const [activeDomainId, setActiveDomainId] = useState<string | null>(() => readStored(DOMAIN_KEY))
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [openRequest, setOpenRequest] = useState<{
@@ -73,11 +65,8 @@ function Workspace() {
   const [readerTitle, setReaderTitle] = useState<string | null>(null)
   const [bottomTab, setBottomTab] = useState<BottomTab>('selection')
   const [graphView, setGraphView] = useState<GraphView>('edges')
-  // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
-  // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
-  // Asks the graph to tidy once the switched-to domain's nodes are drawn.
   const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const [quickNoteOpen, setQuickNoteOpen] = useState(false)
   const graphRef = useRef<HTMLDivElement>(null)
@@ -96,18 +85,9 @@ function Workspace() {
   const chooseDomain = (id: string | null) => {
     setActiveDomainId(id)
     if (id) { setTidyRequest((prev) => (prev ?? 0) + 1) }
-    try {
-      if (id) { localStorage.setItem(DOMAIN_KEY, id) }
-      else { localStorage.removeItem(DOMAIN_KEY) }
-    } catch {
-      // The choice just isn't remembered.
-    }
+    writeStored(DOMAIN_KEY, id)
   }
 
-  // Selecting a node clears the selected edge. Selecting an edge keeps the selected
-  // node when the edge is one of that node's edges, so the user can step through the
-  // node's edges one by one; any other edge clears the selected node. The bottom
-  // panel shows the selected edge when there is one, otherwise the selected node.
   const selectNode = useCallback((id: string | null) => {
     setSelectedId(id)
     setSelectedEdgeId(null)
@@ -123,7 +103,6 @@ function Workspace() {
     [edges],
   )
 
-  // New nodes go at the free spot closest to the center of the visible graph.
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
     const rect = graphRef.current?.getBoundingClientRect()
     const center = rect
@@ -144,8 +123,6 @@ function Workspace() {
     setScreen('reader')
   }
 
-  // Open the node's Wikipedia article. A node with no linked article is linked
-  // to the top search result for its name first.
   function openNodeArticle(id: string) {
     const node = nodes.find((n) => n.id === id)
     if (!node) { return }
@@ -155,8 +132,6 @@ function Workspace() {
     graph.resolveNodeArticle(node, openArticle)
   }
 
-  // A click on a graph node selects it and opens its article in the reader. The reader
-  // stays put when the node has no article yet (a double-click looks one up).
   function clickNode(id: string | null) {
     selectNode(id)
     const node = id ? nodes.find((n) => n.id === id) : null
@@ -193,8 +168,6 @@ function Workspace() {
   }
   const shownPractice = practice && members ? { ...practice, items: practice.items.filter(inDomain) } : practice
 
-  // Selects the node and centers it in the graph. When the domain shown leaves it
-  // out, switches to the first domain it belongs to, or to All nodes if it has none.
   function showNode(id: string) {
     if (domain && !domain.memberIds.includes(id)) {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
@@ -208,8 +181,6 @@ function Workspace() {
     graph.createDomain(centerId, (created) => chooseDomain(created.id))
   }
 
-  // Removes the domain only; its nodes and edges stay. The graph then shows the
-  // first remaining domain, or All nodes when none is left.
   function removeDomain(d: Domain) {
     if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) { return }
     graph.deleteDomain(d.id, (rest) => {

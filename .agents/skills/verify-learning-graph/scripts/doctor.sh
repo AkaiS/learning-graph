@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Read-only health check of one verification instance.
-# Usage: doctor.sh RUN_DIR
 set -uo pipefail
 run_dir="${1:?usage: doctor.sh RUN_DIR}"
 # shellcheck disable=SC1091
@@ -12,7 +10,6 @@ for svc in api web; do
   pid="$(cat "$run_dir/state/$svc.pid")"
   check "$svc process $pid alive" "kill -0 $pid"
 done
-# The listener on a port must descend from the process this run recorded.
 owned() {
   local pid; pid="$(lsof -nP -t -iTCP:"$1" -sTCP:LISTEN | head -1)"
   while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do

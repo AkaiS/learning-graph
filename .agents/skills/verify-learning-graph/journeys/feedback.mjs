@@ -1,8 +1,6 @@
-// Journey: select a concept, save a Feedback issue from the header, confirm the stored context.
-// Usage: node .agents/skills/verify-learning-graph/journeys/feedback.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 
-const TERM = 'Qzxv feedback concept' // no Wikipedia match, so no article fetch and no Claude call
+const TERM = 'Qzxv feedback concept'
 const ISSUE = 'Verification issue: saved from the Feedback button.'
 const run = loadRun(process.argv[2])
 const s = await session(run, 'feedback')

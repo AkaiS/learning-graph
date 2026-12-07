@@ -1,4 +1,5 @@
 import { eq, inArray } from 'drizzle-orm'
+import { z } from 'zod'
 import type { Article } from '../shared/types.ts'
 import { db } from './db.ts'
 import { articles, redirects } from './schema.ts'
@@ -7,14 +8,23 @@ import { articles, redirects } from './schema.ts'
 // are rate-limited more strictly.
 const USER_AGENT = 'LearningGraph/0.1 (personal local study tool; akai.senghor@gmail.com)'
 
-// "ohm's law" -> "Ohm's_law", matching Wikipedia's title form.
+const SEARCH_RESPONSE = z.object({
+  query: z
+    .object({ pages: z.array(z.object({ title: z.string(), index: z.number(), description: z.string().optional() })) })
+    .optional(),
+})
+
+const TITLE_MAPPING = z.array(z.object({ from: z.string(), to: z.string() }))
+
+const REDIRECTS_RESPONSE = z.object({
+  query: z.object({ normalized: TITLE_MAPPING.optional(), redirects: TITLE_MAPPING.optional() }).optional(),
+})
+
 export function normalizeTitle(raw: string): string {
   const t = raw.trim().replaceAll(/\s+/g, '_')
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-// Returns the cached copy unless refresh is set, which fetches the current
-// revision from Wikipedia and replaces the cached copy.
 export async function getArticle(rawTitle: string, { refresh = false } = {}): Promise<Article | null> {
   const title = normalizeTitle(rawTitle)
   const cached = refresh ? undefined : db.select().from(articles).where(eq(articles.title, title)).get()
@@ -62,8 +72,6 @@ export interface TitleSuggestion {
   description: string | null
 }
 
-// Thrown when Wikipedia answers 429. retryAfter is in seconds, from the
-// Retry-After header, or null when Wikipedia sent none.
 export class WikipediaRateLimitError extends Error {
   retryAfter: number | null
 
@@ -77,9 +85,7 @@ export class WikipediaRateLimitError extends Error {
   }
 }
 
-// Search results by lowercased query. Wikipedia's search ignores case, so
-// "Wave" and "wave" share one entry. Entries expire after SEARCH_TTL_MS; the
-// cache keeps at most SEARCH_CACHE_MAX queries, dropping the oldest first.
+// Wikipedia's search ignores case, so "Wave" and "wave" share one entry.
 const SEARCH_TTL_MS = 24 * 60 * 60 * 1000
 const SEARCH_CACHE_MAX = 1000
 const searchCache = new Map<string, { at: number; rows: Array<TitleSuggestion> }>()
@@ -118,10 +124,7 @@ async function fetchTitles(q: string): Promise<Array<TitleSuggestion>> {
     throw new WikipediaRateLimitError(Number.isFinite(seconds) && seconds > 0 ? seconds : null)
   }
   if (!res.ok) { throw new Error(`Wikipedia search returned ${res.status}`) }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Wikipedia action API response (formatversion=2); query is optional and read with ?? defaults
-  const body = (await res.json()) as {
-    query?: { pages: Array<{ title: string; index: number; description?: string }> }
-  }
+  const body = SEARCH_RESPONSE.parse(await res.json())
   const pages = (body.query?.pages ?? []).sort((a, b) => a.index - b.index)
   const seen = new Set<string>()
   return pages
@@ -129,10 +132,7 @@ async function fetchTitles(q: string): Promise<Array<TitleSuggestion>> {
     .map((p) => ({ title: p.title, description: p.description ?? null }))
 }
 
-// Where each title leads after following Wikipedia redirects. Titles in and out
-// use spaces ("Displacement (vector)" -> "Displacement (geometry)"). Answers are
-// stored in the redirects table, so each title is asked about once. Wikipedia's
-// action API takes up to 50 titles per request.
+// Wikipedia's action API takes up to 50 titles per request.
 export async function resolveRedirects(titles: Array<string>): Promise<Map<string, string>> {
   const wanted = [...new Set(titles)]
   const out = new Map<string, string>()
@@ -152,10 +152,7 @@ export async function resolveRedirects(titles: Array<string>): Promise<Map<strin
     })
     const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, { headers: { 'User-Agent': USER_AGENT } })
     if (!res.ok) { throw new Error(`Wikipedia redirect lookup returned ${res.status}`) }
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Wikipedia action API response (formatversion=2); every field is optional and read with ?? defaults
-    const body = (await res.json()) as {
-      query?: { normalized?: Array<{ from: string; to: string }>; redirects?: Array<{ from: string; to: string }> }
-    }
+    const body = REDIRECTS_RESPONSE.parse(await res.json())
     const step = new Map<string, string>()
     for (const n of body.query?.normalized ?? []) { step.set(n.from, n.to) }
     for (const r of body.query?.redirects ?? []) { step.set(r.from, r.to) }

@@ -1,28 +1,9 @@
-// npm run verify:prerequisites [-- --mutants] [-- --changes a,b]
-//
-// Checks PrerequisiteLabels.tla with TLC and replays its counterexamples
-// against the real code. See .claude/skills/verify-prerequisite-labels/SKILL.md.
-//
-//   1. Anchors: the code lines the model mirrors are still there, and nothing
-//      else writes the prerequisites table. A miss means the model may no longer
-//      describe the code.
-//   2. Sync: lists changes to the covered files since SYNC_COMMIT.
-//   3. TLC on the code as it is (Changes = {}), one result per invariant.
-//   4. labelRace.replay.ts: the counterexample path on the real code.
-//   5. --mutants: each code variant in the model, which must break its invariant.
-//   --changes a,b: instead of 3-5, one TLC run of every invariant with those code
-//      variants (see Changes in PrerequisiteLabels.tla), to see what a planned change does.
-//
-// Exit 0 when every result matches EXPECTED below, 1 otherwise.
-
 // oxlint-disable no-console -- command-line script
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// The commit at which PrerequisiteLabels.tla was last confirmed to describe the
-// covered code. Move it only after that confirmation.
 const SYNC_COMMIT = '2055334612a167de893545e0264099566de3fbc5'
 
 const JAVA_TOOL = 'java@temurin-21.0.13+9.0.LTS'
@@ -35,10 +16,9 @@ const out = path.join(here, 'out')
 
 const COVERED = ['server/prerequisite.ts', 'server/index.ts', 'server/schema.ts', 'server/db.ts']
 
-// Code the model mirrors. Each snippet must appear exactly once in its file.
 const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   { file: 'server/db.ts', action: 'DeleteNode (FK cascade)', snippet: "sqlite.pragma('foreign_keys = ON')" },
-  { file: 'server/schema.ts', action: 'DeleteNode (FK cascade)', snippet: ".references(() => nodes.id, { onDelete: 'cascade' }),\n    // B" },
+  { file: 'server/schema.ts', action: 'DeleteNode (FK cascade)', snippet: "dependentId: text('dependent_id')\n      .notNull()\n      .references(() => nodes.id, { onDelete: 'cascade' })," },
   { file: 'server/prerequisite.ts', action: 'one run at a time', snippet: 'next ??= current' },
   { file: 'server/prerequisite.ts', action: 'ApplyAndSettle live filter', snippet: 'const live = new Set(db.select({ id: nodes.id }).from(nodes).all().map((n) => n.id))' },
   { file: 'server/prerequisite.ts', action: 'SuggestRow label skip', snippet: 'if (row?.userLabel) { continue }' },
@@ -57,21 +37,17 @@ const ANCHORS: Array<{ file: string; action: string; snippet: string }> = [
   {
     file: 'server/index.ts',
     action: 'DeleteNode settle',
-    snippet: "  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.\n  db.transaction(() => {\n    deleteNode(id)\n    settleGraph()\n  })",
+    snippet: "  db.transaction(() => {\n    deleteNode(id)\n    settleGraph()\n  })",
   },
 ]
 
-// Every write to the prerequisites table, by file. A new writer is a new action the model lacks.
 const WRITERS = { 'server/prerequisite.ts': 7 } satisfies Counts
 const WRITER_DIRS = ['server', 'evals', 'shared']
-// Every caller of suggestPrerequisites(), by file, outside // comments: the definition and schedulePrerequisites().
 const SUGGEST_CALLS = { 'server/prerequisite.ts': 2 } satisfies Counts
 
 const ALL = ['TypeOK', 'LabelKept', 'DismissedStaysDismissed', 'FlipKept', 'AcyclicWhenIdle', 'ImpliedHasPathWhenIdle'] as const
 type Invariant = (typeof ALL)[number]
 
-// Known findings: invariants the code at SYNC_COMMIT breaks. Keep a finding here
-// until the code is fixed; never weaken the invariant instead.
 const FINDINGS: Partial<Record<Invariant, string>> = {}
 
 type Counts = Record<string, number>
@@ -128,7 +104,6 @@ function listTs(dir: string): Array<string> {
     .map((f) => path.join(dir, f))
 }
 
-// Matches of re in each .ts file under WRITER_DIRS, outside // comment lines.
 function countsByFile(re: RegExp): Counts {
   return Object.fromEntries(
     WRITER_DIRS.flatMap(listTs).flatMap((f) => {

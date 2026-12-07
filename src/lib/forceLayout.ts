@@ -16,9 +16,6 @@ interface SimNode extends SimulationNodeDatum {
   height: number
 }
 
-// Spread nodes out: connected nodes pull toward each other, every pair pushes
-// apart, and no two nodes overlap. Starts from the current positions, so the
-// result keeps the rough arrangement. Returns new top-left positions.
 export function forceLayout(nodes: Array<LayoutNode>, edges: Array<{ source: string; target: string }>) {
   if (nodes.length === 0) { return new Map<string, { x: number; y: number }>() }
   const sim: Array<SimNode> = nodes.map((n) => ({
@@ -48,6 +45,5 @@ export function forceLayout(nodes: Array<LayoutNode>, edges: Array<{ source: str
     .stop()
     .tick(300)
 
-  // The simulation sets x and y on every node; they also start set, so ?? 0 never applies.
   return new Map(sim.map((n) => [n.id, { x: (n.x ?? 0) - n.width / 2, y: (n.y ?? 0) - n.height / 2 }]))
 }

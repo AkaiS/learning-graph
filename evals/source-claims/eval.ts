@@ -1,14 +1,7 @@
-// npm run eval:components [--only "Electric charge"] [--no-domain] [--fetch-only] [--refresh]
-//
-// Phase 0 offline eval for Concept Components (docs/plans/concept-components.md).
-// 1. Extracts passage-grounded components (core vs. extended) from cached Wikipedia articles.
-// 2. Fetches the corresponding OpenStax University Physics Vol. 2 CNXML section(s).
-// 3. Cross-checks Wikipedia core components against the OpenStax section text for
-//    support (precision / domain relevance) and missed core ideas (recall).
-
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
+import { z } from 'zod'
 import type { SourcePassage } from '../../shared/types.ts'
 import { db } from '../../server/db.ts'
 import { askAgent, JUDGE_MODEL, loadSources, locatePassage, renderSource } from '../../server/judge.ts'
@@ -20,48 +13,24 @@ const DIR = import.meta.dirname
 const CASES_PATH = join(DIR, 'cases.json')
 const RUNS_DIR = join(DIR, 'runs')
 
-interface EvalCase {
-  term: string
-  articleTitle: string
-  domain: string
-  openstaxSections: Array<string>
-}
+const EVAL_CASES = z.array(
+  z.object({
+    term: z.string(),
+    articleTitle: z.string(),
+    domain: z.string(),
+    openstaxSections: z.array(z.string()),
+  }),
+)
 
-type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
-type ComponentTier = 'core' | 'extended'
+type EvalCase = z.infer<typeof EVAL_CASES>[number]
 
-interface RawComponent {
-  label: string
-  statement: string
-  why: string
-  kind: ComponentKind
-  tier: ComponentTier
-  paragraphId: string
-  quote: string
-}
+type RawComponent = z.infer<typeof EXTRACT_SCHEMA>['components'][number]
 
 interface GroundedComponent extends RawComponent {
   passage: SourcePassage | null
 }
 
-interface SupportCheck {
-  componentIndex: number
-  label: string
-  status: 'supported' | 'partial' | 'unsupported'
-  openstaxQuote: string | null
-  note: string
-}
-
-interface MissedIdea {
-  label: string
-  statement: string
-  openstaxQuote: string
-}
-
-interface CrossCheckResult {
-  checks: Array<SupportCheck>
-  missed: Array<MissedIdea>
-}
+type CrossCheckResult = z.infer<typeof CROSSCHECK_SCHEMA>
 
 const EXTRACT_SYSTEM = `You decompose a Wikipedia article about a concept into discrete, load-bearing knowledge components.
 
@@ -90,30 +59,19 @@ Grounding rules:
 - Do not paraphrase, shorten with "...", or merge two paragraphs.
 - Keep statements concise (1 sentence each) and non-overlapping.`
 
-const EXTRACT_SCHEMA = {
-  type: 'object',
-  properties: {
-    components: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          label: { type: 'string' },
-          statement: { type: 'string' },
-          why: { type: 'string' },
-          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
-          tier: { type: 'string', enum: ['core', 'extended'] },
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
-        },
-        required: ['label', 'statement', 'why', 'kind', 'tier', 'paragraphId', 'quote'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['components'],
-  additionalProperties: false,
-}
+const EXTRACT_SCHEMA = z.object({
+  components: z.array(
+    z.object({
+      label: z.string(),
+      statement: z.string(),
+      why: z.string(),
+      kind: z.enum(['identity', 'rule', 'boundary', 'relation']),
+      tier: z.enum(['core', 'extended']),
+      paragraphId: z.string(),
+      quote: z.string(),
+    }),
+  ),
+})
 
 const CROSSCHECK_SYSTEM = `You evaluate whether a set of "core" components extracted from Wikipedia matches what an OpenStax textbook section treats as core for the same concept.
 
@@ -126,41 +84,18 @@ Do two things:
    - "unsupported": the OpenStax text does not cover this (e.g., Wikipedia trivia, history, or deeper regime outside this section). Set openstaxQuote to null.
 2. List any core ideas about the target concept that the OpenStax section clearly teaches, which are MISSING from the extracted core components. Do not list worked numerical examples, historical anecdotes, or ideas about a different concept. Include a short verbatim quote from OpenStax for each missed idea.`
 
-const CROSSCHECK_SCHEMA = {
-  type: 'object',
-  properties: {
-    checks: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          componentIndex: { type: 'integer' },
-          label: { type: 'string' },
-          status: { type: 'string', enum: ['supported', 'partial', 'unsupported'] },
-          openstaxQuote: { type: ['string', 'null'] },
-          note: { type: 'string' },
-        },
-        required: ['componentIndex', 'label', 'status', 'openstaxQuote', 'note'],
-        additionalProperties: false,
-      },
-    },
-    missed: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          label: { type: 'string' },
-          statement: { type: 'string' },
-          openstaxQuote: { type: 'string' },
-        },
-        required: ['label', 'statement', 'openstaxQuote'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['checks', 'missed'],
-  additionalProperties: false,
-}
+const CROSSCHECK_SCHEMA = z.object({
+  checks: z.array(
+    z.object({
+      componentIndex: z.int(),
+      label: z.string(),
+      status: z.enum(['supported', 'partial', 'unsupported']),
+      openstaxQuote: z.string().nullable(),
+      note: z.string(),
+    }),
+  ),
+  missed: z.array(z.object({ label: z.string(), statement: z.string(), openstaxQuote: z.string() })),
+})
 
 function domainSiblings(domainName: string): Array<string> {
   const allNodes = db.select().from(nodes).all()
@@ -195,7 +130,7 @@ async function extractComponents(c: EvalCase, useDomain: boolean): Promise<Array
   let feedback = ''
   let last: Array<GroundedComponent> = []
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<{ components: Array<RawComponent> }>(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
+    const raw = await askAgent(EXTRACT_SYSTEM, EXTRACT_SCHEMA, basePrompt + feedback)
     last = raw.components.map((comp) => ({
       ...comp,
       passage: locatePassage(comp.paragraphId, comp.quote, sources),
@@ -225,7 +160,7 @@ ${listed}
 
 ${openstax.map((s) => renderOpenStaxSection(s)).join('\n\n')}`
 
-  return askAgent<CrossCheckResult>(CROSSCHECK_SYSTEM, CROSSCHECK_SCHEMA, prompt)
+  return askAgent(CROSSCHECK_SYSTEM, CROSSCHECK_SCHEMA, prompt)
 }
 
 async function main() {
@@ -236,8 +171,7 @@ async function main() {
   const onlyIdx = args.indexOf('--only')
   const only = onlyIdx >= 0 ? args[onlyIdx + 1]?.toLowerCase() : null
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the case file is checked in, in the EvalCase shape
-  const allCases = JSON.parse(readFileSync(CASES_PATH, 'utf8')) as Array<EvalCase>
+  const allCases = EVAL_CASES.parse(JSON.parse(readFileSync(CASES_PATH, 'utf8')))
   const filters = only ? only.split(',').map((s) => s.trim()).filter(Boolean) : []
   const cases = filters.length
     ? allCases.filter((c) => filters.some((f) => c.term.toLowerCase().includes(f)))

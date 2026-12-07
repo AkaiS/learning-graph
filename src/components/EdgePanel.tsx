@@ -13,7 +13,6 @@ interface Props {
   edge: GraphEdge
   source: GraphNode
   target: GraphNode
-  // Resolves to the saved edge, or null if saving failed.
   onDefine: (description: string | null) => Promise<GraphEdge | null>
   onReverse: () => void
   onDelete: () => void
@@ -34,7 +33,6 @@ export function EdgePanel({
   onSelectNode,
 }: Props) {
   const [draft, setDraft] = useState(edge.description ?? '')
-  // Reset the draft when the edge or its saved description changes (adjusting state during render).
   const [synced, setSynced] = useState({ id: edge.id, description: edge.description })
   if (synced.id !== edge.id || synced.description !== edge.description) {
     setSynced({ id: edge.id, description: edge.description })
@@ -46,7 +44,6 @@ export function EdgePanel({
   const checks = useChecks()
   const checkEdge = () => void checks.check(edge.id, () => api.judgeEdge(edge.id), onJudged)
 
-  // Saving a description checks it against the sources right away.
   async function save() {
     const saved = await onDefine(draft.trim() || null)
     if (saved?.description) { void checks.check(saved.id, () => api.judgeEdge(saved.id), onJudged) }

@@ -8,7 +8,7 @@ import {
   RefreshCwIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { Article, Domain, GraphNode } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
@@ -19,6 +19,7 @@ import { TitleSearch } from '@/components/TitleSearch'
 import { saveQuickNote } from '@/components/node-panel/useNodeEntries'
 import { Button } from '@/components/ui/button'
 import { cleanArticle } from '@/lib/cleanArticle'
+import { readStored, writeStored } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { formatMath, normalize } from '../../shared/articleText'
 import { errorMessage } from '../../shared/errorMessage'
@@ -40,8 +41,6 @@ export interface MobileReaderConfig {
 }
 
 interface Props {
-  // Bumped by the parent to load an article (e.g. "open source" on an explanation),
-  // optionally scrolling to and highlighting a quoted passage in it.
   openRequest: { title: string; nonce: number; highlight?: { quote: string; paragraphId?: string } } | null
   nodes: Array<GraphNode>
   onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
@@ -50,7 +49,6 @@ interface Props {
   // Phone layout: a text selection fills a bar docked under the article (Android's
   // selection menu covers anything placed next to the selection).
   phone: boolean
-  // Phone-only unified Chrome bar, ⋮ menu, Whisper Pill and keyboard-docked quick note composer.
   mobile?: MobileReaderConfig
 }
 
@@ -75,13 +73,11 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
   const [history, setHistory] = useState<Array<HistoryEntry>>([])
   const [index, setIndex] = useState(-1)
   const [error, setError] = useState<string | null>(null)
-  // The title load() is fetching, shown in the search box and the article area until it arrives.
-  const [loadingTitle, setLoadingTitle] = useState<string | null>(null)
+  const [loadingTitle, setLoadingTitle] = useState(() => readStored(LAST_ARTICLE_KEY)?.trim() || null)
   const loading = loadingTitle !== null
   const [selection, setSelection] = useState<SelectionState | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
-  // Mobile quick-note state: scroll-tucked Whisper Pill, persistent draft, and background save status.
   const [pillTucked, setPillTucked] = useState(false)
   const [quickDraft, setQuickDraft] = useState('')
   const [quickSaving, setQuickSaving] = useState(false)
@@ -107,7 +103,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     clearTimeout(statusTimer.current)
   }, [])
 
-  // Passive scroll listener for mobile Whisper Pill tuck/bloom physics.
   useEffect(() => {
     if (!phone || !mobile) { return }
     const scroller = scrollRef.current
@@ -170,12 +165,15 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
 
   async function load(title: string, nav: Navigation) {
     if (!title.trim()) { return }
-    // Remember where we were in the current article before leaving it.
     const scrollTop = scrollRef.current?.scrollTop ?? 0
     setLoadingTitle(title)
     setError(null)
     setSelection(null)
     clearPassageHighlight()
+    await fetchArticle(title, nav, scrollTop)
+  }
+
+  async function fetchArticle(title: string, nav: Navigation, scrollTop: number) {
     try {
       const a = await api.getArticle(title)
       setArticle(a)
@@ -193,11 +191,7 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
         setHistory(entries)
         setIndex(nav.index)
       }
-      try {
-        localStorage.setItem(LAST_ARTICLE_KEY, a.title)
-      } catch {
-        /* storage unavailable */
-      }
+      writeStored(LAST_ARTICLE_KEY, a.title)
       const fragment = nav.kind === 'push' ? nav.fragment : undefined
       const highlight = nav.kind === 'push' ? nav.highlight : undefined
       requestAnimationFrame(() => {
@@ -213,7 +207,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     }
   }
 
-  // Replace the cached copy with the current revision from Wikipedia, keeping the scroll position.
   async function refresh() {
     if (!article) { return }
     const before = article.revision
@@ -234,7 +227,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     }
   }
 
-  // A different article clears the refresh note (adjusting state during render).
   const [notedTitle, setNotedTitle] = useState(article?.title)
   if (notedTitle !== article?.title) {
     setNotedTitle(article?.title)
@@ -246,28 +238,20 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     if (history[target]) { void load(history[target].title, { kind: 'jump', index: target }) }
   }
 
-  useEffect(() => {
-    let last: string | null = null
-    try {
-      last = localStorage.getItem(LAST_ARTICLE_KEY)
-    } catch {
-      /* storage unavailable */
-    }
-    // oxlint-disable-next-line react/set-state-in-effect -- restores the last article once on mount; load() is the same async loader every navigation uses
-    if (last) { void load(last, { kind: 'replace' }) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const restoreLastArticle = useEffectEvent(() => {
+    if (loadingTitle) { void fetchArticle(loadingTitle, { kind: 'replace' }, 0) }
+  })
+  useEffect(() => restoreLastArticle(), [])
 
-  useEffect(() => {
-    if (!openRequest) { return }
-    const { title, highlight } = openRequest
-    // Already showing this article: just move to the passage.
+  const open = useEffectEvent(({ title, highlight }: NonNullable<Props['openRequest']>) => {
     if (highlight && article && article.title.toLowerCase() === title.toLowerCase() && contentRef.current) {
       clearPassageHighlight()
       if (showPassage(contentRef.current, highlight)) { return }
     }
     void load(title, { kind: 'push', highlight })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (openRequest) { open(openRequest) }
   }, [openRequest])
 
   // Phone: there is no mouseup after a long-press selection, so follow the selection itself.
@@ -297,17 +281,17 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     clearSelection()
   }
 
-  useEffect(() => onArticleChange(article?.title ?? null), [article?.title]) // eslint-disable-line react-hooks/exhaustive-deps
+  const articleTitle = article?.title ?? null
+  const reportArticleChange = useEffectEvent(onArticleChange)
+  useEffect(() => reportArticleChange(articleTitle), [articleTitle])
 
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
 
-  // A node linked to the open article, or named like it, if the graph has one.
   const articleNode = article
     ? (nodes.find((n) => n.articleTitle === article.title) ??
       nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
     : undefined
 
-  // Wikipedia links are relative ("./Ohm's_law#History"). Load them in the reader.
   function handleClick(e: React.MouseEvent) {
     const link = isElement(e.target) ? e.target.closest('a') : null
     if (!link) { return }
@@ -341,7 +325,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
     const box = scrollRef.current.getBoundingClientRect()
     setSelection({
       text,
-      // Above the selection, or below it when there is no room above.
       top:
         rect.top - box.top < 48
           ? rect.bottom - box.top + scrollRef.current.scrollTop + 4
@@ -615,7 +598,6 @@ export function ReaderPane({ openRequest, nodes, onAddNode, onSelectNode, onArti
   )
 }
 
-// nodeType checks narrow like instanceof but without it (no-instanceof).
 function isElement(node: EventTarget | null): node is Element {
   return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
 }
@@ -624,7 +606,6 @@ function isText(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE
 }
 
-// "today 3:36 PM", or "Nov 13, 2026" for older copies.
 function formatSaved(iso: string): string {
   const d = new Date(iso)
   return d.toDateString() === new Date().toDateString()
@@ -632,10 +613,6 @@ function formatSaved(iso: string): string {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-// Scroll to a quoted passage and highlight it with the CSS Custom Highlight API.
-// Searches the given paragraph first, then the whole article. Citation markers
-// ("[1]") are skipped and whitespace is collapsed on both sides, matching how
-// the server extracted the quote. Returns false when the quote is not found.
 function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string; paragraphId?: string }): boolean {
   const scopes: Array<HTMLElement> = []
   const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
@@ -650,7 +627,6 @@ function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string;
     el?.scrollIntoView({ block: 'center' })
     return true
   }
-  // Quote not found (e.g. the article changed after a refresh). Still show the paragraph.
   para?.scrollIntoView({ block: 'center' })
   return !!para
 }
@@ -659,13 +635,8 @@ function clearPassageHighlight() {
   if ('highlights' in CSS) { CSS.highlights.delete('lg-passage') }
 }
 
-// Finds a quote in the rendered article. The text is built the way the server
-// builds paragraph text (server/articleText.ts, elementText): citation markers
-// dropped, whitespace collapsed, and each KaTeX formula read as its LaTeX in
-// \( ... \) or \[ ... \], so judge quotes that include math still match.
 function findText(scope: HTMLElement, wanted: string): Range | null {
   if (!wanted) { return null }
-  // Each character maps back to a text node offset, or to a whole formula element.
   let text = ''
   const map: Array<{ node: Text; offset: number } | { element: Element }> = []
   const push = (ch: string, at: (typeof map)[number]) => {
@@ -681,7 +652,6 @@ function findText(scope: HTMLElement, wanted: string): Range | null {
     }
     if (!isElement(node) || node.matches('sup.reference, .mw-ref')) { return }
     if (node.matches('.lg-math')) {
-      // data-latex and data-display, as dataset.latex and dataset.display read them.
       const latex = node.getAttribute('data-latex') ?? ''
       const token = formatMath(latex, Boolean(node.getAttribute('data-display')))
       for (const ch of token) { push(ch, { element: node }) }

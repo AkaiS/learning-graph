@@ -32,36 +32,24 @@ const tabClass = (on: boolean) =>
 interface Props {
   node: GraphNode | null
   onRename: (id: string, term: string) => void
-  // Marks (true) or withdraws (false) Marked Understood on the node.
   onMarkUnderstood: (id: string, understood: boolean) => void
-  // True while the selected node has an Understanding Check in flight.
   checkingUnderstanding: boolean
-  // The selected node's last failed Understanding Check.
   understandingCheckError: string | null
-  // Runs an Understanding Check; with no gaps it marks the node understood.
   onCheckUnderstanding: (id: string, domainId: string | null) => Promise<void>
-  // A note was saved, judged or deleted: the node's NodeStatus may have changed.
   onNotesChanged: () => void
-  // Active domain id for scoping the Understanding Check.
   activeDomainId: string | null
-  // Title of the article open in the reader, if any.
   readerTitle: string | null
   onOpenPassage: (target: PassageTarget) => void
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
   onRequestDelete: (id: string) => void
-  // Tabs after Notes and Questions (Prerequisites, Leads to): content and the number shown.
   extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
-  // Shown in the ⋯ menu: the node's domains.
   domainRow: ReactNode
 }
 
-// Holds the state that stays when the user selects another node: the open tab and the
-// draft. SelectedNodePanel holds the rest.
 export function NodePanel(props: Props) {
   const { node } = props
   const [tab, setTab] = useState<EntryKind>('notes')
-  // Key of the open extra tab, or null when an entry tab is open.
   const [extraTab, setExtraTab] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
 
@@ -88,7 +76,6 @@ export function NodePanel(props: Props) {
   )
 }
 
-// Mounted once per node (keyed by node.id), so its state starts fresh for each node.
 function SelectedNodePanel({
   node,
   onRename,
@@ -121,10 +108,8 @@ function SelectedNodePanel({
   setDraft: Dispatch<SetStateAction<string>>
 }) {
   const openExtra = extraTabs.find((t) => t.key === extraTab)
-  // A resolved Understanding Check replaces node.lastUnderstandingCheck, so it shows even after a dismiss.
   const [dismissedCheck, setDismissedCheck] = useState<UnderstandingCheck | null>(null)
   const understandingCheck = node.lastUnderstandingCheck === dismissedCheck ? null : node.lastUnderstandingCheck
-  // sourceClaimIds whose hint is shown, for the Understanding Check they were revealed on.
   const [hints, setHints] = useState<{ forCheck: UnderstandingCheck | null; ids: Set<string> }>({
     forCheck: null,
     ids: new Set(),
@@ -136,7 +121,6 @@ function SelectedNodePanel({
     onNotesChanged,
   })
 
-  // tab is always one of TABS' kinds, so the fallback never applies.
   const active = TABS.find((t) => t.kind === tab) ?? TABS[0]
 
   async function saveDraft() {

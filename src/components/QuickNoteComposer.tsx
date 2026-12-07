@@ -3,8 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { GraphNode } from '@/api'
 import { cn } from '@/lib/utils'
 
-// Scroll-aware translucent thumb-zone trigger for mobile reading.
-// Tucks flush into the right margin while scrolling down; keeps a full 44×44px hitbox.
 export function WhisperPill({
   tucked,
   hasDraft,

@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { AbortError as SdkAbortError } from '@anthropic-ai/claude-agent-sdk'
 import type { SpawnedProcess } from '@anthropic-ai/claude-agent-sdk'
+import { z } from 'zod'
 import { AgentLimiter, agentLimiter, AgentTimeoutError, createAbortError, DEFAULT_MAX_CONCURRENCY, isAbortError } from './agentLimiter.ts'
 import { askAgentWithUsage } from './judge.ts'
 
@@ -96,7 +97,6 @@ void describe('AgentLimiter', () => {
       queuedBackground: 3,
     })
 
-    // Promote bg3 ahead of bg1/bg2 (joins interactive FIFO after `interactive`).
     bg3.promote('interactive')
     assert.equal(limiter.stats().queuedInteractive, 2)
     assert.equal(limiter.stats().queuedBackground, 2)
@@ -105,7 +105,6 @@ void describe('AgentLimiter', () => {
     gates.get('slot2')?.resolve()
     await Promise.all([s1.promise, s2.promise])
 
-    // Both interactive tasks should now be active before bg1/bg2.
     assert.deepEqual(started, ['slot1', 'slot2', 'interactive', 'bg3-promoted'])
 
     gates.get('interactive')?.resolve()
@@ -204,7 +203,6 @@ void describe('AgentLimiter', () => {
 
     ac.abort('cancel running')
     await abortObserved.promise
-    // First task is still cleaning up its subprocess, so second must not have started yet.
     assert.equal(secondStarted, false)
     assert.equal(limiter.stats().active, 1)
 
@@ -257,12 +255,7 @@ void describe('AgentLimiter', () => {
 })
 
 void describe('askAgentWithUsage abort integration', () => {
-  const schema = {
-    type: 'object',
-    properties: { ok: { type: 'boolean' } },
-    required: ['ok'],
-    additionalProperties: false,
-  }
+  const schema = z.object({ ok: z.boolean() })
 
   void it('does not spawn a subprocess when given a pre-aborted signal', async () => {
     let spawnCount = 0

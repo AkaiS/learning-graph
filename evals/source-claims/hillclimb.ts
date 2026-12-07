@@ -1,10 +1,3 @@
-// npm run eval:hillclimb -- --prompt evals/source-claims/prompts/v3.txt [options]
-//
-// Hill-climbing CLI for Concept Component extraction prompts.
-// Evaluates a general system prompt against a human-verified golden set (dev / holdout splits),
-// enforces anti-overfitting lint gates (no eval-node leakage + word budget), scores Precision/Recall/F1
-// via 1-to-1 semantic matching, and logs structured iterations to evals/source-claims/experiments.jsonl.
-
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
@@ -24,7 +17,6 @@ const CACHE_DIR = join(DIR, 'cache')
 
 const MAX_PROMPT_WORDS = 600
 
-// Domain-specific terms from our golden eval set that a general prompt must never mention.
 const EXTRA_FORBIDDEN_TERMS = [
   'net force',
   'coulomb',
@@ -47,15 +39,15 @@ const EXTRA_FORBIDDEN_TERMS = [
   'boolean',
 ]
 
-type ComponentKind = 'identity' | 'rule' | 'boundary' | 'relation'
-type ComponentTier = 'core' | 'extended'
-type Split = 'dev' | 'holdout'
+const COMPONENT_KIND = z.enum(['identity', 'rule', 'boundary', 'relation'])
+type ComponentKind = z.infer<typeof COMPONENT_KIND>
+const COMPONENT_TIER = z.enum(['core', 'extended'])
+type Split = z.infer<typeof GOLDEN_SET>[number]['split']
 const CONTRACTS = ['stage1', 'stage2-atomic', 'e2e-atomic'] as const
 type Contract = (typeof CONTRACTS)[number]
 const SPLIT_ARGS = ['dev', 'holdout', 'all'] as const
 type SplitArg = (typeof SPLIT_ARGS)[number]
 const AXES = ['baseline', 'scope-count', 'field-order', 'span-length', 'framing-budget', 'pipeline', 'model-tier', 'link-context', 'archetype-routing', 'domain-scoping'] as const
-type Axis = (typeof AXES)[number]
 const DECISIONS = ['champion', 'kept', 'reverted', 'inconclusive', 'candidate'] as const
 type Decision = (typeof DECISIONS)[number]
 const LINK_CONTEXT_MODES = [
@@ -73,25 +65,31 @@ const LINK_CONTEXT_MODES = [
 ] as const
 type LinkContextMode = (typeof LINK_CONTEXT_MODES)[number]
 
-interface ConceptLinkContext {
-  term: string
-  articleTitle: string
-  outbound: Array<{
-    title: string
-    source: 'hatnote' | 'lead' | 'frequent'
-    firstSentence: string
-    firstParagraph: string
-    section0: string
-    buildsOnTarget: boolean
-  }>
-  inbound: Array<{ fromTitle: string; snippet: string }>
-}
+const LINK_CONTEXT_CACHE = z.record(
+  z.string(),
+  z.object({
+    term: z.string(),
+    articleTitle: z.string(),
+    outbound: z.array(
+      z.object({
+        title: z.string(),
+        source: z.enum(['hatnote', 'lead', 'frequent']),
+        firstSentence: z.string(),
+        firstParagraph: z.string(),
+        section0: z.string(),
+        buildsOnTarget: z.boolean(),
+      }),
+    ),
+    inbound: z.array(z.object({ fromTitle: z.string(), snippet: z.string() })),
+  }),
+)
+
+type ConceptLinkContext = z.infer<typeof LINK_CONTEXT_CACHE>[string]
 
 function loadLinkContextCache(goldenVersion: string): Record<string, ConceptLinkContext> | null {
   const path = join(CACHE_DIR, `link-context-${goldenVersion}.json`)
   if (!existsSync(path)) { return null }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cache written by cache_link_context.mts in ConceptLinkContext shape
-  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConceptLinkContext>
+  return LINK_CONTEXT_CACHE.parse(JSON.parse(readFileSync(path, 'utf8')))
 }
 
 function isNoisyOutboundLink(title: string, firstSentence: string): boolean {
@@ -272,63 +270,32 @@ function oneOf<T extends string>(values: ReadonlyArray<T>, value: string | null,
   return match
 }
 
-export interface GoldenComponent {
-  label: string
-  statement: string
-  kind: ComponentKind
-  mustInclude?: Array<string>
-  paragraphId?: string
-  quote?: string
-}
+const GOLDEN_COMPONENT = z.object({
+  label: z.string(),
+  statement: z.string(),
+  kind: COMPONENT_KIND,
+  mustInclude: z.array(z.string()).optional(),
+  paragraphId: z.string().optional(),
+  quote: z.string().optional(),
+})
 
-export interface GoldenCase {
-  term: string
-  articleTitle: string
-  domain: string | null
-  split: Split
-  core: Array<GoldenComponent>
-}
+export type GoldenComponent = z.infer<typeof GOLDEN_COMPONENT>
 
-interface RawComponent {
-  label: string
-  statement: string
-  atomicKnowledge: Array<string>
-  subject: string
-  why: string
-  kind: ComponentKind
-  tier: ComponentTier
-  paragraphId: string
-  quote: string
-}
+const GOLDEN_SET = z.array(
+  z.object({
+    term: z.string(),
+    articleTitle: z.string(),
+    domain: z.string().nullable(),
+    split: z.enum(['dev', 'holdout']),
+    core: z.array(GOLDEN_COMPONENT),
+  }),
+)
 
-interface MatchOutput {
-  pairs: Array<{
-    goldenIndex: number
-    candidateIndex: number
-    missedFacets: Array<string>
-    extraAtomic: Array<string>
-    note: string
-  }>
-  splits: Array<{
-    goldenIndex: number
-    extraCandidateIndices: Array<number>
-    note: string
-  }>
-  merges: Array<{
-    candidateIndex: number
-    extraGoldenIndices: Array<number>
-    note: string
-  }>
-}
+export type GoldenCase = z.infer<typeof GOLDEN_SET>[number]
 
-interface FaithfulnessOutput {
-  results: Array<{
-    index: number
-    stmtFaithful: boolean
-    atomicFaithful: boolean
-    driftNote: string
-  }>
-}
+type RawComponent = z.infer<typeof EXTRACT_SCHEMA>['components'][number]
+
+type FaithfulnessOutput = z.infer<typeof FAITHFULNESS_SCHEMA>
 
 interface NodeScore {
   term: string
@@ -372,15 +339,6 @@ interface NodeScore {
   stage2OutputTokens?: number
 }
 
-interface Stage1ACacheEntry {
-  components: Array<RawComponent>
-  groundingPassed: number
-  stage1Ms: number
-  stage1CostUsd: number
-  stage1InputTokens: number
-  stage1OutputTokens: number
-}
-
 interface CriticConfig {
   prompt: string
   model: string
@@ -388,157 +346,119 @@ interface CriticConfig {
   includeSection?: boolean
 }
 
-interface CriticOutput {
-  decisions: Array<{
-    index: number
-    tier: ComponentTier
-    kind: ComponentKind
-    statement: string
-    why: string
-  }>
+const CRITIC_SCHEMA = z.object({
+  decisions: z.array(
+    z.object({
+      index: z.int(),
+      tier: COMPONENT_TIER,
+      kind: COMPONENT_KIND,
+      statement: z.string(),
+      why: z.string(),
+    }),
+  ),
+})
+
+const EXPERIMENT_ENTRY = z.object({
+  timestamp: z.string(),
+  goldenVersion: z.string().optional(),
+  contract: z.enum(CONTRACTS).optional(),
+  version: z.string(),
+  parent: z.string().nullable(),
+  promptFile: z.string(),
+  promptWords: z.number(),
+  model: z.string(),
+  split: z.string(),
+  runs: z.number(),
+  axis: z.enum(AXES).nullable().optional(),
+  linkContext: z.enum(LINK_CONTEXT_MODES).nullable().optional(),
+  strategy: z.string().nullable(),
+  hypothesis: z.string().nullable(),
+  decision: z.string().nullable(),
+  note: z.string().nullable(),
+  f1: z.number(),
+  precision: z.number(),
+  recall: z.number(),
+  kindAccuracy: z.number(),
+  facetRecall: z.number().optional(),
+  atomicPrecision: z.number().optional(),
+  quoteFaithfulness: z.number().optional(),
+  stmtFaithfulness: z.number().optional(),
+  atomicFaithfulness: z.number().optional(),
+  groundingRate: z.number(),
+  totalSplits: z.number(),
+  totalMerges: z.number(),
+  totalExtra: z.number(),
+  totalMissed: z.number(),
+  avgLatencyMs: z.number().optional(),
+  avgCostUsd: z.number().optional(),
+  avgInputTokens: z.number().optional(),
+  avgOutputTokens: z.number().optional(),
+  perNodeF1: z.record(z.string(), z.number()),
+  runF1s: z.array(z.number()).optional(),
+  noiseFloorSd: z.number().optional(),
+  championVersion: z.string().optional(),
+  deltaF1VsChampion: z.number().optional(),
+  deltaF1Se: z.number().optional(),
+})
+
+type ExperimentEntry = z.infer<typeof EXPERIMENT_ENTRY>
+
+function readExperiments(): Array<ExperimentEntry> {
+  return readFileSync(EXPERIMENTS_PATH, 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => EXPERIMENT_ENTRY.parse(JSON.parse(l)))
 }
 
-const CRITIC_SCHEMA = {
-  type: 'object',
-  properties: {
-    decisions: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          tier: { type: 'string', enum: ['core', 'extended'] },
-          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
-          statement: { type: 'string' },
-          why: { type: 'string' },
-        },
-        required: ['index', 'tier', 'kind', 'statement', 'why'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['decisions'],
-  additionalProperties: false,
-}
+const EXTRACT_SCHEMA = z.object({
+  components: z.array(
+    z.object({
+      paragraphId: z.string(),
+      quote: z.string(),
+      atomicKnowledge: z.array(z.string()),
+      label: z.string(),
+      statement: z.string(),
+      subject: z.string(),
+      kind: COMPONENT_KIND,
+      tier: COMPONENT_TIER,
+      why: z.string(),
+    }),
+  ),
+})
 
-interface ExperimentEntry {
-  timestamp: string
-  goldenVersion?: string
-  contract?: Contract
-  version: string
-  parent: string | null
-  promptFile: string
-  promptWords: number
-  model: string
-  split: string
-  runs: number
-  axis?: Axis | null
-  linkContext?: LinkContextMode | null
-  strategy: string | null
-  hypothesis: string | null
-  decision: string | null
-  note: string | null
-  f1: number
-  precision: number
-  recall: number
-  kindAccuracy: number
-  facetRecall?: number
-  atomicPrecision?: number
-  quoteFaithfulness?: number
-  stmtFaithfulness?: number
-  atomicFaithfulness?: number
-  groundingRate: number
-  totalSplits: number
-  totalMerges: number
-  totalExtra: number
-  totalMissed: number
-  avgLatencyMs?: number
-  avgCostUsd?: number
-  avgInputTokens?: number
-  avgOutputTokens?: number
-  perNodeF1: Record<string, number>
-  /** Macro F1 of each run, in run order (present when the row was logged after noise-floor support was added). */
-  runF1s?: Array<number>
-  /** Noise floor: sample SD of `runF1s` (only when runs > 1). */
-  noiseFloorSd?: number
-  /** Paired per-Concept F1 difference vs. the champion row on the same golden/contract/split. */
-  championVersion?: string
-  deltaF1VsChampion?: number
-  deltaF1Se?: number
-}
+const STAGE1A_CACHE = z.record(
+  z.string(),
+  z.object({
+    components: EXTRACT_SCHEMA.shape.components,
+    groundingPassed: z.number(),
+    stage1Ms: z.number(),
+    stage1CostUsd: z.number(),
+    stage1InputTokens: z.number(),
+    stage1OutputTokens: z.number(),
+  }),
+)
 
-const EXTRACT_SCHEMA = {
-  type: 'object',
-  properties: {
-    components: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
-          atomicKnowledge: { type: 'array', items: { type: 'string' } },
-          label: { type: 'string' },
-          statement: { type: 'string' },
-          subject: { type: 'string' },
-          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
-          tier: { type: 'string', enum: ['core', 'extended'] },
-          why: { type: 'string' },
-        },
-        required: ['paragraphId', 'quote', 'atomicKnowledge', 'label', 'statement', 'subject', 'kind', 'tier', 'why'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['components'],
-  additionalProperties: false,
-}
+type Stage1ACacheEntry = z.infer<typeof STAGE1A_CACHE>[string]
 
-const EXTRACT_SCHEMA_STAGE1 = {
-  type: 'object',
-  properties: {
-    components: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
-          label: { type: 'string' },
-          statement: { type: 'string' },
-          subject: { type: 'string' },
-          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
-          tier: { type: 'string', enum: ['core', 'extended'] },
-          why: { type: 'string' },
-        },
-        required: ['paragraphId', 'quote', 'label', 'statement', 'subject', 'kind', 'tier', 'why'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['components'],
-  additionalProperties: false,
-}
+const EXTRACT_SCHEMA_STAGE1 = z.object({
+  components: z.array(
+    z.object({
+      paragraphId: z.string(),
+      quote: z.string(),
+      label: z.string(),
+      statement: z.string(),
+      subject: z.string(),
+      kind: COMPONENT_KIND,
+      tier: COMPONENT_TIER,
+      why: z.string(),
+    }),
+  ),
+})
 
-const ATOMIC_SCHEMA = {
-  type: 'object',
-  properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          atomicKnowledge: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['index', 'atomicKnowledge'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['items'],
-  additionalProperties: false,
-}
+const ATOMIC_SCHEMA = z.object({
+  items: z.array(z.object({ index: z.int(), atomicKnowledge: z.array(z.string()) })),
+})
 
 const MATCH_SYSTEM = `You compare a candidate list of "core" Knowledge Statements extracted for a Concept against a human-verified Golden Set of "core" Knowledge Statements.
 
@@ -550,54 +470,19 @@ Your job is STRICT 1-to-1 semantic matching (ignoring minor wording differences)
 3. "merges": If a single candidate Knowledge Statement covers 2 or more Golden Set Knowledge Statements, put the best-matching Golden Set item in "pairs" and list the other covered Golden Set indices in "merges" under that candidateIndex.
 4. Do NOT force weak matches. If a candidate covers a genuinely different idea (e.g. a downstream Concept or extra law not in the Golden Set), leave it unmatched so it counts as an extra. If a Golden Set idea is absent from candidates, leave it unmatched so it counts as missed.`
 
-const MATCH_SCHEMA = {
-  type: 'object',
-  properties: {
-    pairs: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          goldenIndex: { type: 'integer' },
-          candidateIndex: { type: 'integer' },
-          missedFacets: { type: 'array', items: { type: 'string' } },
-          extraAtomic: { type: 'array', items: { type: 'string' } },
-          note: { type: 'string' },
-        },
-        required: ['goldenIndex', 'candidateIndex', 'missedFacets', 'extraAtomic', 'note'],
-        additionalProperties: false,
-      },
-    },
-    splits: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          goldenIndex: { type: 'integer' },
-          extraCandidateIndices: { type: 'array', items: { type: 'integer' } },
-          note: { type: 'string' },
-        },
-        required: ['goldenIndex', 'extraCandidateIndices', 'note'],
-        additionalProperties: false,
-      },
-    },
-    merges: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          candidateIndex: { type: 'integer' },
-          extraGoldenIndices: { type: 'array', items: { type: 'integer' } },
-          note: { type: 'string' },
-        },
-        required: ['candidateIndex', 'extraGoldenIndices', 'note'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['pairs', 'splits', 'merges'],
-  additionalProperties: false,
-}
+const MATCH_SCHEMA = z.object({
+  pairs: z.array(
+    z.object({
+      goldenIndex: z.int(),
+      candidateIndex: z.int(),
+      missedFacets: z.array(z.string()),
+      extraAtomic: z.array(z.string()),
+      note: z.string(),
+    }),
+  ),
+  splits: z.array(z.object({ goldenIndex: z.int(), extraCandidateIndices: z.array(z.int()), note: z.string() })),
+  merges: z.array(z.object({ candidateIndex: z.int(), extraGoldenIndices: z.array(z.int()), note: z.string() })),
+})
 
 const FAITHFULNESS_SYSTEM = `You audit SEPARATELY whether each extracted component's "statement" and its "atomicKnowledge" items stay strictly within its cited "quote".
 
@@ -606,27 +491,16 @@ For EVERY item (by 0-based index):
 - atomicFaithful = true: every item in "atomicKnowledge" (if any are provided; true if none provided) is explicitly supported by "quote". False if any item in "atomicKnowledge" adds an unsupported fact, formula, symbol, or qualifier outside "quote".
 - driftNote: if stmtFaithful or atomicFaithful is false, concisely label which one drifted ([stmt] and/or [atomic]) and name the unsupported claim(s); if both are true, return "".`
 
-const FAITHFULNESS_SCHEMA = {
-  type: 'object',
-  properties: {
-    results: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          stmtFaithful: { type: 'boolean' },
-          atomicFaithful: { type: 'boolean' },
-          driftNote: { type: 'string' },
-        },
-        required: ['index', 'stmtFaithful', 'atomicFaithful', 'driftNote'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['results'],
-  additionalProperties: false,
-}
+const FAITHFULNESS_SCHEMA = z.object({
+  results: z.array(
+    z.object({
+      index: z.int(),
+      stmtFaithful: z.boolean(),
+      atomicFaithful: z.boolean(),
+      driftNote: z.string(),
+    }),
+  ),
+})
 
 const ATOMIC_ONLY_JUDGE_SYSTEM = `You evaluate candidate "atomicKnowledge" lists against Golden Set "mustInclude" clauses for already-aligned Core Knowledge Statements.
 
@@ -634,26 +508,9 @@ For EVERY statement (by 0-based index):
 - missedFacets: check every item in Golden "mustInclude" against the candidate's "atomicKnowledge" list (semantic equivalence counts; exact wording is not required). List any missing mustInclude text, or [] if all are covered.
 - extraAtomic: check every item in the candidate's "atomicKnowledge" list against the Golden statement and its mustInclude clauses. List any candidate atomicKnowledge item that demands something extraneous (memorized multi-digit constants, calendar years/dates, applications, historical asides, redundant parenthetical lists, prerequisite definitions, or extra claims beyond the Golden statement), or [] if clean.`
 
-const ATOMIC_ONLY_JUDGE_SCHEMA = {
-  type: 'object',
-  properties: {
-    results: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          missedFacets: { type: 'array', items: { type: 'string' } },
-          extraAtomic: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['index', 'missedFacets', 'extraAtomic'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['results'],
-  additionalProperties: false,
-}
+const ATOMIC_ONLY_JUDGE_SCHEMA = z.object({
+  results: z.array(z.object({ index: z.int(), missedFacets: z.array(z.string()), extraAtomic: z.array(z.string()) })),
+})
 
 function escapeRegex(s: string): string {
   return s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
@@ -677,7 +534,6 @@ function lintPrompt(promptText: string, cases: Array<GoldenCase>): PromptLint {
     forbidden.add(c.term.toLowerCase())
     forbidden.add(c.articleTitle.toLowerCase())
     if (c.domain) { forbidden.add(c.domain.toLowerCase()) }
-    // Also ban distinctive multi-char single words from node titles (skipping generic English words).
     const generic = new Set(['and', 'the', 'of', 'in', 'to', 'for', 'with', 'physics', 'field', 'gate', 'fan', 'test'])
     for (const tok of c.term.toLowerCase().split(/[^a-z0-9-]+/)) {
       if (tok.length >= 4 && !generic.has(tok)) { forbidden.add(tok) }
@@ -778,9 +634,7 @@ async function evaluateStage2Node(
   const s2Prompt = `Target concept: "${c.term}"\n\n${c.core
     .map((g, i) => `[${i}] (${g.kind}) ${g.label}\n  statement: ${g.statement}\n  quote: "${g.quote}"`)
     .join('\n\n')}`
-  const { output: s2Out, usage: s2Usage } = await askAgentWithUsage<{
-    items: Array<{ index: number; atomicKnowledge: Array<string> }>
-  }>(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
+  const { output: s2Out, usage: s2Usage } = await askAgentWithUsage(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
 
   const byIdx = new Map(s2Out.items.map((it) => [it.index, it.atomicKnowledge]))
   const candidateCore: Array<RawComponent> = c.core.map((g, i) => ({
@@ -810,13 +664,13 @@ async function evaluateStage2Node(
     .join('\n\n')
 
   const [judgeOut, faithOut] = await Promise.all([
-    askAgent<{ results: Array<{ index: number; missedFacets: Array<string>; extraAtomic: Array<string> }> }>(
+    askAgent(
       ATOMIC_ONLY_JUDGE_SYSTEM,
       ATOMIC_ONLY_JUDGE_SCHEMA,
       judgePrompt,
     ),
     candidateCore.length > 0
-      ? askAgent<FaithfulnessOutput>(FAITHFULNESS_SYSTEM, FAITHFULNESS_SCHEMA, faithPrompt, FAST_MODEL)
+      ? askAgent(FAITHFULNESS_SYSTEM, FAITHFULNESS_SCHEMA, faithPrompt, FAST_MODEL)
       : Promise.resolve<FaithfulnessOutput>({ results: [] }),
   ])
 
@@ -941,7 +795,7 @@ async function evaluateNode(
     let feedback = ''
     for (let attempt = 0; attempt < 2; attempt++) {
       const userMsg = basePrompt + feedback
-      const { output: raw, usage } = await askAgentWithUsage<{ components: Array<RawComponent> }>(
+      const { output: raw, usage } = await askAgentWithUsage(
         promptSystem,
         schema,
         userMsg,
@@ -952,7 +806,7 @@ async function evaluateNode(
       stage1CostUsd += usage.costUsd
       stage1InputTokens += usage.inputTokens
       stage1OutputTokens += usage.outputTokens
-      finalComponents = raw.components.map((comp) => ({ ...comp, atomicKnowledge: comp.atomicKnowledge ?? [] }))
+      finalComponents = raw.components.map((comp) => ({ atomicKnowledge: [], ...comp }))
       const bad = finalComponents.filter((comp) => !locatePassage(comp.paragraphId, comp.quote, sources))
       groundingPassed = finalComponents.length - bad.length
       if (bad.length === 0) { break }
@@ -1001,7 +855,7 @@ async function evaluateNode(
           return `[${i}] (${x.kind} | subj: ${x.subject}${secStr} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`
         })
         .join('\n\n')}`
-      const { output: criticOut, usage: criticUsage } = await askAgentWithUsage<CriticOutput>(
+      const { output: criticOut, usage: criticUsage } = await askAgentWithUsage(
         critic.prompt,
         CRITIC_SCHEMA,
         criticUserPrompt,
@@ -1047,9 +901,7 @@ async function evaluateNode(
     const s2Prompt = `Target concept: "${c.term}"\n\n${candidateCore
       .map((x, i) => `[${i}] (${x.kind}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`)
       .join('\n\n')}`
-    const { output: s2Out, usage: s2Usage } = await askAgentWithUsage<{
-      items: Array<{ index: number; atomicKnowledge: Array<string> }>
-    }>(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
+    const { output: s2Out, usage: s2Usage } = await askAgentWithUsage(atomic.prompt, ATOMIC_SCHEMA, s2Prompt, atomic.model)
     stage2Ms = s2Usage.durationMs
     stage2CostUsd = s2Usage.costUsd
     stage2InputTokens = s2Usage.inputTokens
@@ -1093,13 +945,12 @@ ${candBlock || '(none)'}
     .join('\n\n')
 
   const [matchOut, faithOut] = await Promise.all([
-    askAgent<MatchOutput>(MATCH_SYSTEM, MATCH_SCHEMA, matchPrompt),
+    askAgent(MATCH_SYSTEM, MATCH_SCHEMA, matchPrompt),
     candidateCore.length > 0
-      ? askAgent<FaithfulnessOutput>(FAITHFULNESS_SYSTEM, FAITHFULNESS_SCHEMA, faithPrompt, FAST_MODEL)
+      ? askAgent(FAITHFULNESS_SYSTEM, FAITHFULNESS_SCHEMA, faithPrompt, FAST_MODEL)
       : Promise.resolve<FaithfulnessOutput>({ results: [] }),
   ])
 
-  // Enforce strict 1-to-1 uniqueness deterministically.
   const usedGolden = new Set<number>()
   const usedCand = new Set<number>()
   const validPairs: Array<{ goldenIndex: number; candidateIndex: number; missedFacets: Array<string>; extraAtomic: Array<string>; note: string }> = []
@@ -1287,17 +1138,12 @@ function printHistory(goldenFilter: string | null, contractFilter: string | null
     console.log('No experiments logged yet.')
     return
   }
-  const lines = readFileSync(EXPERIMENTS_PATH, 'utf8')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  if (lines.length === 0) {
+  const logged = readExperiments()
+  if (logged.length === 0) {
     console.log('No experiments logged yet.')
     return
   }
-  const entries = lines
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- experiments.jsonl is written only by this script, from ExperimentEntry values
-    .map((l) => JSON.parse(l) as ExperimentEntry)
+  const entries = logged
     .filter((e) => !goldenFilter || (e.goldenVersion ?? 'v1') === goldenFilter)
     .filter((e) => !contractFilter || (e.contract ?? 'legacy') === contractFilter)
     .filter((e) => !axisFilter || e.axis === axisFilter)
@@ -1335,12 +1181,7 @@ function applyDecision(
     console.error('No experiments logged yet.')
     process.exit(1)
   }
-  const lines = readFileSync(EXPERIMENTS_PATH, 'utf8')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- experiments.jsonl is written only by this script, from ExperimentEntry values
-  const entries = lines.map((l) => JSON.parse(l) as ExperimentEntry)
+  const entries = readExperiments()
   const targetGolden = goldenFilter ?? DEFAULT_GOLDEN
   let updated = 0
   let demoted = 0
@@ -1375,14 +1216,12 @@ function avg(arr: Array<number>): number {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
 }
 
-/** Sample standard deviation (n - 1 denominator); 0 when fewer than 2 values. */
 function sampleSd(arr: Array<number>): number {
   if (arr.length < 2) { return 0 }
   const m = avg(arr)
   return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / (arr.length - 1))
 }
 
-/** Mean and standard error of the per-Concept F1 difference (candidate − champion) over the Concepts both rows scored. */
 function pairedDelta(candidate: Record<string, number>, champion: Record<string, number>): { delta: number; se: number; n: number } | null {
   const diffs = Object.keys(candidate)
     .filter((term) => term in champion)
@@ -1391,15 +1230,9 @@ function pairedDelta(candidate: Record<string, number>, champion: Record<string,
   return { delta: avg(diffs), se: sampleSd(diffs) / Math.sqrt(diffs.length), n: diffs.length }
 }
 
-/** The champion ledger row for this golden/contract/split. Prefers the row with the most runs, then the latest. */
 function findChampion(goldenVersion: string, contract: Contract, split: string): ExperimentEntry | null {
   if (!existsSync(EXPERIMENTS_PATH)) { return null }
-  const rows = readFileSync(EXPERIMENTS_PATH, 'utf8')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- experiments.jsonl is written only by this script, from ExperimentEntry values
-    .map((l) => JSON.parse(l) as ExperimentEntry)
+  const rows = readExperiments()
     .filter((e) => e.decision === 'champion' && (e.goldenVersion ?? 'v1') === goldenVersion && e.contract === contract && e.split === split)
   let best: ExperimentEntry | null = null
   for (const e of rows) {
@@ -1460,8 +1293,7 @@ async function main() {
     process.exit(1)
   }
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- golden sets are checked-in files in the GoldenCase shape
-  const cases = JSON.parse(readFileSync(goldenPath, 'utf8')) as Array<GoldenCase>
+  const cases = GOLDEN_SET.parse(JSON.parse(readFileSync(goldenPath, 'utf8')))
   let promptText = ''
   let resolvedPrompt = ''
   let promptWords = 0
@@ -1530,8 +1362,7 @@ async function main() {
       console.error(`Stage 1A cache not found at ${resolvedCache}`)
       process.exit(1)
     }
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cache written by --save-stage1a in Stage1ACacheEntry shape
-    stage1aCache = JSON.parse(readFileSync(resolvedCache, 'utf8')) as Record<string, Stage1ACacheEntry>
+    stage1aCache = STAGE1A_CACHE.parse(JSON.parse(readFileSync(resolvedCache, 'utf8')))
     if (!resolvedPrompt) { resolvedPrompt = resolvedCache }
   }
   const savedStage1a: Record<string, Stage1ACacheEntry> = {}
@@ -1688,7 +1519,6 @@ async function main() {
     )
   }
 
-  // Noise floor (run-to-run SD of macro F1) and paired per-Concept difference vs. the ledger champion.
   const perNodeF1: Record<string, number> = {}
   for (const c of selected) {
     perNodeF1[c.term] = Number(avg(flat.filter((s) => s.term === c.term).map((s) => s.f1)).toFixed(3))
@@ -1712,7 +1542,6 @@ async function main() {
     )
   }
 
-  // Print detailed error diffs for the last run (only for dev or explicit --only, to keep holdout blind unless requested).
   if (splitArg !== 'holdout' || args.includes('--show-diffs')) {
     const last = allRunScores.at(-1) ?? []
     console.log('\n=== DIFFS ===')
@@ -1741,7 +1570,6 @@ async function main() {
     console.log('\n(Holdout per-node diffs hidden to prevent overfitting. Pass --show-diffs only for final audit.)')
   }
 
-  // Save full run JSON artifact under evals/source-claims/runs/ (gitignored).
   mkdirSync(RUNS_DIR, { recursive: true })
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-')
   const runFile = join(RUNS_DIR, `hillclimb-${goldenVersion}-${contract}-${basename(resolvedPrompt, '.txt')}-${splitArg}-${stamp}.json`)

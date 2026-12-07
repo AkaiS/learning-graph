@@ -1,16 +1,9 @@
-// Find the articles a cached Parsoid article links to from its body paragraphs,
-// with the sentence that contains each link. Links outside <p> (infoboxes,
-// navboxes, "see also" lists) are skipped: they rarely state a relationship.
-
 import { parse } from 'node-html-parser'
 import { elementText, SKIPPED_CONTAINERS, SKIPPED_SECTIONS, sectionTitle } from './articleText.ts'
 
 export interface ArticleLink {
-  // Target title with spaces, as Wikipedia displays it ("Electric charge").
   target: string
-  // The sentence the first link to this target appears in.
   quote: string
-  // The link points at a redirect page. Resolve target with resolveRedirects (wikipedia.ts).
   redirect: boolean
 }
 
@@ -44,22 +37,14 @@ export interface IntroParagraph {
 }
 
 export interface LinkStats {
-  // Every body-paragraph link, counted. Keys are display titles before redirect resolution.
   counts: Map<string, { count: number; redirect: boolean }>
-  // Links in Introduction paragraphs, counted.
   introCounts: Map<string, { count: number; redirect: boolean }>
-  // First Introduction sentence + paragraphId linking each target.
   introTargets: Map<string, IntroTarget>
-  // All Introduction paragraphs (with length >= 20), split into sentences.
   introParagraphs: Array<IntroParagraph>
-  // Links in the first two sentences of the first Introduction paragraph, with the sentence.
   leadTargets: Map<string, string>
-  // Those two sentences, for matching plain-text mentions.
   leadSentences: Array<string>
 }
 
-// Link counts for prerequisite detection (docs/plans/prerequisite-edges.md, Step 2).
-// articleLinks() above keeps only the first link per target; this counts all of them.
 export function linkStats(html: string): LinkStats {
   const counts: LinkStats['counts'] = new Map()
   const introCounts: LinkStats['introCounts'] = new Map()
@@ -76,7 +61,6 @@ export function linkStats(html: string): LinkStats {
     const paragraphId = p.getAttribute('id') ?? null
     const introSents = isIntro ? splitSentences(text) : null
     if (introSents) { introParagraphs.push({ id: paragraphId, sentences: introSents }) }
-    // The lead sentences when this paragraph is the lead, else null.
     const lead: Array<string> | null = !leadSentences && introSents ? introSents.slice(0, 2) : null
     if (lead) { leadSentences = lead }
     for (const a of p.querySelectorAll('a[rel="mw:WikiLink"]')) {
@@ -110,13 +94,11 @@ export function splitSentences(text: string): Array<string> {
   return text.split(/(?<=[.!?])\s+(?=[A-Z(])/)
 }
 
-// "electric_charge" -> "Electric charge"
 export function displayTitle(raw: string): string {
   const t = raw.replaceAll('_', ' ').replaceAll(/\s+/g, ' ').trim()
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-// Same text the judge reads (articleText.ts): no citation markers, math as LaTeX.
 function plainText(html: string): string {
   return elementText(parse(html))
 }

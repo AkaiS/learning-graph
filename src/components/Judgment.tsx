@@ -6,7 +6,6 @@ import { MathText } from '@/components/MathText'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 
-// A passage to show in the reader: open its article, scroll to it, highlight the quote.
 export interface PassageTarget {
   articleTitle: string
   quote: string
@@ -23,7 +22,6 @@ export const VERDICTS: Record<Verdict, { label: string; className: string }> = {
   not_addressed: { label: 'Source doesn’t cover this', className: 'bg-muted text-muted-foreground' },
 }
 
-// The verdict and the passages behind it. No reasons: the passages are the feedback.
 export function JudgmentView({
   judgment,
   currentClaim,
@@ -70,7 +68,6 @@ interface ChecksState {
   errors: Record<string, string>
 }
 
-// Module-scoped so a call keeps its state when the panel that started it unmounts.
 let checksState: ChecksState = { busy: new Set(), errors: {} }
 const checksListeners = new Set<() => void>()
 
@@ -86,7 +83,6 @@ function subscribeChecks(listener: () => void) {
   }
 }
 
-// Ignores a call for an id that already has one in flight.
 export async function runCheck<T = Judgment>(id: string, run: () => Promise<T>, onJudged: (j: T) => void) {
   if (checksState.busy.has(id)) { return }
   setChecks(({ busy, errors: { [id]: _old, ...errors } }) => ({ busy: new Set(busy).add(id), errors }))
@@ -103,14 +99,11 @@ export async function runCheck<T = Judgment>(id: string, run: () => Promise<T>, 
   }
 }
 
-// Tracks which items have a judge call running, so a check started by saving
-// and one started from the Check button show the same state.
 export function useChecks() {
   const { busy, errors } = useSyncExternalStore(subscribeChecks, () => checksState)
   return { busy, errors, check: runCheck }
 }
 
-// Runs the judge. Takes ~5–15 seconds.
 export function CheckButton({
   busy,
   error,

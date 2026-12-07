@@ -82,7 +82,6 @@ app.post('/nodes', async (c) => {
     lastUnderstandingCheck: null,
   }
   db.insert(nodes).values(row).run()
-  // A node added while a domain is shown joins that domain.
   if (body.domainId) { addMember(body.domainId, row.id) }
   if (row.articleTitle) { prefetchSourceClaims(row.id, body.domainId ?? null) }
   return c.json(row, 201)
@@ -107,7 +106,6 @@ app.patch('/nodes/:id', async (c) => {
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
-// Marked Understood. Needs at least one note. Practice clears it when a challenge on the node fails.
 app.put('/nodes/:id/understood', (c) => {
   const id = c.req.param('id')
   const own = db.select({ id: notes.id }).from(notes).where(eq(notes.nodeId, id)).get()
@@ -131,8 +129,6 @@ app.delete('/nodes/:id/understood', (c) => {
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
-// Soft Understanding Check against Core Knowledge Source Claims (docs/plans/concept-components.md).
-// Returns untouched/partial Source Passage pointers (no spoilers).
 app.post('/nodes/:id/check-understanding', async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json<{ domainId?: string | null }>().catch(() => ({ domainId: null }))
@@ -158,7 +154,6 @@ app.post('/nodes/:id/check-understanding', async (c) => {
 
 app.delete('/nodes/:id', (c) => {
   const id = c.req.param('id')
-  // Its prerequisite rows are deleted with it; edges implied through it may now be the only path.
   db.transaction(() => {
     deleteNode(id)
     settleGraph()
@@ -220,7 +215,6 @@ function toEdge(row: typeof edges.$inferSelect): GraphEdge {
   }
 }
 
-// Any edge between a and b, in either direction, dismissed or not.
 function edgeBetween(a: string, b: string) {
   return db
     .select()
@@ -242,7 +236,6 @@ app.post('/edges', async (c) => {
   const existing = edgeBetween(body.sourceId, body.targetId)
   if (existing && !existing.dismissed) { return c.json({ error: 'These nodes are already connected' }, 409) }
   if (existing) {
-    // Redrawing a dismissed suggestion brings it back in the drawn direction.
     const row = db
       .update(edges)
       .set({ dismissed: false, sourceId: body.sourceId, targetId: body.targetId })
@@ -271,7 +264,6 @@ app.patch('/edges/:id', async (c) => {
   return c.json(toEdge(row))
 })
 
-// Deleting a suggested edge dismisses it, so the next suggestion pass skips it.
 app.delete('/edges/:id', (c) => {
   const id = c.req.param('id')
   const row = db.select().from(edges).where(eq(edges.id, id)).get()
@@ -311,7 +303,6 @@ app.post('/notes/:id/judge', async (c) => {
   }
 })
 
-// Answers a question in at most two sentences from the node's article. Replaces any earlier answer.
 app.post('/questions/:id/answer', async (c) => {
   const entry = db.select().from(questions).where(eq(questions.id, c.req.param('id'))).get()
   if (!entry) { return c.json({ error: 'not found' }, 404) }
@@ -332,7 +323,6 @@ app.post('/questions/:id/answer', async (c) => {
   }
 })
 
-// Prerequisite edges computed heuristically from cached articles.
 app.post('/prerequisites/suggest', async (c) => {
   try {
     return c.json(await schedulePrerequisites())
@@ -350,20 +340,13 @@ app.patch('/prerequisites/:id', async (c) => {
   return c.json(listPrerequisites())
 })
 
-// Suggest an undefined edge A -> B wherever A's article links to B's article
-// from a body paragraph. Nodes with no article are linked to the top search
-// result for their name first. Returns the edges it created.
 app.post('/edges/suggest', async (c) => {
   const all = db.select().from(nodes).all()
   for (const n of all.filter((n) => !n.articleTitle)) {
-    try {
-      const [top] = await searchTitles(n.term)
-      if (!top) { continue }
-      n.articleTitle = top.title
-      db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, n.id)).run()
-    } catch {
-      /* search unavailable; try again on the next pass */
-    }
+    const [top] = await searchTitles(n.term).catch(() => [])
+    if (!top) { continue }
+    n.articleTitle = top.title
+    db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, n.id)).run()
   }
   const byTitle = new Map<string, { id: string; articleTitle: string }>()
   for (const n of all) {
@@ -379,13 +362,8 @@ app.post('/edges/suggest', async (c) => {
     }
     if (!article) { continue }
     const links = articleLinks(article.html)
-    // Body links often go through redirects ("Displacement (vector)" for "Displacement (geometry)").
-    let resolved = new Map<string, string>()
-    try {
-      resolved = await resolveRedirects(links.filter((l) => l.redirect).map((l) => l.target))
-    } catch {
-      /* lookup unavailable; redirect links are matched on the next pass */
-    }
+    const resolved = await resolveRedirects(links.filter((l) => l.redirect).map((l) => l.target))
+      .catch(() => new Map<string, string>())
     for (const link of links) {
       const target = byTitle.get(link.redirect ? (resolved.get(link.target) ?? link.target) : link.target)
       if (!target || target.id === source.id || edgeBetween(source.id, target.id)) { continue }
@@ -408,8 +386,6 @@ app.post('/edges/suggest', async (c) => {
   return c.json({ edges: created, nodes: db.select().from(nodes).all() })
 })
 
-const entryTables = { notes, questions } as const
-
 function toEntry(kind: EntryKind, row: typeof notes.$inferSelect | typeof questions.$inferSelect): NodeEntry {
   const judgment = kind === 'notes' ? latestJudgment('note', row.id) : null
   const answer: QuestionAnswer | null =
@@ -419,10 +395,7 @@ function toEntry(kind: EntryKind, row: typeof notes.$inferSelect | typeof questi
   return { id: row.id, nodeId: row.nodeId, text: row.text, judgment, answer, createdAt: row.createdAt }
 }
 
-// Notes and questions share the same routes:
-//   GET/POST /nodes/:id/notes, DELETE /notes/:id (and the same for questions)
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- questions has every notes column the routes below use; typing both as notes keeps drizzle's generics on one table type
-for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typeof notes]>) {
+function registerEntryRoutes(kind: EntryKind, table: typeof notes | typeof questions) {
   app.get(`/nodes/:id/${kind}`, (c) => {
     const nodeId = c.req.param('id')
     const rows = db
@@ -480,6 +453,9 @@ for (const [kind, table] of Object.entries(entryTables) as Array<[EntryKind, typ
   })
 }
 
+registerEntryRoutes('notes', notes)
+registerEntryRoutes('questions', questions)
+
 app.get('/search', async (c) => {
   const q = c.req.query('q')?.trim()
   if (!q) { return c.json([]) }
@@ -495,7 +471,6 @@ app.get('/articles/:title', async (c) => {
   try {
     const article = await getArticle(c.req.param('title'), { refresh: c.req.query('refresh') === '1' })
     if (!article) { return c.json({ error: 'No Wikipedia article with that title' }, 404) }
-    // Only the reader calls this route, so it records which articles the user has opened.
     const at = now()
     db.insert(articleOpens)
       .values({ title: article.title, firstOpenedAt: at, lastOpenedAt: at })
@@ -507,7 +482,6 @@ app.get('/articles/:title', async (c) => {
   }
 })
 
-// Issues the user saves from the Feedback button. Agents read them later; the app does not act on them.
 app.get('/feedback', (c) =>
   c.json(db.select().from(feedback).orderBy(desc(feedback.createdAt)).all() as Array<FeedbackIssue>),
 )

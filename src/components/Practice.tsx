@@ -23,7 +23,6 @@ const MODE_LABEL: Record<ChallengeMode, string> = {
   apply: 'What-if',
 }
 
-// Challenges go on the Practice tab; the work left to do goes on the To do tab.
 export const PRACTICE_KINDS: Array<PracticeKind> = ['due', 'ready']
 export const TODO_KINDS: Array<PracticeKind> = ['define_edge', 'deepen_node', 'revise_edge']
 
@@ -37,7 +36,6 @@ const SECTIONS: Array<{ kind: PracticeKind; title: string }> = [
 
 const SECTION_LIMIT = 5
 
-// The stage a node or edge has reached. Dashed until it is held (passed on two days).
 export function StageBadge({ mastery, className }: { mastery?: Mastery; className?: string }) {
   if (!mastery || mastery.stage === 'untested') { return null }
   return (
@@ -66,13 +64,11 @@ interface Target {
 
 interface Props {
   practice: Practice | null
-  // Which sections to show: PRACTICE_KINDS or TODO_KINDS.
   kinds: Array<PracticeKind>
   onRefresh: () => void
   onSelectNode: (id: string) => void
   onSelectEdge: (id: string) => void
   onOpenPassage: (target: PassageTarget) => void
-  // True while a challenge is waiting for an answer, so the app can hide the reader.
   onChallengeOpen: (open: boolean) => void
 }
 

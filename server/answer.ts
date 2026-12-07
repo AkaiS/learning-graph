@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { SourcePassage } from '../shared/types.ts'
 import { askAgent, loadSources, locatePassage, renderSource } from './judge.ts'
 
@@ -13,31 +14,10 @@ Rules:
 
 The question may have been dictated through speech-to-text. Ignore filler words, homophones, and transcription slips when they do not change the meaning.`
 
-const SCHEMA = {
-  type: 'object',
-  properties: {
-    answer: { type: ['string', 'null'] },
-    passages: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
-        },
-        required: ['paragraphId', 'quote'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['answer', 'passages'],
-  additionalProperties: false,
-}
-
-interface RawAnswer {
-  answer: string | null
-  passages: Array<{ paragraphId: string; quote: string }>
-}
+const SCHEMA = z.object({
+  answer: z.string().nullable(),
+  passages: z.array(z.object({ paragraphId: z.string(), quote: z.string() })),
+})
 
 export interface Answer {
   text: string | null
@@ -55,11 +35,10 @@ ${question}
 
 ${sources.map(renderSource).join('\n\n')}`
 
-  // One retry when the answer runs past the sentence limit or none of its passages match.
   let feedback = ''
   let last: { text: string; sourcePassages: Array<SourcePassage> } | null = null
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<RawAnswer>(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
+    const raw = await askAgent(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
     const text = raw.answer?.trim() || null
     const sourcePassages = raw.passages
       .map((p) => locatePassage(p.paragraphId, p.quote, sources))
@@ -74,20 +53,17 @@ ${sources.map(renderSource).join('\n\n')}`
         : `\n\nYour previous answer's passages were not found verbatim in the articles. Copy the text exactly from one paragraph.`
   }
   if (!last) { throw new Error('No answer was written') }
-  // Still too long after the retry: keep the first two sentences.
   return {
     text: sentences(last.text).slice(0, MAX_SENTENCES).join(' '),
     sourcePassages: last.sourcePassages,
   }
 }
 
-// Splits on . ! ? followed by whitespace, ignoring any inside \( \) or \[ \] math.
 export function sentences(text: string): Array<string> {
   const math: Array<string> = []
-  const masked = text.replaceAll(/\\\(.*?\\\)|\\\[.*?\\\]/gs, (m) => `\u0000${math.push(m) - 1}\u0000`)
+  const masked = text.replaceAll(/\\\(.*?\\\)|\\\[.*?\\\]/gs, (m) => `${math.push(m) - 1}`)
   return masked
     .split(/(?<=[.!?])\s+(?=\S)/)
-    // oxlint-disable-next-line no-control-regex -- \u0000 is the sentinel that masked the math spans above; it cannot occur in article text
-    .map((s) => s.replaceAll(/\u0000(\d+)\u0000/g, (_, i) => math[Number(i)]).trim())
+    .map((s) => s.replaceAll(/(\d+)/g, (_, i) => math[Number(i)]).trim())
     .filter(Boolean)
 }

@@ -31,7 +31,6 @@ const MODE_LABEL: Record<ChallengeMode, string> = {
   apply: 'What-if',
 }
 
-// Latest verdict for every judged note and edge, keyed "note:id" / "edge:id".
 function latestVerdicts(): Map<string, { verdict: Verdict; sourcePassages: Array<SourcePassage> }> {
   const out = new Map<string, { verdict: Verdict; sourcePassages: Array<SourcePassage> }>()
   for (const j of db.select().from(judgments).orderBy(asc(judgments.createdAt)).all()) {
@@ -56,7 +55,6 @@ function buildPractice(now = new Date()): Practice {
   const notesOf = new Map<string, typeof allNotes>()
   for (const n of allNotes) { notesOf.set(n.nodeId, [...(notesOf.get(n.nodeId) ?? []), n]) }
   const isCorrect = (key: string) => verdicts.get(key)?.verdict === 'correct'
-  // The user has worked on a node if they wrote about it or opened its article.
   const worked = (n: (typeof allNodes)[number]) =>
     (notesOf.get(n.id)?.length ?? 0) > 0 || (!!n.articleTitle && opened.has(displayTitle(n.articleTitle)))
 
@@ -66,7 +64,6 @@ function buildPractice(now = new Date()): Practice {
   const deepen: Array<PracticeItem> = []
   const revise: Array<PracticeItem> = []
 
-  // Puts a challengeable item in due or ready. Returns false when it has no mastery row and is not ready yet.
   const offer = (kind: PracticeTargetKind, id: string, title: string, readyWithoutRow: boolean) => {
     const row = rows.get(`${kind}:${id}`)
     if (!row && !readyWithoutRow) { return false }
@@ -90,9 +87,6 @@ function buildPractice(now = new Date()): Practice {
         : own.length === 0
           ? 'unexplained'
           : 'explained'
-    // Challenges need at least one note and Marked Understood, every time:
-    // a failed challenge clears Marked Understood, so the node waits until it is marked understood again.
-    // Note Judgments are feedback only; they do not count here.
     if (own.length > 0 && n.understoodAt && offer('node', n.id, n.term, true)) { continue }
     if (!worked(n)) { continue }
     const detail =
@@ -108,7 +102,6 @@ function buildPractice(now = new Date()): Practice {
   for (const e of allEdges) {
     const title = `${term.get(e.sourceId)} → ${term.get(e.targetId)}`
     if (!e.description) {
-      // Only pairs the user has written about on both sides; opened-only nodes are nudged under deepen_node.
       const wrote = (nodeId: string) => (notesOf.get(nodeId)?.length ?? 0) > 0
       if (byId.has(e.sourceId) && byId.has(e.targetId) && wrote(e.sourceId) && wrote(e.targetId)) {
         defineEdge.push({
@@ -130,7 +123,6 @@ function buildPractice(now = new Date()): Practice {
     revise.push({ kind: 'revise_edge', targetKind: 'edge', targetId: e.id, title, detail, mode: null })
   }
 
-  // Least reliant first: by prerequisite depth (an edge takes its deeper end), then by title.
   const depth = prerequisiteDepth()
   const edgeEnds = new Map(allEdges.map((e) => [e.id, [e.sourceId, e.targetId]]))
   const depthOf = (i: PracticeItem) =>
@@ -147,7 +139,6 @@ function buildPractice(now = new Date()): Practice {
   }
 }
 
-// The node or edge a challenge is about, with the user's notes and the articles to check against.
 async function loadSubject(kind: PracticeTargetKind, id: string): Promise<ChallengeSubject | string> {
   const verdicts = latestVerdicts()
   const pastSources = db
@@ -215,7 +206,6 @@ function toChallenge(row: typeof challenges.$inferSelect): Challenge {
             sourcePassages: row.sourcePassages ?? [],
             usedBannedWords: row.usedBannedWords ?? [],
             passed: !!row.passed,
-            // Shown only after answering: it gives the answer away.
             sourcePassage: row.sourcePassage ?? null,
             stageBefore: row.stageBefore ?? 'untested',
             stageAfter: row.stageAfter ?? 'untested',
@@ -230,8 +220,6 @@ export const practiceRoutes = new Hono()
 
 practiceRoutes.get('/practice', (c) => c.json(buildPractice()))
 
-// Start the next challenge for a node or edge. An unanswered challenge of the
-// same mode from the last day is returned again instead of writing a new one.
 practiceRoutes.post('/challenges', async (c) => {
   const body = await c.req.json<{ targetKind?: PracticeTargetKind; targetId?: string }>()
   if ((body.targetKind !== 'node' && body.targetKind !== 'edge') || !body.targetId) {
@@ -300,7 +288,6 @@ practiceRoutes.post('/challenges/:id/answer', async (c) => {
       .values(after)
       .onConflictDoUpdate({ target: [mastery.targetKind, mastery.targetId], set: after })
       .run()
-    // A failed challenge clears Marked Understood. The mastery row stays, so the node is still offered its review.
     if (kind === 'node' && !grade.passed) {
       db.update(nodes).set({ understoodAt: null }).where(eq(nodes.id, row.targetId)).run()
     }

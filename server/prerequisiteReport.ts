@@ -1,8 +1,3 @@
-// npm run prereq:report
-// Precision of prerequisite edges, from the user's dismiss and flip labels
-// (docs/plans/prerequisite-edges.md, Step 8). Recall is not measurable: nothing
-// records which true prerequisites were missed.
-
 import { db } from './db.ts'
 import { prerequisites } from './schema.ts'
 
