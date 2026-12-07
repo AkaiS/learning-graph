@@ -50,3 +50,19 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Status:** Open (bug)
 - **Summary:** `DELETE /edges/:id` (`server/index.ts`) deletes the edge's `judgments` rows but not its `mastery` or `challenges` rows. These tables reference their target by `(target_kind, target_id)` with no foreign key, so nothing cascades. A learner-drawn edge (`origin = 'user'`) is deleted outright and leaves `mastery` and `challenges` rows pointing at an edge id that no longer exists. A Wikipedia edge is only set `dismissed`, and `server/practice.ts` skips dismissed edges, so its rows stay in place but are never shown.
 - **Fix:** Delete `mastery` and `challenges` rows with `target_kind = 'edge'` for the edge in the same `db.transaction` as the edge write, as `deleteNode()` in `server/deleteNode.ts` already does for a node's edges. Decide whether a dismissed Wikipedia edge keeps its practice history or loses it.
+
+## 9. Graph Renderer: React Flow to Canvas
+- **Status:** Planned
+- **Why:** On a slow phone (prod build, CPU throttle 10x, 300 nodes / 1,500 edges) pinch-in runs at about 34 fps and tap to paint at about 344 ms after the `--focus-scale` fix (PR #24). Chrome traces show the remaining cost is Chrome's per-frame layer work over React Flow's DOM nodes, not React. React Flow's strength is arbitrary React components inside nodes; this app's nodes are labelled boxes and its edges straight lines (`FloatingEdge.tsx`).
+- **Evidence:**
+  - A standalone canvas page held 57-60 fps at 10x.
+  - A hybrid that kept React Flow's DOM nodes and drew every edge on one `<canvas>` reached 41.7 fps pinch-in, below the 55 fps bar, so the DOM nodes are the limit.
+  - Hiding the nodes on the same build gave 60 fps (1 run).
+- **Plan:**
+  1. Add a renderer seam and a pure core (camera, hit grid, layout of the drawn scene) behind `?renderer=canvas`, with a read-only canvas.
+  2. Draw the full scene: status colours, labels, `StageBadge`, boundary text, arrows and dashes. During a pinch or pan, move the drawn pixels with a CSS transform and redraw sharply about 120 ms after the gesture stops. Bench on a real old phone. Stop if pinch-in falls below 50 fps.
+  3. Selection on a separate layer that redraws only the incident edges, with `onSelect` called inside `startTransition` after the paint.
+  4. Phone parity, then desktop parity: drag, connect by handle, Delete with confirm, keyboard focus and a hidden accessible node list.
+  5. Delete React Flow.
+- **Gate:** the `verify-learning-graph` journeys `graph-desktop`, `graph-prerequisites`, `graph-styles`, `graph-phone`, `edges`, `domains`, `reader` and `phone`. All graph access goes through `scripts/graph.mjs`, so the swap rewrites that file only.
+- **Risks:** canvas `measureText` can disagree with DOM text wrapping by a few px; keyboard and screen-reader access need a hidden list kept in sync; the 10x CPU throttle does not reproduce an old phone's GPU.
