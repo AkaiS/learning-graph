@@ -20,6 +20,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   const [nodes, setNodes] = useState<Array<GraphNode>>([])
   const [edges, setEdges] = useState<Array<GraphEdge>>([])
   const [domains, setDomains] = useState<Array<Domain>>([])
+  const [loaded, setLoaded] = useState(false)
   const [practice, setPractice] = useState<Practice | null>(null)
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
@@ -81,6 +82,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       setNodes(g.nodes)
       setEdges(g.edges)
       setDomains(g.domains)
+      setLoaded(true)
       onDomainsLoaded(g.domains)
       if (hasNewArticle(g.nodes, await syncEdges())) { void suggestPrerequisites() }
       refreshPractice()
@@ -278,6 +280,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   }
 
   return {
+    loaded,
     nodes,
     edges,
     domains,

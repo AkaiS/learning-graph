@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import type { EntryKind, GraphNode, UnderstandingCheck } from '@/api'
 import type { PassageTarget } from '@/components/Judgment'
@@ -6,6 +6,7 @@ import { EntryComposer, EntryList } from '@/components/node-panel/EntryList'
 import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/node-panel/UnderstandingCheckBanner'
 import { NodeHeader } from '@/components/node-panel/NodeHeader'
 import { useNodeEntries } from '@/components/node-panel/useNodeEntries'
+import { loadDraft, loadNodePanelTabs, saveDraft as persistDraft, saveNodePanelTabs } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
 const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
@@ -56,14 +57,24 @@ interface Props {
   domainRow: ReactNode
 }
 
+const NODE_PANEL_DRAFT_KEY = 'nodePanel'
+
 // Holds the state that stays when the user selects another node: the open tab and the
 // draft. SelectedNodePanel holds the rest.
 export function NodePanel(props: Props) {
   const { node } = props
-  const [tab, setTab] = useState<EntryKind>('notes')
+  const [tab, setTab] = useState<EntryKind>(() => loadNodePanelTabs().tab)
   // Key of the open extra tab, or null when an entry tab is open.
-  const [extraTab, setExtraTab] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  const [extraTab, setExtraTab] = useState<string | null>(() => loadNodePanelTabs().extraTab)
+  const [draft, setDraft] = useState(() => loadDraft(NODE_PANEL_DRAFT_KEY))
+
+  useEffect(() => {
+    saveNodePanelTabs({ tab, extraTab })
+  }, [tab, extraTab])
+
+  useEffect(() => {
+    persistDraft(NODE_PANEL_DRAFT_KEY, draft)
+  }, [draft])
 
   if (!node) {
     return (
