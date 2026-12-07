@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["server", "shared", "evals", "verification", "drizzle.config.ts"]
+  "include": ["server", "shared", "evals", "verification", "drizzle.config.ts", "src/**/*.test.ts"]
 }
