@@ -1,6 +1,3 @@
-// Journey: search Wikipedia, open an article, `In graph`, follow a link, step Back/Forward, and
-// Refresh. Never clicks `Node`, which starts a Claude call (prefetchSourceClaims).
-// Usage: node .agents/skills/verify-learning-graph/journeys/reader.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
@@ -45,7 +42,7 @@ try {
   const name = page.getByRole('textbox', { name: 'Concept name' })
   await name.waitFor()
   expect((await name.inputValue()) === QUERY, `the node panel shows "${QUERY}"`)
-  await page.waitForTimeout(700) // setCenter animates 400 ms
+  await page.waitForTimeout(700)
   const shown = await g.nodeBox(ohm.id)
   step(`node centre (${Math.round(shown.cx)}, ${Math.round(shown.cy)}), pane centre (${Math.round(pane.cx)}, ${Math.round(pane.cy)})`)
   expect(Math.abs(shown.cx - pane.cx) <= 12 && Math.abs(shown.cy - pane.cy) <= 12, 'In graph centres the node in the graph pane')

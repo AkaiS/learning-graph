@@ -4,7 +4,6 @@ import type { Domain, GraphNode } from '@/api'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Picks the domain the graph, To do and Practice show. null shows every node.
 export function DomainSwitcher({
   domains,
   activeId,
@@ -35,8 +34,6 @@ export function DomainSwitcher({
   )
 }
 
-// Lists every domain with its member count. Each can be shown or removed, and the
-// selected node can be made the center of a new domain. Opened from the header.
 export function ManageDomains({
   domains,
   activeId,
@@ -118,8 +115,6 @@ export function ManageDomains({
   )
 }
 
-// The node's domains, in the node panel's ⋯ menu: a chip per domain to join or leave,
-// and the series that make it a boundary node.
 export function DomainMembership({
   node,
   domains,

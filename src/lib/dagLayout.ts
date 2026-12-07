@@ -9,13 +9,6 @@ interface Pair {
   target: string
 }
 
-// Rows from prerequisite edges (source is the prerequisite of target): a node's row
-// is the length of the longest prerequisite chain above it, so every prerequisite
-// sits above what builds on it. Learn-together pairs share a row when that keeps
-// every edge pointing down. Nodes with no prerequisite edge go in a row below.
-// Within a row, nodes are ordered by the average position of their neighbours
-// (prerequisite edges, learn-together pairs and the user's edges), which keeps
-// connected nodes close. Returns new top-left positions, centred where the nodes were.
 export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, together: Array<Pair>, related: Array<Pair>) {
   const ids = new Set(nodes.map((n) => n.id))
   const inGraph = (e: Pair) => ids.has(e.source) && ids.has(e.target) && e.source !== e.target
@@ -23,10 +16,7 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
   const pairs = together.filter(inGraph)
 
   const row = longestPathRows(nodes, down)
-  // Every node has a row (longestPathRows starts them all at 0), so the default never applies.
   const rowOf = (id: string) => row.get(id) ?? 0
-  // Learn-together: lift the lower node into the higher one's row, or else drop the
-  // higher node into the lower one's row, when no prerequisite edge breaks.
   for (const p of pairs) {
     const [hi, lo] = rowOf(p.source) <= rowOf(p.target) ? [p.source, p.target] : [p.target, p.source]
     const target = rowOf(hi)
@@ -40,7 +30,6 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
   const maxRow = Math.max(0, ...[...placed].map(rowOf))
   for (const n of nodes) { if (!placed.has(n.id)) { row.set(n.id, maxRow + 1) } }
 
-  // Rows, starting in the current left-to-right order.
   const rows: Array<Array<string>> = []
   for (const n of [...nodes].sort((a, b) => a.x - b.x)) { (rows[rowOf(n.id)] ??= []).push(n.id) }
 
@@ -56,7 +45,6 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
       rows[r] = (rows[r] ?? [])
         .map((id, i) => {
           const ns = (neighbours.get(id) ?? []).filter((n) => row.get(n) !== r)
-          // index holds every node in a row, and every node is in one, so ?? 0 never applies.
           const at = ns.length ? ns.reduce((s, n) => s + (index.get(n) ?? 0), 0) / ns.length : (index.get(id) ?? 0)
           return { id, at, i }
         })
@@ -72,7 +60,6 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
   const top = cy - ((used.length - 1) * ROW_GAP) / 2
   const out = new Map<string, { x: number; y: number }>()
   used.forEach((ids, r) => {
-    // Rows hold only ids of nodes, so every lookup finds one.
     const ns = ids.flatMap((id) => size.get(id) ?? [])
     const width = ns.reduce((s, n) => s + n.width, 0) + COL_GAP * (ns.length - 1)
     let x = cx - width / 2
@@ -85,12 +72,9 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
   return out
 }
 
-// Row 0 for nodes with no prerequisite; otherwise one more than the deepest
-// prerequisite. Edges in a cycle (the server breaks cycles, so this is a guard) are ignored.
 function longestPathRows(nodes: Array<LayoutNode>, edges: Array<Pair>) {
   const row = new Map(nodes.map((n) => [n.id, 0]))
   const indegree = new Map(nodes.map((n) => [n.id, 0]))
-  // Edges join nodes in the graph, so every lookup below finds a value and ?? 0 never applies.
   for (const e of edges) { indegree.set(e.target, (indegree.get(e.target) ?? 0) + 1) }
   const queue = nodes.flatMap((n) => (indegree.get(n.id) === 0 ? [n.id] : []))
   for (let id = queue.shift(); id !== undefined; id = queue.shift()) {

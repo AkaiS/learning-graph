@@ -5,7 +5,6 @@ import type { PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Understood + Withdraw once marked understood, otherwise Check understanding (runs an Understanding Check).
 export function UnderstoodButton({
   understoodAt,
   hasNotes,
@@ -59,7 +58,6 @@ export function UnderstoodButton({
   )
 }
 
-// The failed Understanding Check's error, or the article parts the notes don't cover yet.
 export function UnderstandingCheckBanner({
   checkError,
   understandingCheck,
@@ -73,7 +71,6 @@ export function UnderstandingCheckBanner({
 }: {
   checkError: string | null
   understandingCheck: UnderstandingCheck | null
-  // sourceClaimIds whose hint is shown.
   revealedHints: Set<string>
   checking: boolean
   onToggleHint: (sourceClaimId: string) => void

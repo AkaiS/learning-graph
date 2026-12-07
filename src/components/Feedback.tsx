@@ -5,9 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { errorMessage } from '../../shared/errorMessage'
 
-// The header's Feedback button. It opens a box to describe an issue; Save issue stores
-// the text with what the app shows (getContext) and closes the box. Nothing else in the
-// app changes. The box also lists the issues saved so far.
 export function FeedbackButton({ getContext }: { getContext: () => FeedbackContext }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')

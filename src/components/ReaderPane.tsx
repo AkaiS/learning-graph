@@ -74,7 +74,6 @@ interface Props {
   // Phone layout: a text selection fills a bar docked under the article (Android's
   // selection menu covers anything placed next to the selection).
   phone: boolean
-  // Phone-only unified Chrome bar, ⋮ menu, Whisper Pill and keyboard-docked quick note composer.
   mobile?: MobileReaderConfig
 }
 
@@ -123,7 +122,6 @@ export function ReaderPane({
   const [rawSelection, setRawSelection] = useState<{ title: string; state: SelectionState } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
-  // Mobile quick-note state: scroll-tucked Whisper Pill, persistent draft, and background save status.
   const [pillTucked, setPillTucked] = useState(false)
   const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
@@ -432,7 +430,6 @@ export function ReaderPane({
     }
   }, [loadingTitle, article])
 
-  // Replace the cached copy with the current revision from Wikipedia, keeping the scroll position.
   async function refresh() {
     if (!article) { return }
     const before = article.revision
@@ -453,7 +450,6 @@ export function ReaderPane({
     }
   }
 
-  // A different article clears the refresh note (adjusting state during render).
   const [notedTitle, setNotedTitle] = useState(article?.title)
   if (notedTitle !== article?.title) {
     setNotedTitle(article?.title)
@@ -506,13 +502,11 @@ export function ReaderPane({
 
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
 
-  // A node linked to the open article, or named like it, if the graph has one.
   const articleNode = article
     ? (nodes.find((n) => n.articleTitle === article.title) ??
       nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
     : undefined
 
-  // Wikipedia links are relative ("./Ohm's_law#History"). Load them in the reader.
   function handleClick(e: React.MouseEvent) {
     const link = isElement(e.target) ? e.target.closest('a') : null
     if (!link) { return }
@@ -549,7 +543,6 @@ export function ReaderPane({
       title: article.title,
       state: {
         text,
-        // Above the selection, or below it when there is no room above.
         top:
           rect.top - box.top < 48
             ? rect.bottom - box.top + scrollRef.current.scrollTop + 4
@@ -832,7 +825,6 @@ export function ReaderPane({
   )
 }
 
-// nodeType checks narrow like instanceof but without it (no-instanceof).
 function isElement(node: EventTarget | null): node is Element {
   return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
 }
@@ -841,7 +833,6 @@ function isText(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE
 }
 
-// "today 3:36 PM", or "Nov 13, 2026" for older copies.
 function formatSaved(iso: string): string {
   const d = new Date(iso)
   return d.toDateString() === new Date().toDateString()
@@ -849,10 +840,6 @@ function formatSaved(iso: string): string {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-// Scroll to a quoted passage and highlight it with the CSS Custom Highlight API.
-// Searches the given paragraph first, then the whole article. Citation markers
-// ("[1]") are skipped and whitespace is collapsed on both sides, matching how
-// the server extracted the quote. Returns false when the quote is not found.
 function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string; paragraphId?: string }): boolean {
   const scopes: Array<HTMLElement> = []
   const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
@@ -867,7 +854,6 @@ function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string;
     el?.scrollIntoView({ block: 'center' })
     return true
   }
-  // Quote not found (e.g. the article changed after a refresh). Still show the paragraph.
   para?.scrollIntoView({ block: 'center' })
   return !!para
 }
@@ -876,13 +862,8 @@ function clearPassageHighlight() {
   if ('highlights' in CSS) { CSS.highlights.delete('lg-passage') }
 }
 
-// Finds a quote in the rendered article. The text is built the way the server
-// builds paragraph text (server/articleText.ts, elementText): citation markers
-// dropped, whitespace collapsed, and each KaTeX formula read as its LaTeX in
-// \( ... \) or \[ ... \], so judge quotes that include math still match.
 function findText(scope: HTMLElement, wanted: string): Range | null {
   if (!wanted) { return null }
-  // Each character maps back to a text node offset, or to a whole formula element.
   let text = ''
   const map: Array<{ node: Text; offset: number } | { element: Element }> = []
   const push = (ch: string, at: (typeof map)[number]) => {
@@ -898,7 +879,6 @@ function findText(scope: HTMLElement, wanted: string): Range | null {
     }
     if (!isElement(node) || node.matches('sup.reference, .mw-ref')) { return }
     if (node.matches('.lg-math')) {
-      // data-latex and data-display, as dataset.latex and dataset.display read them.
       const latex = node.getAttribute('data-latex') ?? ''
       const token = formatMath(latex, Boolean(node.getAttribute('data-display')))
       for (const ch of token) { push(ch, { element: node }) }

@@ -1,9 +1,6 @@
 import { BaseEdge, getStraightPath, useInternalNode } from '@xyflow/react'
 import type { EdgeProps, InternalNode } from '@xyflow/react'
 
-// A straight edge from border to border along the line between the two node
-// centers, instead of from the bottom handle to the top handle. The handles are
-// still there for drawing new edges.
 export function FloatingEdge({ source, target, markerEnd, style, label, labelStyle, labelBgPadding }: EdgeProps) {
   const s = useInternalNode(source)
   const t = useInternalNode(target)
@@ -28,7 +25,6 @@ export function FloatingEdge({ source, target, markerEnd, style, label, labelSty
   )
 }
 
-// Where the line from node a's center toward node b's center leaves a's rectangle.
 function borderPoint(a: InternalNode, b: InternalNode): [number, number] {
   const aw = a.measured.width ?? 150
   const ah = a.measured.height ?? 40

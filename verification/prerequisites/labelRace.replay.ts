@@ -1,10 +1,3 @@
-// Replays the PrerequisiteLabels.tla interleavings against the real code:
-// suggestPrerequisites() and labelPrerequisite() from server/prerequisite.ts on a
-// scratch SQLite file. Only getArticle (in server/wikipedia.ts) is wrapped to
-// pause during loadFacts() while the user sends a dismiss or flip request.
-//
-// Run: node --experimental-test-module-mocks --import tsx --test verification/prerequisites/labelRace.replay.ts
-
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,7 +10,6 @@ process.env.LG_DB_PATH = path.join(dir, 'replay.db')
 let gate: Promise<void> | null = null
 let loadCalled: () => void = () => {}
 
-// Imported after LG_DB_PATH is set, so db.ts opens the scratch file.
 const realWiki = await import('../../server/wikipedia.ts')
 mock.module(new URL('../../server/wikipedia.ts', import.meta.url).href, {
   namedExports: {
@@ -35,7 +27,6 @@ mock.module(new URL('../../server/wikipedia.ts', import.meta.url).href, {
 const { db } = await import('../../server/db.ts')
 const { articles, nodes, prerequisites } = await import('../../server/schema.ts')
 const { labelPrerequisite, suggestPrerequisites } = await import('../../server/prerequisite.ts')
-// seed() empties tables: refuse to run on any file but the scratch one.
 assert.equal(db.$client.name, process.env.LG_DB_PATH)
 
 const article = (title: string, html: string, revision: number) => ({
@@ -57,12 +48,10 @@ function seed() {
   ]).run()
   db.insert(articles).values([
     article('A', '<p id="pA">A is a basic quantity that many other ideas use.</p>', 1),
-    // B's lead links A, so the heuristic confirms "A before B".
     article('B', '<p id="pB">B is a quantity defined in terms of <a rel="mw:WikiLink" href="./A">A</a> and time.</p>', 1),
   ]).run()
 }
 
-// Run 1 confirms the pair; then run 2 pauses inside loadFacts() while `label` runs.
 async function raceRun2(label: (id: string) => void) {
   seed()
   gate = null

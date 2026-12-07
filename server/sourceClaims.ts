@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
 import { parse } from 'node-html-parser'
+import { z } from 'zod'
 import { errorMessage } from '../shared/errorMessage.ts'
 import type { SourcePassage, UnderstandingCheck, UnderstandingCheckGap } from '../shared/types.ts'
 import { createAbortError, isAbortError } from './agentLimiter.ts'
@@ -15,118 +16,43 @@ import { nodes, notes, sourceClaims } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
-// Bumped when the extraction contract changes so cached rows refresh automatically.
 const EXTRACT_MODEL_TAG = `${JUDGE_MODEL}:v41-c2-sonnet+a2-neutral`
 
-type SourceClaimKind = 'identity' | 'rule' | 'boundary' | 'relation'
-type SourceClaimTier = 'core' | 'extended'
+const SOURCE_CLAIM_KIND = z.enum(['identity', 'rule', 'boundary', 'relation'])
+const SOURCE_CLAIM_TIER = z.enum(['core', 'extended'])
 
-interface RawSourceClaim {
-  paragraphId: string
-  quote: string
-  atomicKnowledge?: Array<string>
-  label: string
-  statement: string
-  subject: string
-  kind: SourceClaimKind
-  tier: SourceClaimTier
-  why: string
-}
+const EXTRACT_SCHEMA = z.object({
+  components: z.array(
+    z.object({
+      paragraphId: z.string(),
+      quote: z.string(),
+      label: z.string(),
+      statement: z.string(),
+      subject: z.string(),
+      kind: SOURCE_CLAIM_KIND,
+      tier: SOURCE_CLAIM_TIER,
+      why: z.string(),
+    }),
+  ),
+})
 
-interface CriticOutput {
-  decisions: Array<{
-    index: number
-    tier: SourceClaimTier
-    kind: SourceClaimKind
-    statement: string
-    why: string
-  }>
-}
+type RawSourceClaim = z.infer<typeof EXTRACT_SCHEMA>['components'][number] & { atomicKnowledge?: Array<string> }
 
-interface AtomicOutput {
-  items: Array<{
-    index: number
-    atomicKnowledge: Array<string>
-  }>
-}
+const CRITIC_SCHEMA = z.object({
+  decisions: z.array(
+    z.object({
+      index: z.int(),
+      tier: SOURCE_CLAIM_TIER,
+      kind: SOURCE_CLAIM_KIND,
+      statement: z.string(),
+      why: z.string(),
+    }),
+  ),
+})
 
-const EXTRACT_SCHEMA = {
-  type: 'object',
-  properties: {
-    components: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
-          label: { type: 'string' },
-          statement: { type: 'string' },
-          subject: { type: 'string' },
-          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
-          tier: { type: 'string', enum: ['core', 'extended'] },
-          why: { type: 'string' },
-        },
-        required: [
-          'paragraphId',
-          'quote',
-          'label',
-          'statement',
-          'subject',
-          'kind',
-          'tier',
-          'why',
-        ],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['components'],
-  additionalProperties: false,
-}
-
-const CRITIC_SCHEMA = {
-  type: 'object',
-  properties: {
-    decisions: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          tier: { type: 'string', enum: ['core', 'extended'] },
-          kind: { type: 'string', enum: ['identity', 'rule', 'boundary', 'relation'] },
-          statement: { type: 'string' },
-          why: { type: 'string' },
-        },
-        required: ['index', 'tier', 'kind', 'statement', 'why'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['decisions'],
-  additionalProperties: false,
-}
-
-const ATOMIC_SCHEMA = {
-  type: 'object',
-  properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          atomicKnowledge: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['index', 'atomicKnowledge'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['items'],
-  additionalProperties: false,
-}
+const ATOMIC_SCHEMA = z.object({
+  items: z.array(z.object({ index: z.int(), atomicKnowledge: z.array(z.string()) })),
+})
 
 const COVERAGE_SYSTEM = `You check whether a learner's explanations for a concept cover each of its core knowledge components.
 
@@ -142,30 +68,18 @@ For EVERY component (by 0-based index), return:
 - "uncovered": none of the atomic items in the checklist are addressed.
 - "hint": ONLY when status is "partial", write ONE short non-spoiler question (max 18 words) addressed directly to the learner in second person ("you")—never say "the learner"—targeting the specific missing atomic item without stating the answer (e.g. "What does that assumption prevent from happening to the rest of the system?"). For "covered" or "uncovered", return an empty string "".`
 
-const COVERAGE_SCHEMA = {
-  type: 'object',
-  properties: {
-    results: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          index: { type: 'integer' },
-          status: { type: 'string', enum: ['covered', 'partial', 'uncovered'] },
-          hint: { type: 'string' },
-        },
-        required: ['index', 'status', 'hint'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['results'],
-  additionalProperties: false,
-}
+const COVERAGE_SCHEMA = z.object({
+  results: z.array(
+    z.object({
+      index: z.int(),
+      status: z.enum(['covered', 'partial', 'uncovered']),
+      hint: z.string(),
+    }),
+  ),
+})
 
 type SourceClaimRow = typeof sourceClaims.$inferSelect
 
-// Map each section heading to its "Main article: ..." hatnotes and each paragraph id to its outgoing wikilinks.
 function parseArticleMetadata(html: string, articleTitle: string) {
   const root = parse(html)
   const hatnotes = new Map<string, Array<string>>()
@@ -243,8 +157,6 @@ interface InflightCoverageHandle {
   interactiveWaiters: number
 }
 
-// Deduplicate concurrent extractions and cache recent Understanding Checks in memory so
-// background prefetching (on node creation / note save) makes "Check understanding" instant.
 const inflightExtract = new Map<string, InflightExtractHandle>()
 const coverageCache = new Map<string, { fingerprint: string; result: UnderstandingCheck }>()
 const inflightCoverage = new Map<string, InflightCoverageHandle>()
@@ -300,7 +212,6 @@ export function invalidateNode(nodeId: string) {
   }
 }
 
-// Load cached domain-neutral Source Claims for (node, article revision), or extract and cache them.
 export async function ensureSourceClaims(
   node: typeof nodes.$inferSelect,
   _domainId: string | null,
@@ -387,7 +298,7 @@ async function extractOrLoadSourceClaims(
   let grounded: Array<RawSourceClaim & { sourcePassage: SourcePassage }> = []
   for (let attempt = 0; attempt < 2; attempt++) {
     checkAborted()
-    const raw = await askAgent<{ components: Array<RawSourceClaim> }>(
+    const raw = await askAgent(
       EXTRACT_SYSTEM,
       EXTRACT_SCHEMA,
       basePrompt + feedback,
@@ -406,14 +317,13 @@ async function extractOrLoadSourceClaims(
   checkAborted()
   if (grounded.length === 0) { throw new Error('Could not extract grounded Source Claims from the article') }
 
-  // Stage 1B (Sonnet): Precision Critic audits the full contrastive candidate pool without initial_tier/why bias.
   const criticPrompt = `Target concept: "${node.term}"\n\nCandidate statements (${grounded.length}):\n\n${grounded
     .map(
       (x, i) =>
         `[${i}] (${x.kind} | subj: ${x.subject} | para: ${x.paragraphId}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`,
     )
     .join('\n\n')}`
-  const criticOut = await askAgent<CriticOutput>(CRITIC_SYSTEM, CRITIC_SCHEMA, criticPrompt, FAST_MODEL, agentOpts())
+  const criticOut = await askAgent(CRITIC_SYSTEM, CRITIC_SCHEMA, criticPrompt, FAST_MODEL, agentOpts())
   checkAborted()
   const ordered: Array<RawSourceClaim & { sourcePassage: SourcePassage }> = []
   const seen = new Set<number>()
@@ -436,14 +346,13 @@ async function extractOrLoadSourceClaims(
     }
   })
 
-  // Stage 2 (Sonnet): Distill crisp Atomic Knowledge clauses for surviving core items.
   const coreItems = ordered.filter((c) => c.tier === 'core')
   if (coreItems.length > 0) {
     checkAborted()
     const atomicPrompt = `Target concept: "${node.term}"\n\n${coreItems
       .map((x, i) => `[${i}] (${x.kind}) ${x.label}\n  statement: ${x.statement}\n  quote: "${x.quote}"`)
       .join('\n\n')}`
-    const atomicOut = await askAgent<AtomicOutput>(ATOMIC_SYSTEM, ATOMIC_SCHEMA, atomicPrompt, FAST_MODEL, agentOpts())
+    const atomicOut = await askAgent(ATOMIC_SYSTEM, ATOMIC_SCHEMA, atomicPrompt, FAST_MODEL, agentOpts())
     const byIdx = new Map(atomicOut.items.map((it) => [it.index, it.atomicKnowledge]))
     coreItems.forEach((x, i) => {
       x.atomicKnowledge = byIdx.get(i) ?? []
@@ -470,7 +379,6 @@ async function extractOrLoadSourceClaims(
     createdAt,
   }))
 
-  // Replace any stale cached rows for this (node, domain) pair.
   db.transaction((tx) => {
     tx.delete(sourceClaims).where(and(eq(sourceClaims.nodeId, node.id), domainMatch)).run()
     for (const row of rows) { tx.insert(sourceClaims).values(row).run() }
@@ -530,8 +438,6 @@ function attachCoverageWaiter(
   })
 }
 
-// Check which Core Knowledge Source Claims of a node are not yet covered by the learner's notes.
-// Returns Source Passage pointers (and an on-demand non-spoiler hint for partial gaps).
 export async function checkNodeUnderstanding(
   nodeId: string,
   _domainId: string | null,
@@ -554,7 +460,6 @@ export async function checkNodeUnderstanding(
 
   const key = slotKey(node.id, null)
 
-  // Shared extraction stays durable on HTTP disconnect; only this caller stops waiting.
   const all = await raceSignal(ensureSourceClaims(node, null, { priority }), signal)
   const core = all.filter((c) => c.tier === 'core')
   if (core.length === 0) { return { totalCore: 0, coveredCount: 0, gaps: [] } }
@@ -609,9 +514,7 @@ ${noteList}
   }
 
   const run = (async () => {
-    const out = await askAgent<{
-      results: Array<{ index: number; status: 'covered' | 'partial' | 'uncovered'; hint: string }>
-    }>(COVERAGE_SYSTEM, COVERAGE_SCHEMA, prompt, FAST_MODEL, {
+    const out = await askAgent(COVERAGE_SYSTEM, COVERAGE_SCHEMA, prompt, FAST_MODEL, {
       priority: handle.priority,
       signal: handle.controller.signal,
       onQueued: (promote) => {
@@ -650,7 +553,6 @@ ${noteList}
   return attachCoverageWaiter(key, handle, priority, signal)
 }
 
-// Best-effort background extraction when a node gets an article.
 export function prefetchSourceClaims(nodeId: string, domainId: string | null): void {
   const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
   if (!node?.articleTitle) { return }
@@ -660,7 +562,6 @@ export function prefetchSourceClaims(nodeId: string, domainId: string | null): v
   })
 }
 
-// Best-effort background Understanding Check when a note is added/changed.
 export function prefetchUnderstandingCheck(nodeId: string, domainId: string | null): void {
   void checkNodeUnderstanding(nodeId, domainId, { priority: 'background' }).catch((error: unknown) => {
     if (isAbortError(error)) { return }

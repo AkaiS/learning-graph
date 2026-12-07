@@ -1,5 +1,3 @@
-// Journey: reproduce & verify NodePanel AI in-flight + resolved state survives unmount/remount.
-// Usage: node .agents/skills/verify-learning-graph/journeys/nodepanel-ai-persistence.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 
 const TERM = 'Qzxv persist ai state'
@@ -20,7 +18,6 @@ const { page, step } = s
 let ok = false
 
 try {
-  // Controlled gates for AI endpoints so we can deterministically unmount/remount while in flight.
   let holdJudge = false
   let judgeGate = null
   let judgeStarted = null
@@ -110,7 +107,6 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText('Correct', { exact: true }).waitFor()
 
-  // --- Scenario 1: "I understand this" gap check across NodePanel unmount/remount ---
   step('1. Start "Check understanding" and unmount NodePanel via To do tab')
   gapGate = deferred()
   gapStarted = deferred()
@@ -121,7 +117,6 @@ try {
   expect(await checkingBtn.isDisabled(), 'ClaimButton is disabled while checking')
   await s.capture('gap-check-in-flight')
 
-  // Unmount NodePanel by switching bottom tab to To do, then remount by returning to Selection.
   await page.getByRole('button', { name: /^To do/ }).click()
   await page.getByRole('button', { name: 'Selection', exact: true }).click()
   await s.capture('gap-check-after-remount')
@@ -139,7 +134,6 @@ try {
   expect(gapCalls === 1, `Expected 1 check-understanding call, saw ${gapCalls}`)
   await s.capture('gap-check-resolved-in-panel')
 
-  // --- Scenario 2: Note Check ("Check") across NodePanel unmount/remount ---
   step('3. Save a second note with held judge call, unmount and remount NodePanel')
   holdJudge = true
   judgeGate = deferred()
@@ -163,7 +157,6 @@ try {
   await page.getByText('Partially correct', { exact: true }).waitFor({ timeout: 5000 })
   await s.capture('note-check-resolved-in-panel')
 
-  // --- Scenario 3: Question Answer across NodePanel unmount/remount ---
   step('4. Save a question with held answer call, unmount and remount NodePanel')
   answerGate = deferred()
   answerStarted = deferred()

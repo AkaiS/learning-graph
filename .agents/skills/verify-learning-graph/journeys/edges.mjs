@@ -1,5 +1,3 @@
-// Journey: connect two concepts, describe, reverse, delete the edge, and switch graph views.
-// Usage: node .agents/skills/verify-learning-graph/journeys/edges.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 

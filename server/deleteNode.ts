@@ -5,8 +5,6 @@ import { challenges, edges, judgments, mastery, nodes, notes } from './schema.ts
 const targets = (table: typeof judgments | typeof mastery | typeof challenges, kind: string, ids: Array<string>) =>
   and(eq(table.targetKind, kind), inArray(table.targetId, ids))
 
-// judgments, mastery and challenges point at a node, edge or note by (target_kind, target_id)
-// with no foreign key, so the cascade from nodes to edges and notes does not reach them.
 export function deleteNode(id: string) {
   db.transaction((tx) => {
     const edgeIds = tx

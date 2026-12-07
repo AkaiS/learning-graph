@@ -1,6 +1,3 @@
-// Journey: fail then pass a Recall challenge in the Practice tab, and confirm the FSRS-7 card behind the review date.
-// Calls Claude (grading) and Wikipedia (the article the grader checks against).
-// Usage: node .agents/skills/verify-learning-graph/journeys/practice.mjs RUN_DIR
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { expect, loadRun, session } from '../scripts/lib.mjs'

@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn, isSubmitEnter } from '@/lib/utils'
 
-// The open tab's notes or questions.
 export function EntryList({
   ref,
   kind,
@@ -25,10 +24,8 @@ export function EntryList({
   ref: Ref<HTMLDivElement>
   kind: EntryKind
   items: Array<NodeEntry>
-  // Shown when items is empty.
   empty: string
   hidden: boolean
-  // Entry ids with a judge or answer call in flight, and the errors of failed ones.
   busy: Set<string>
   errors: Record<string, string>
   onOpenPassage: (target: PassageTarget) => void
@@ -69,7 +66,6 @@ export function EntryList({
                   {x.answer ? 'Re-answer' : 'Answer'}
                 </Button>
               )}
-              {/* Notes can't be edited, so a stored Note Judgment never goes stale: offer Check only when none exists. */}
               {kind === 'notes' && (!x.judgment || busy.has(x.id)) && (
                 <CheckButton
                   busy={busy.has(x.id)}
@@ -94,7 +90,6 @@ export function EntryList({
   )
 }
 
-// The draft box under the list.
 export function EntryComposer({
   draft,
   placeholder,

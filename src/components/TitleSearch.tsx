@@ -7,21 +7,15 @@ import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 
 interface Props {
-  // Title of the article in the reader; shown when the box isn't being edited.
   currentTitle: string
-  // True while the reader fetches currentTitle; shows a spinner in the box.
   loading?: boolean
   // Mobile Chrome-style pill appearance with 16px text to prevent iOS zoom on focus.
   pill?: boolean
   onOpen: (title: string) => void
 }
 
-// What the dropdown's status row says. 'searching' means an Enter press is
-// waiting for suggestions; 'failed' means the last search request failed.
 type Status = { kind: 'idle' } | { kind: 'searching' } | { kind: 'no-match' } | { kind: 'failed'; message: string }
 
-// Search results already fetched in this page load, by lowercased query, so
-// retyping a query shows its suggestions without another request.
 const resultCache = new Map<string, Array<TitleSuggestion>>()
 const cacheKey = (q: string) => q.replaceAll(/\s+/g, ' ').toLowerCase()
 
@@ -29,31 +23,20 @@ function isAbortError(error: unknown) {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
 }
 
-// Search box with Wikipedia title suggestions. Searching starts once the user
-// types. Enter opens the highlighted suggestion, or else the first suggestion
-// for the typed text. If those suggestions have not loaded yet, Enter waits for
-// them; typing cancels the wait. If the search fails, Enter opens the typed
-// text as an exact title.
 export function TitleSearch({ currentTitle, loading = false, pill = false, onOpen }: Props) {
   const [query, setQuery] = useState(currentTitle)
   const [editing, setEditing] = useState(false)
-  // True once the user has typed since focusing the box. Focus alone does not search.
   const [typed, setTyped] = useState(false)
   const [suggestions, setSuggestions] = useState<Array<TitleSuggestion>>([])
-  // The trimmed query that `suggestions` answers.
   const [suggestionsFor, setSuggestionsFor] = useState('')
   const [highlight, setHighlight] = useState(-1)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const inputRef = useRef<HTMLInputElement>(null)
-  // The one searchTitles request in flight, so Enter can wait on it instead of starting another.
   const searchRef = useRef<{ q: string; promise: Promise<Array<TitleSuggestion>>; controller: AbortController } | null>(
     null,
   )
-  // Counts Enter presses and query changes. A waiting Enter acts only if no newer one happened.
   const enterSeq = useRef(0)
 
-  // Outside editing, the box shows the current title: reset the query when either
-  // changes (adjusting state during render).
   const [synced, setSynced] = useState({ currentTitle, editing })
   if (synced.currentTitle !== currentTitle || synced.editing !== editing) {
     setSynced({ currentTitle, editing })
@@ -89,27 +72,36 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
     return promise
   }
 
-  useEffect(() => {
+  function resetSearch() {
     enterSeq.current++
-    // oxlint-disable-next-line react/set-state-in-effect -- this effect owns the debounced search; its status and suggestion resets belong with it, and moving them into onChange, onFocus, onBlur and close() risks missing one
     setStatus({ kind: 'idle' })
+  }
+
+  function clearSuggestions() {
+    setSuggestions([])
+    setSuggestionsFor('')
+  }
+
+  function type(value: string) {
+    setEditing(true)
+    setTyped(true)
+    setQuery(value)
+    resetSearch()
+    const q = value.trim()
+    const cached = resultCache.get(cacheKey(q))
+    if (!q) { clearSuggestions() }
+    else if (cached) { show(q, cached) }
+  }
+
+  useEffect(() => {
     const q = query.trim()
-    if (!editing || !typed || !q) {
-      setSuggestions([])
-      setSuggestionsFor('')
-      return
-    }
-    if (resultCache.has(cacheKey(q))) {
-      void search(q)
-      return
-    }
+    if (!editing || !typed || !q || resultCache.has(cacheKey(q))) { return }
     const timer = setTimeout(() => void search(q), 150)
     return () => {
       clearTimeout(timer)
       searchRef.current?.controller.abort()
       searchRef.current = null
     }
-    // search() reads only refs, module state and state setters.
   }, [query, editing, typed])
 
   function open(title: string) {
@@ -118,17 +110,21 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
     close()
   }
 
-  function close() {
+  function stopEditing() {
     setEditing(false)
     setTyped(false)
-    setSuggestions([])
+    resetSearch()
+    clearSuggestions()
+  }
+
+  function close() {
+    stopEditing()
     inputRef.current?.blur()
   }
 
   function enter() {
     const q = query.trim()
     if (!q) { return }
-    // Enter without typing leaves the current article open.
     if (!typed) { return close() }
     const highlighted = suggestions[highlight]
     if (highlighted) { return open(highlighted.title) }
@@ -141,14 +137,12 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
     const seq = ++enterSeq.current
     search(q)
       .then((rows) => {
-        // Typing or blurring since this Enter cancels it.
         if (enterSeq.current !== seq) { return }
         if (rows[0]) { open(rows[0].title) }
         else { setStatus({ kind: 'no-match' }) }
       })
       .catch((error: unknown) => {
         if (isAbortError(error) || enterSeq.current !== seq) { return }
-        // Search is unavailable (for example, Wikipedia rate-limited it). Try the typed text as a title.
         open(q)
       })
   }
@@ -183,20 +177,12 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
       <Input
         ref={inputRef}
         value={query}
-        onChange={(e) => {
-          setEditing(true)
-          setTyped(true)
-          setQuery(e.target.value)
-        }}
+        onChange={(e) => type(e.target.value)}
         onFocus={(e) => {
           setEditing(true)
           e.target.select()
         }}
-        onBlur={() => {
-          setEditing(false)
-          setTyped(false)
-          setSuggestions([])
-        }}
+        onBlur={stopEditing}
         onKeyDown={onKeyDown}
         placeholder="Search Wikipedia"
         role="combobox"

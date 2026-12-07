@@ -59,15 +59,10 @@ function Workspace() {
   const screen: PhoneScreen = phone ? route.screen : 'reader'
   const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
 
-  // The domain the graph, To do and Practice show; null shows every node.
-  // A stored id whose domain is gone counts as null.
   const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
-  // A challenge is waiting for an answer: the reader is covered so the answer comes from memory.
   const [challengeOpen, setChallengeOpen] = useState(false)
-  // Asks the graph to center this node. nonce makes a repeat request for the same node count.
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
-  // Asks the graph to tidy once the switched-to domain's nodes are drawn.
   const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
   const pushedChallengeRef = useRef(false)
@@ -121,10 +116,6 @@ function Workspace() {
     saveStoredDomain(id)
   }
 
-  // Selecting a node clears the selected edge. Selecting an edge keeps the selected
-  // node when the edge is one of that node's edges, so the user can step through the
-  // node's edges one by one; any other edge clears the selected node. The bottom
-  // panel shows the selected edge when there is one, otherwise the selected node.
   const selectNode = useCallback(
     (id: string | null) => {
       navigate((prev) =>
@@ -151,7 +142,6 @@ function Workspace() {
     [edges, navigate],
   )
 
-  // New nodes go at the free spot closest to the center of the visible graph.
   function addNode(term: string, select: boolean, articleTitle: string | null = null) {
     const rect = graphRef.current?.getBoundingClientRect()
     const center = rect
@@ -188,8 +178,6 @@ function Workspace() {
     navigate({ article: target.articleTitle, screen: 'reader' })
   }
 
-  // Open the node's Wikipedia article. A node with no linked article is linked
-  // to the top search result for its name first.
   function openNodeArticle(id: string) {
     const node = nodes.find((n) => n.id === id)
     if (!node) { return }
@@ -260,8 +248,6 @@ function Workspace() {
   }
   const shownPractice = practice && members ? { ...practice, items: practice.items.filter(inDomain) } : practice
 
-  // Selects the node and centers it in the graph. When the domain shown leaves it
-  // out, switches to the first domain it belongs to, or to All nodes if it has none.
   function showNode(id: string) {
     if (domain && !domain.memberIds.includes(id)) {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
@@ -279,8 +265,6 @@ function Workspace() {
     graph.createDomain(centerId, (created) => chooseDomain(created.id))
   }
 
-  // Removes the domain only; its nodes and edges stay. The graph then shows the
-  // first remaining domain, or All nodes when none is left.
   function removeDomain(d: Domain) {
     if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) { return }
     graph.deleteDomain(d.id, (rest) => {

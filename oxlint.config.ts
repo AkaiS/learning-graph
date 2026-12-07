@@ -11,7 +11,6 @@ export default defineConfig({
   },
   overrides: [
     {
-      // Command-line scripts print their results to the terminal.
       files: ['evals/**', 'server/prerequisiteReport.ts'],
       rules: { 'no-console': 'off' },
     },

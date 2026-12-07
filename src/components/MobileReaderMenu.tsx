@@ -17,8 +17,6 @@ export interface MobileReaderMenuProps {
   onSelectDomain: (id: string | null) => void
 }
 
-// Chrome-style ⋮ overflow menu for the single mobile Reader top bar:
-// hosts history navigation, Wikipedia link, and Domain selection.
 export function MobileReaderMenu({
   article,
   canBack,

@@ -1,6 +1,3 @@
-// Journey: the Prerequisites view draws prerequisites as arrows in rows and learn-together pairs
-// as dashed lines, is read-only, and leaves the My edges layout alone.
-// Usage: node .agents/skills/verify-learning-graph/journeys/graph-prerequisites.mjs RUN_DIR
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -12,7 +9,7 @@ const db = path.join(process.argv[2], 'state/learning-graph.db')
 const s = await session(run, 'graph-prerequisites')
 const { page, step } = s
 const g = graph(page)
-const settle = () => page.waitForTimeout(700) // the view switch fits after 50 ms and animates 300 ms
+const settle = () => page.waitForTimeout(700)
 const inside = (b, p) => b.x >= p.x - 1 && b.y >= p.y - 1 && b.x + b.width <= p.x + p.width + 1 && b.y + b.height <= p.y + p.height + 1
 let ok = false
 try {

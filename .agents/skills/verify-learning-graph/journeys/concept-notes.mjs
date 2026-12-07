@@ -1,9 +1,7 @@
-// Journey: add a concept from the graph toolbar, write a Note on it, reload, confirm it persisted.
-// Usage: node .agents/skills/verify-learning-graph/journeys/concept-notes.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
-const TERM = 'Qzxv verify concept' // no Wikipedia match, so no article fetch and no Claude call
+const TERM = 'Qzxv verify concept'
 const NOTE = 'Verification note: written from the Notes tab.'
 const run = loadRun(process.argv[2])
 const s = await session(run, 'concept-notes')

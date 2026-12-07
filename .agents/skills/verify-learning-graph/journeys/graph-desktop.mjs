@@ -1,6 +1,3 @@
-// Journey: desktop graph: fit on load, add, select, edge click, drag, zoom, pan, double-click
-// lookup, and delete a node and an edge.
-// Usage: node .agents/skills/verify-learning-graph/journeys/graph-desktop.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
@@ -8,7 +5,7 @@ const run = loadRun(process.argv[2])
 const s = await session(run, 'graph-desktop')
 const { page, step } = s
 const g = graph(page)
-const settle = () => page.waitForTimeout(600) // setCenter and fitView animate for 300-400 ms
+const settle = () => page.waitForTimeout(600)
 const inside = (b, p, slack = 1) => b.x >= p.x - slack && b.y >= p.y - slack && b.x + b.width <= p.x + p.width + slack && b.y + b.height <= p.y + p.height + slack
 const near = (a, b, tol) => Math.abs(a - b) <= tol
 const rgb = (s) => s.replace(/\s/g, '')

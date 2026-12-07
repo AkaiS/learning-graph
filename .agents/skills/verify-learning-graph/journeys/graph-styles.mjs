@@ -1,6 +1,3 @@
-// Journey: node styles: NodeStatus colours against the legend, StageBadge, the Domain centre,
-// the boundary line, and keyboard focus.
-// Usage: node .agents/skills/verify-learning-graph/journeys/graph-styles.mjs RUN_DIR
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { expect, loadRun, session } from '../scripts/lib.mjs'
@@ -33,7 +30,7 @@ try {
   for (const k of ['none', 'notes', 'understood', 'gaps']) { n[k] = await s.arrange('POST', '/nodes', { term: `Qzxv style ${k}`, x: ['none', 'notes', 'understood', 'gaps'].indexOf(k) * 220, y: 0 }) }
   for (const k of ['notes', 'understood', 'gaps']) { await s.arrange('POST', `/nodes/${n[k].id}/notes`, { text: `Qzxv note for ${k}` }) }
   await s.arrange('PUT', `/nodes/${n.understood.id}/understood`)
-  const check = JSON.stringify({ totalCore: 2, coveredCount: 1, gaps: [{ sourceClaimId: 'qzxv', status: 'uncovered', sourcePassage: { articleTitle: 'Qzxv', section: 'Introduction', quote: 'qzxv' } }] })
+  const check = JSON.stringify({ totalCore: 2, coveredCount: 1, gaps: [{ sourceClaimId: 'qzxv', status: 'uncovered', sourcePassage: { articleTitle: 'Qzxv', sectionTitle: 'Introduction', paragraphId: 'qzxv', quote: 'qzxv' } }] })
   sql(`update nodes set last_understanding_check = '${check}' where id = '${n.gaps.id}';`)
   const now = new Date()
   const due = new Date(now.getTime() + 3 * 864e5).toISOString()

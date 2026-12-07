@@ -7,8 +7,6 @@ import {
   parseMathDataMw,
 } from '../../shared/articleText'
 
-// Navigation boxes, maintenance notices, and other page furniture that
-// clutters a single reading column.
 const REMOVE = [
   '.sidebar',
   '.navbox',
@@ -34,12 +32,10 @@ export function cleanArticle(rawHtml: string): string {
   })
   const doc = new DOMParser().parseFromString(`<div id="root">${clean}</div>`, 'text/html')
   const root = doc.getElementById('root')
-  // The template above always contains #root.
   if (!root) { return clean }
 
   root.querySelectorAll(REMOVE.join(',')).forEach((el) => el.remove())
 
-  // Floats don't fit a narrow pane. Fold the infobox into a collapsed block.
   root.querySelectorAll('table.infobox').forEach((table) => {
     const details = doc.createElement('details')
     details.className = 'lg-infobox'
@@ -72,10 +68,7 @@ export function cleanArticle(rawHtml: string): string {
   return root.innerHTML
 }
 
-// Parsoid gives each formula as MathML plus its LaTeX source in data-mw. Render
-// the LaTeX with KaTeX. The span keeps the source in data-latex so the reader
-// can match judge quotes, which carry math as \( ... \) or \[ ... \]
-// (server/articleText.ts).
+// Parsoid gives each formula as MathML plus its LaTeX source in data-mw.
 function renderMath(root: HTMLElement) {
   root.querySelectorAll('math').forEach((el) => {
     const latex = mathSource(el)

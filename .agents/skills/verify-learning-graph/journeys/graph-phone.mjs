@@ -1,6 +1,3 @@
-// Journey: phone graph gestures: add placement, tap select, edge tap targets, pan, pinch to the
-// minimum zoom, no node drag, and pane tap to deselect.
-// Usage: node .agents/skills/verify-learning-graph/journeys/graph-phone.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph, touch } from '../scripts/graph.mjs'
 
@@ -34,7 +31,6 @@ try {
   step('add a concept: it lands at the centre of the graph pane; a second one takes a free spot, clear of every node')
   const added = []
   for (const term of ['Qzxv phone new', 'Qzxv phone new2']) {
-    // Measured before the add: the Selection toolbar shrinks the pane once the new node is selected.
     const pane0 = await g.paneBox()
     await page.getByRole('button', { name: 'Add a concept' }).tap()
     await page.getByPlaceholder('New concept').fill(term)

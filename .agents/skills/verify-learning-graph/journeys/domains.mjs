@@ -1,5 +1,3 @@
-// Journey: switch Domains and check the graph is tidied around the chosen Domain's center.
-// Usage: node .agents/skills/verify-learning-graph/journeys/domains.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
@@ -57,8 +55,6 @@ try {
   const center = stored[0]
   const ring = stored.slice(1).map((n) => Math.round(Math.hypot(n.x - center.x, n.y - center.y)))
   step(`distance of each Beta member from the Beta center: ${ring.join(', ')}`)
-  // radialLayout's first ring is at least RING_GAP (190) out. Stored positions are top-left
-  // corners, so node widths spread the measured distances a little.
   expect(Math.min(...ring) >= 150 && Math.max(...ring) - Math.min(...ring) <= 40, 'the Beta members sit on one ring around the Beta center')
   ok = true
 } catch (e) {
