@@ -64,12 +64,14 @@ try {
   step(`navigated to second article "${secondTitle}"`)
   await s.capture('second-article')
 
-  step('click Back and Forward to verify reader history')
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  step('verify reader bar has no Back/Forward buttons and browser Back/Forward navigates history')
+  expect((await page.getByRole('button', { name: 'Back', exact: true }).count()) === 0, 'no in-app Back button')
+  expect((await page.getByRole('button', { name: 'Forward', exact: true }).count()) === 0, 'no in-app Forward button')
+  await page.goBack()
   await h1.filter({ hasText: QUERY }).waitFor({ timeout: 10000 })
   await s.capture('after-back')
 
-  await page.getByRole('button', { name: 'Forward', exact: true }).click()
+  await page.goForward()
   await h1.filter({ hasText: secondTitle }).waitFor({ timeout: 10000 })
   await s.capture('after-forward')
 
