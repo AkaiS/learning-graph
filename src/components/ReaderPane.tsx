@@ -1,6 +1,4 @@
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
   CircleDotIcon,
   ExternalLinkIcon,
   Loader2Icon,
@@ -22,14 +20,11 @@ import {
   clearDraft,
   loadArticleScroll,
   loadDraft,
-  loadReaderHistory,
   saveArticleScroll,
   saveDraft,
   saveLastArticle,
-  saveReaderHistory,
   subscribePageHide,
 } from '@/lib/persistence'
-import type { ReaderHistoryEntry, ReaderHistoryState } from '@/lib/persistence'
 import type { HistoryMode, NavKind } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { formatMath, normalize } from '../../shared/articleText'
@@ -60,16 +55,13 @@ export interface MobileReaderConfig {
 
 interface Props {
   articleTitle: string | null
-  navId: number
   navKind: NavKind
-  navSeq: number
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
   onAddArticleNode: (title: string) => void
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
-  onStepBrowserHistory: (delta: number) => void
   phone: boolean
   mobile?: MobileReaderConfig
 }
@@ -95,21 +87,17 @@ function matchesLoadState(title: string | null, state: LoadState): boolean {
 
 export function ReaderPane({
   articleTitle,
-  navId,
   navKind,
-  navSeq,
   scrollTarget,
   nodes,
   onAddArticleNode,
   onSelectNode,
   onNavigateArticle,
   onCanonicalArticle,
-  onStepBrowserHistory,
   phone,
   mobile,
 }: Props) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
-  const [historyState, setHistoryState] = useState<ReaderHistoryState>(() => loadReaderHistory())
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
   const [pillTucked, setPillTucked] = useState(false)
@@ -134,32 +122,20 @@ export function ReaderPane({
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const proseTapStart = useRef<{ x: number; y: number } | null>(null)
   const appliedTargetNonce = useRef<number>(-1)
-  const jumpTargetRef = useRef<{ index: number } | null>(null)
   const fetchSeqRef = useRef(0)
 
-  const historyRef = useRef(historyState)
   const articleRef = useRef(article)
   const loadStateRef = useRef(loadState)
-  const phoneRef = useRef(phone)
   useLayoutEffect(() => {
-    historyRef.current = historyState
     articleRef.current = article
     loadStateRef.current = loadState
-    phoneRef.current = phone
   })
 
-  const { entries: history, index } = historyState
   const composerOpen = !!mobile?.composerOpen && !!article
 
   useEffect(() => {
     saveDraft(QUICK_NOTE_DRAFT_KEY, quickDraft)
   }, [quickDraft])
-
-  const commitHistory = useCallback((next: ReaderHistoryState) => {
-    historyRef.current = next
-    setHistoryState(next)
-    saveReaderHistory(next)
-  }, [])
 
   const flushScroll = useCallback(() => {
     clearTimeout(scrollSaveTimer.current)
@@ -171,18 +147,6 @@ export function ReaderPane({
         : lastKnownScrollRef.current
     if (!snapshot) { return }
     saveArticleScroll(snapshot.title, snapshot.top)
-    const h = historyRef.current
-    if (
-      h.index >= 0 &&
-      h.index < h.entries.length &&
-      h.entries[h.index].title === snapshot.title &&
-      h.entries[h.index].scrollTop !== snapshot.top
-    ) {
-      const updatedEntries = h.entries.map((entry, i) => (i === h.index ? { ...entry, scrollTop: snapshot.top } : entry))
-      const updated = { entries: updatedEntries, index: h.index }
-      historyRef.current = updated
-      saveReaderHistory(updated)
-    }
   }, [])
 
   function showQuickStatus(text: string, nodeId?: string) {
@@ -296,13 +260,6 @@ export function ReaderPane({
           document.getElementById(freshTarget.fragment)?.scrollIntoView()
         }
       }
-      if (navKind === 'pop') {
-        const h = historyRef.current
-        const match = h.entries.findIndex((e) => e.navId === navId)
-        if (match >= 0 && match !== h.index) {
-          commitHistory({ entries: h.entries, index: match })
-        }
-      }
       return
     }
 
@@ -322,80 +279,7 @@ export function ReaderPane({
           onCanonicalArticle(a.title)
         }
 
-        const prev = historyRef.current
-        let nextEntries: Array<ReaderHistoryEntry> = prev.entries
-        let nextIndex = prev.index
-        let restoreTop = 0
-
-        const jump = jumpTargetRef.current
-        jumpTargetRef.current = null
-
-        if (jump && jump.index >= 0 && jump.index < prev.entries.length) {
-          nextEntries = prev.entries.map((entry, i) =>
-            i === jump.index ? { ...entry, title: a.title, navId } : entry,
-          )
-          nextIndex = jump.index
-          restoreTop = nextEntries[nextIndex].scrollTop || loadArticleScroll(a.title)
-        } else {
-          switch (navKind) {
-            case 'pop': {
-              const byNavId = prev.entries.findIndex((e) => e.navId === navId)
-              const byTitle =
-                byNavId >= 0
-                  ? byNavId
-                  : prev.entries.findIndex((e) => e.title.toLowerCase() === a.title.toLowerCase())
-              if (byTitle >= 0) {
-                nextEntries = prev.entries.map((entry, i) =>
-                  i === byTitle ? { ...entry, title: a.title, navId } : entry,
-                )
-                nextIndex = byTitle
-                restoreTop = nextEntries[nextIndex].scrollTop || loadArticleScroll(a.title)
-              } else {
-                restoreTop = loadArticleScroll(a.title)
-                nextEntries = [...prev.entries, { title: a.title, scrollTop: restoreTop, navId, desktopStack: !phoneRef.current }]
-                nextIndex = nextEntries.length - 1
-              }
-              break
-            }
-            case 'init': {
-              const byNavId = prev.entries.findIndex((e) => e.navId === navId)
-              if (byNavId >= 0 && prev.entries[byNavId].title.toLowerCase() === a.title.toLowerCase()) {
-                nextEntries = prev.entries.map((entry, i) =>
-                  i === byNavId ? { ...entry, title: a.title } : entry,
-                )
-                nextIndex = byNavId
-                restoreTop = nextEntries[nextIndex].scrollTop || loadArticleScroll(a.title)
-              } else {
-                restoreTop = loadArticleScroll(a.title)
-                nextEntries = [{ title: a.title, scrollTop: restoreTop, navId, desktopStack: !phoneRef.current }]
-                nextIndex = 0
-              }
-              break
-            }
-            case 'push': {
-              const base = prev.index >= 0 ? prev.entries.slice(0, prev.index + 1) : []
-              nextEntries = [...base, { title: a.title, scrollTop: 0, navId, desktopStack: !phoneRef.current }]
-              nextIndex = nextEntries.length - 1
-              restoreTop = 0
-              break
-            }
-            case 'replace': {
-              if (prev.entries.length === 0 || prev.index < 0) {
-                nextEntries = [{ title: a.title, scrollTop: 0, navId, desktopStack: !phoneRef.current }]
-                nextIndex = 0
-              } else {
-                nextEntries = prev.entries.map((entry, i) =>
-                  i === prev.index ? { ...entry, title: a.title, scrollTop: 0, navId, desktopStack: !phoneRef.current } : entry,
-                )
-                nextIndex = prev.index
-              }
-              restoreTop = 0
-              break
-            }
-          }
-        }
-
-        commitHistory({ entries: nextEntries, index: nextIndex })
+        const restoreTop = navKind === 'pop' || navKind === 'init' ? loadArticleScroll(a.title) : 0
         pendingScrollRef.current = { title: a.title, restoreTop, fragment, highlight }
         lastKnownScrollRef.current = { title: a.title, top: restoreTop }
         setLoadState({ status: 'loaded', requestedTitle: articleTitle, article: a })
@@ -404,7 +288,7 @@ export function ReaderPane({
         setLoadState({ status: 'error', requestedTitle: articleTitle, error: errorMessage(error_) })
       }
     })()
-  }, [articleTitle, navId, navKind, navSeq, scrollTarget, flushScroll, commitHistory, onCanonicalArticle])
+  }, [articleTitle, navKind, scrollTarget, flushScroll, onCanonicalArticle])
 
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
@@ -443,20 +327,6 @@ export function ReaderPane({
   if (notedTitle !== article?.title) {
     setNotedTitle(article?.title)
     setRefreshNote(null)
-  }
-
-  function go(delta: number) {
-    const targetIdx = index + delta
-    const target = history[targetIdx]
-    const current = history[index]
-    if (!target || !current) { return }
-    flushScroll()
-    if (!phone && current.desktopStack && target.desktopStack && target.navId !== current.navId) {
-      onStepBrowserHistory(delta)
-      return
-    }
-    jumpTargetRef.current = { index: targetIdx }
-    onNavigateArticle(target.title, { mode: 'replace' })
   }
 
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
@@ -529,11 +399,6 @@ export function ReaderPane({
             ))}
           <MobileReaderMenu
             article={article}
-            canBack={index > 0}
-            canForward={index < history.length - 1}
-            loading={loading}
-            onBack={() => go(-1)}
-            onForward={() => go(1)}
             domains={mobile.domains}
             activeDomainId={mobile.activeDomainId}
             nodeCount={nodes.length}
@@ -542,18 +407,6 @@ export function ReaderPane({
         </div>
       ) : (
         <div className="flex items-center gap-1 border-b p-2">
-          <Button variant="ghost" size="icon" disabled={index <= 0 || loading} onClick={() => go(-1)} title="Back">
-            <ArrowLeftIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={index >= history.length - 1 || loading}
-            onClick={() => go(1)}
-            title="Forward"
-          >
-            <ArrowRightIcon />
-          </Button>
           <TitleSearch
             currentTitle={loadingTitle ?? article?.title ?? ''}
             loading={loading}

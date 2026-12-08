@@ -55,7 +55,7 @@ function freeSpotNear(center: { x: number; y: number }, nodes: Array<GraphNode>)
 
 function Workspace() {
   const phone = usePhoneLayout()
-  const { route, navId, navKind, navSeq, navigate, stepHistory } = useAppRouter(phone)
+  const { route, navKind, navigate, stepHistory } = useAppRouter(phone)
   const screen: PhoneScreen = phone ? route.screen : 'reader'
   const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
 
@@ -352,16 +352,13 @@ function Workspace() {
       )}
       <ReaderPane
         articleTitle={readerTitle}
-        navId={navId}
         navKind={navKind}
-        navSeq={navSeq}
         scrollTarget={scrollTarget}
         nodes={nodes}
         onAddArticleNode={(title) => void addNode(title, true, title)}
         onSelectNode={showNode}
         onNavigateArticle={navigateArticle}
         onCanonicalArticle={handleCanonicalArticle}
-        onStepBrowserHistory={stepHistory}
         phone={phone}
         mobile={
           phone
