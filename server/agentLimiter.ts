@@ -1,8 +1,6 @@
 import { AbortError as SdkAbortError } from '@anthropic-ai/claude-agent-sdk'
 
 export const DEFAULT_MAX_CONCURRENCY = 5
-// Wall-clock cap on one run once it holds a slot. The slowest askAgent span in 14 days of
-// Logfire data (353 calls, Nov 2026) took 94 s, so 5 minutes only trips on a hung subprocess.
 export const DEFAULT_RUN_TIMEOUT_MS = 5 * 60_000
 
 export type AgentPriority = 'interactive' | 'background'
@@ -41,7 +39,6 @@ function parseRunTimeoutMs(raw = process.env.CLAUDE_RUN_TIMEOUT_MS): number {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_RUN_TIMEOUT_MS
 }
 
-// Not an AbortError: callers treat AbortError as a cancel and drop it silently, but a timeout is a failure.
 export class AgentTimeoutError extends Error {
   constructor(timeoutMs: number) {
     super(`Claude call timed out after ${Math.round(timeoutMs / 1000)}s`)
@@ -143,7 +140,6 @@ export class AgentLimiter {
           resolvePromise(result)
         } catch (error) {
           entry.settled = true
-          // fn sees the timeout as an abort; report it as the timeout it was.
           rejectPromise(runSignal.reason instanceof AgentTimeoutError ? runSignal.reason : error)
         }
       },

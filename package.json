@@ -18,7 +18,7 @@
     "eval:source-claims": "tsx evals/source-claims/eval.ts",
     "eval:hillclimb": "tsx evals/source-claims/hillclimb.ts",
     "verify:prerequisites": "tsx verification/prerequisites/check.ts",
-    "test": "node --test server/*.test.ts",
+    "test": "node --test server/*.test.ts src/lib/*.test.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {
@@ -43,7 +43,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-resizable-panels": "^4.22.1",
-    "ts-fsrs": "6.0.1"
+    "ts-fsrs": "6.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",

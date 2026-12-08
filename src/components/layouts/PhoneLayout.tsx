@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { tabLabel } from '@/components/layouts/types'
 import type { BottomTab, LayoutProps } from '@/components/layouts/types'
-import type { PhoneScreen } from '@/hooks/usePhoneScreen'
+import type { PhoneScreen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 const SCREENS: Array<PhoneScreen> = ['reader', 'graph', 'panel']
@@ -21,11 +21,14 @@ export function PhoneLayout({
   challengeOpen,
   bottomTab,
   tabCounts,
-  onBottomTab,
   screen,
-  onScreen,
+  onNavigate,
   hideNav = false,
-}: LayoutProps & { screen: PhoneScreen; onScreen: (screen: PhoneScreen) => void; hideNav?: boolean }) {
+}: LayoutProps & {
+  screen: PhoneScreen
+  onNavigate: (screen: PhoneScreen, tab?: BottomTab) => void
+  hideNav?: boolean
+}) {
   const slots: Record<PhoneScreen, ReactNode> = { reader, graph, panel }
   const current = screen === 'panel' ? bottomTab : screen
   const items: Array<{ key: NavKey; label: string; icon: LucideIcon; count?: number | null }> = [
@@ -37,9 +40,8 @@ export function PhoneLayout({
   ]
 
   function go(key: NavKey) {
-    if (key === 'reader' || key === 'graph') { return onScreen(key) }
-    onBottomTab(key)
-    onScreen('panel')
+    if (key === 'reader' || key === 'graph') { return onNavigate(key) }
+    onNavigate('panel', key)
   }
 
   return (

@@ -1,12 +1,6 @@
 import katex from 'katex'
 import { Fragment, useMemo } from 'react'
 
-// Text with LaTeX math rendered by KaTeX. Recognized delimiters:
-// \( ... \) and $ ... $ inline, \[ ... \] and $$ ... $$ for display math.
-// Judge passages carry article math as \( ... \) and \[ ... \] (server/articleText.ts).
-// A single $ only opens math when the next character is not a space, and only
-// closes it when the previous character is not a space and no digit follows,
-// so "costs $5 and $10" stays plain text.
 export function MathText({ text }: { text: string }) {
   const parts = useMemo(() => splitMath(text), [text])
   return (

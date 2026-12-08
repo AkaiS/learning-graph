@@ -1,10 +1,9 @@
 import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { GraphNode } from '@/api'
+import { loadQuickNoteTarget, saveQuickNoteTarget } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
-// Scroll-aware translucent thumb-zone trigger for mobile reading.
-// Tucks flush into the right margin while scrolling down; keeps a full 44×44px hitbox.
 export function WhisperPill({
   tucked,
   hasDraft,
@@ -75,8 +74,12 @@ export function QuickNoteComposer({
   onDismiss,
   onSave,
 }: ComposerProps) {
-  const [targetChoice, setTargetChoice] = useState<'article' | 'selected'>('article')
+  const [targetChoice, setTargetChoice] = useState<'article' | 'selected'>(loadQuickNoteTarget)
   const [pickerOpen, setPickerOpen] = useState(false)
+
+  useEffect(() => {
+    saveQuickNoteTarget(targetChoice)
+  }, [targetChoice])
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const swipeStartY = useRef<number | null>(null)
 

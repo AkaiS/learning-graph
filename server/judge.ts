@@ -1,19 +1,19 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { JsonSchemaOutputFormat, McpSdkServerConfigWithInstance, SDKAssistantMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Span } from '@opentelemetry/api'
+import { z } from 'zod'
 import { span as logfireSpan, warning } from '@pydantic/logfire-node'
-import type { SourcePassage, Verdict } from '../shared/types.ts'
+import { Verdict } from '../shared/types.ts'
+import type { SourcePassage } from '../shared/types.ts'
 import { agentLimiter, createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
 import { articleParagraphs, normalize } from './articleText.ts'
 import type { Paragraph } from './articleText.ts'
 import { getArticle } from './wikipedia.ts'
 
-// Runs through the Claude Agent SDK on the local Claude Code login (see AGENTS.md).
 export const JUDGE_MODEL = 'claude-opus-5-5'
 export const FAST_MODEL = 'sonnet'
 
-// Per-article cap so a long article cannot crowd out the others.
 const MAX_ARTICLE_CHARS = 60_000
 
 const SYSTEM_PROMPT = `You check a learner's statement against source articles.
@@ -34,26 +34,10 @@ Passages:
 
 The statement may have been dictated through speech-to-text. Ignore filler words, homophones, and transcription slips when they do not change the meaning.`
 
-const SCHEMA = {
-  type: 'object',
-  properties: {
-    verdict: { type: 'string', enum: ['correct', 'partially_correct', 'incorrect', 'not_addressed'] },
-    passages: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          paragraphId: { type: 'string' },
-          quote: { type: 'string' },
-        },
-        required: ['paragraphId', 'quote'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['verdict', 'passages'],
-  additionalProperties: false,
-}
+const SCHEMA = z.object({
+  verdict: Verdict,
+  passages: z.array(z.object({ paragraphId: z.string(), quote: z.string() })),
+})
 
 export interface Source {
   title: string
@@ -68,7 +52,6 @@ export interface JudgeResult {
   model: string
 }
 
-// statement: what the learner wrote. context: one line saying what it is about.
 export async function judge(statement: string, context: string, articleTitles: Array<string>): Promise<JudgeResult> {
   const sources = await loadSources(articleTitles)
   if (sources.length === 0) { throw new Error('No source article to check against') }
@@ -81,11 +64,9 @@ ${statement}
 
 ${sources.map(renderSource).join('\n\n')}`
 
-  // A verdict other than not_addressed needs at least one passage that matches the article.
-  // One retry, telling the model which quotes did not match.
   let feedback = ''
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent<RawJudgment>(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
+    const raw = await askAgent(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
     const { valid, invalid } = checkPassages(raw.passages, sources)
     if (valid.length > 0 || raw.verdict === 'not_addressed') {
       return {
@@ -129,15 +110,11 @@ export function renderSource(s: Source): string {
   return `<article title="${s.title}">${lines.join('\n')}\n</article>`
 }
 
-interface RawJudgment {
-  verdict: Verdict
-  passages: Array<{ paragraphId: string; quote: string }>
-}
+type RawJudgment = z.infer<typeof SCHEMA>
 
 // A structured-output call whose first StructuredOutput call validates takes 2 turns:
 // the tool call, then the closing turn. More turns mean the SDK rejected an output and asked again.
 const CLEAN_TURNS = 2
-// Attribute values are capped so one gap check with long notes cannot produce a huge span.
 const MAX_LOGGED_CHARS = 20_000
 
 type TranscriptEntry =
@@ -150,7 +127,6 @@ function clip(text: string): string {
   return text.length > MAX_LOGGED_CHARS ? `${text.slice(0, MAX_LOGGED_CHARS)}… [${text.length - MAX_LOGGED_CHARS} chars cut]` : text
 }
 
-// Flattens one top-level SDK message into transcript entries. Thinking blocks are left out.
 function transcriptEntries(message: SDKAssistantMessage | SDKUserMessage): Array<TranscriptEntry> {
   if (message.type === 'assistant') {
     return message.message.content.flatMap((block): Array<TranscriptEntry> => {
@@ -170,8 +146,6 @@ function transcriptEntries(message: SDKAssistantMessage | SDKUserMessage): Array
   })
 }
 
-// Writes the prompt and transcript of a retried or failed call onto its askAgent span, and logs a
-// warning in the same trace so these calls can be found with `span_name = 'askAgent retried: {agent.result}'`.
 function recordRetry(
   span: Span,
   r: { model: string; subtype: string; numTurns: number; systemPrompt: string; prompt: string; transcript: Array<TranscriptEntry> },
@@ -192,8 +166,17 @@ function recordRetry(
   })
 }
 
-// JSON Schema for an agent call's structured output, as the Agent SDK takes it.
-export type OutputSchema = JsonSchemaOutputFormat['schema']
+function outputFormatSchema(schema: z.ZodType): JsonSchemaOutputFormat['schema'] {
+  const { $schema: _, ...json } = z.toJSONSchema(schema, {
+    override: ({ jsonSchema }) => {
+      if (jsonSchema.type === 'integer') {
+        delete jsonSchema.minimum
+        delete jsonSchema.maximum
+      }
+    },
+  })
+  return json
+}
 
 export interface AgentUsage {
   durationMs: number
@@ -218,14 +201,13 @@ export interface AgentExtraOptions extends AgentCallOptions {
   spawnClaudeCodeProcess?: NonNullable<Parameters<typeof query>[0]['options']>['spawnClaudeCodeProcess']
 }
 
-// One structured-output call through the Agent SDK, optionally with in-process MCP tools, returning exact usage/cost metrics.
-export async function askAgentWithUsage<T>(
+export async function askAgentWithUsage<S extends z.ZodType>(
   systemPrompt: string,
-  schema: OutputSchema,
+  schema: S,
   prompt: string,
   model: string = JUDGE_MODEL,
   extraOptions?: AgentExtraOptions,
-): Promise<{ output: T; usage: AgentUsage }> {
+): Promise<{ output: z.infer<S>; usage: AgentUsage }> {
   const task = agentLimiter.schedule(
     async (runSignal, meta) => {
       if (runSignal.aborted) { throw createAbortError(runSignal.reason) }
@@ -249,7 +231,7 @@ export async function askAgentWithUsage<T>(
           // A structured-output call takes 2 turns when the first StructuredOutput call validates.
           // Sonnet sometimes needs a retry (4 turns), which failed at maxTurns 3.
           maxTurns: extraOptions?.maxTurns ?? 6,
-          outputFormat: { type: 'json_schema', schema },
+          outputFormat: { type: 'json_schema', schema: outputFormatSchema(schema) },
           abortController,
           env: { ...env, CLAUDE_AGENT_SDK_CLIENT_APP: 'learning-graph/0.1' },
         }
@@ -257,8 +239,6 @@ export async function askAgentWithUsage<T>(
         if (extraOptions?.allowedTools) { options.allowedTools = extraOptions.allowedTools }
         if (extraOptions?.spawnClaudeCodeProcess) { options.spawnClaudeCodeProcess = extraOptions.spawnClaudeCodeProcess }
         const run = query({ prompt, options })
-        // The span records the model, turn count, token counts and cost. When a call needs more than
-        // CLEAN_TURNS turns or fails, it also records the prompt and the transcript (see recordRetry).
         return await logfireSpan('askAgent {gen_ai.request.model}', {
           attributes: {
             'gen_ai.request.model': model,
@@ -287,11 +267,9 @@ export async function askAgentWithUsage<T>(
                   recordRetry(span, { model, subtype: message.subtype, numTurns: message.num_turns, systemPrompt, prompt, transcript })
                 }
                 if (message.subtype !== 'success') { throw new Error(`Agent call failed: ${message.subtype}`) }
-                // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK validated structured_output against `schema`; callers pick T to match that schema
-                const out = message.structured_output as T | undefined
-                if (!out) { throw new Error('Agent returned no structured output') }
+                if (message.structured_output === undefined) { throw new Error('Agent returned no structured output') }
                 return {
-                  output: out,
+                  output: schema.parse(message.structured_output),
                   usage: {
                     durationMs: message.duration_ms ?? 0,
                     costUsd: message.total_cost_usd ?? 0,
@@ -325,19 +303,16 @@ export async function askAgentWithUsage<T>(
   return task.promise
 }
 
-// One structured-output call through the Agent SDK, with no tools.
-export async function askAgent<T>(
+export async function askAgent<S extends z.ZodType>(
   systemPrompt: string,
-  schema: OutputSchema,
+  schema: S,
   prompt: string,
   model: string = JUDGE_MODEL,
   callOptions?: AgentCallOptions,
-): Promise<T> {
-  return (await askAgentWithUsage<T>(systemPrompt, schema, prompt, model, callOptions)).output
+): Promise<z.infer<S>> {
+  return (await askAgentWithUsage(systemPrompt, schema, prompt, model, callOptions)).output
 }
 
-// Where a quote appears: in the named paragraph, or failing that in any paragraph
-// of the sources. Matched with whitespace collapsed.
 export function locatePassage(paragraphId: string, rawQuote: string, sources: Array<Source>): SourcePassage | null {
   const quote = normalize(rawQuote)
   if (!quote) { return null }
@@ -357,7 +332,6 @@ export function locatePassage(paragraphId: string, rawQuote: string, sources: Ar
     : null
 }
 
-// Keep passages that locatePassage finds in the sources.
 function checkPassages(passages: RawJudgment['passages'], sources: Array<Source>) {
   const valid: Array<SourcePassage> = []
   const invalid: RawJudgment['passages'] = []

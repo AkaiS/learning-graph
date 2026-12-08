@@ -1,12 +1,5 @@
-// Journey: the phone layout in a 412x915 touch context (a Pixel 7). Search and open an
-// article, + Node, switch to Graph, tap a node (stays on Graph), selection bar Read,
-// Notes with a multi-line note, Connect two nodes, Define the edge, To do and Practice,
-// Feedback, and Back between screens. On every screen: the hidden panes are inert and
-// the page does not scroll sideways.
-// "+ Node" on "Ohm's law" starts one background Source Claim prefetch (a Claude call);
-// every other node is a Qzxv term with no article, so nothing else calls Claude.
-// Usage: node .agents/skills/verify-learning-graph/journeys/phone.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const ARTICLE = "Ohm's law"
 const SOURCE = 'Qzxv phone source'
@@ -26,7 +19,7 @@ let ok = false
 
 const nav = page.getByRole('navigation', { name: 'Screens' })
 const navItem = (name) => nav.getByRole('button', { name: new RegExp(`^${name}`) })
-const node = (term) => page.locator('.react-flow__node', { hasText: term })
+const node = (term) => graph(page).node({ term })
 const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
 
 async function checkScreen(expected, label) {
@@ -64,7 +57,7 @@ try {
   await checkScreen('reader', 'reader-empty')
 
   step(`search "${ARTICLE}" and tap the suggestion`)
-  await page.getByRole('combobox').fill(ARTICLE)
+  await page.getByRole('combobox', { name: 'Search Wikipedia' }).fill(ARTICLE)
   const option = page.getByRole('option', { name: /Ohm's law/i }).first()
   await option.waitFor({ timeout: 15000 })
   await option.tap()

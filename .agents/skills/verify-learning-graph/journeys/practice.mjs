@@ -1,9 +1,7 @@
-// Journey: fail then pass a Recall challenge in the Practice tab, and confirm the FSRS-7 card behind the review date.
-// Calls Claude (grading) and Wikipedia (the article the grader checks against).
-// Usage: node .agents/skills/verify-learning-graph/journeys/practice.mjs RUN_DIR
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const TERM = 'Photosynthesis'
 const NOTE = 'Plants, algae and cyanobacteria use light energy to turn carbon dioxide and water into sugar, releasing oxygen.'
@@ -18,15 +16,6 @@ const { page, step } = s
 const dbPath = path.join(process.argv[2], 'state/learning-graph.db')
 const card = (id) =>
   JSON.parse(execFileSync('sqlite3', ['-json', dbPath, `select * from mastery where target_id = '${id}'`], { encoding: 'utf8' }) || '[]')[0]
-const send = async (method, route, body) => {
-  const res = await fetch(`${run.API_URL}${route}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  expect(res.ok, `${method} ${route} → ${res.status}`)
-  return res.json()
-}
 
 async function answerRecall(answer, label) {
   await page.getByRole('button', { name: /^Practice/ }).click()
@@ -44,11 +33,11 @@ async function answerRecall(answer, label) {
 let ok = false
 try {
   step(`precondition (API): node "${TERM}" with its article, one note, marked understood`)
-  const node = await send('POST', '/nodes', { term: TERM, articleTitle: TERM })
-  await send('POST', `/nodes/${node.id}/notes`, { text: NOTE })
-  await send('PUT', `/nodes/${node.id}/understood`)
+  const node = await s.arrange('POST', '/nodes', { term: TERM, articleTitle: TERM })
+  await s.arrange('POST', `/nodes/${node.id}/notes`, { text: NOTE })
+  await s.arrange('PUT', `/nodes/${node.id}/understood`)
   await page.goto(run.WEB_URL)
-  await page.locator('.react-flow__node', { hasText: TERM }).waitFor()
+  await graph(page).waitNode({ term: TERM })
 
   step('1. answer the Recall challenge wrongly')
   const failLine = await answerRecall(WRONG, 'fail')
@@ -60,7 +49,7 @@ try {
   expect(failed.stage === 'untested' && failed.reps === 1 && failed.stability > 0 && failed.stability_fast > 0, 'the fail is an FSRS-7 Again review')
 
   step('precondition (API): mark understood again, as the user would after revising')
-  await send('PUT', `/nodes/${node.id}/understood`)
+  await s.arrange('PUT', `/nodes/${node.id}/understood`)
   await page.getByTitle('Back to Practice').click()
 
   step('2. answer the Recall challenge correctly')

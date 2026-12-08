@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stop the processes one verification run started and delete its disposable state.
-# Keeps RUN_DIR/evidence. Usage: stop.sh RUN_DIR
 set -uo pipefail
 run_dir="${1:?usage: stop.sh RUN_DIR}"
 state="$run_dir/state"

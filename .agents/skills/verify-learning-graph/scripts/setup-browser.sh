@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# One-time: install playwright-core into .verify-runs/.tools (outside package.json).
-# Journeys drive the installed Google Chrome (channel "chrome"), so no browser download.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 tools="$repo/.verify-runs/.tools"

@@ -10,16 +10,12 @@ import {
 
 export { normalize, SKIPPED_SECTIONS }
 
-// The readable text of a cached Parsoid article, one entry per paragraph or
-// list item. The judge reads these and must quote from them; the id is the
-// element's Parsoid id, which the reader can scroll to.
 export interface Paragraph {
   id: string
   section: string
   text: string
 }
 
-// Containers whose text is not running prose.
 export const SKIPPED_CONTAINERS = 'table, figure, .navbox, .infobox, .sidebar, .hatnote, .reflist, .mw-references-wrap, .metadata'
 
 export function articleParagraphs(html: string): Array<Paragraph> {
@@ -28,7 +24,6 @@ export function articleParagraphs(html: string): Array<Paragraph> {
   for (const el of root.querySelectorAll('p, li')) {
     const id = el.getAttribute('id')
     if (!id || el.closest(SKIPPED_CONTAINERS)) { continue }
-    // A list item that holds a nested list is covered by its own items.
     if (el.tagName === 'LI' && el.querySelector('ul, ol')) { continue }
     const section = sectionTitle(el)
     if (SKIPPED_SECTIONS.has(section.toLowerCase())) { continue }
@@ -39,10 +34,6 @@ export function articleParagraphs(html: string): Array<Paragraph> {
   return out
 }
 
-// Text as a reader sees it, minus citation markers like "[1]". Whitespace collapsed.
-// Math becomes its LaTeX source: \( ... \) inline, \[ ... \] for display math.
-// The reader (src/components/ReaderPane.tsx, findText) builds the same text
-// from the rendered page, so quotes can be found again there.
 export function elementText(el: HTMLElement): string {
   return normalize(textOf(el))
 }
@@ -71,7 +62,6 @@ function textOf(node: Node): string {
 
 // Parsoid stores each formula's LaTeX in data-mw. For a formula written inside a
 // template, data-mw is on a wrapper element that shares the formula's about id.
-// src/lib/cleanArticle.ts reads it the same way.
 export function mathSource(el: HTMLElement): string | null {
   let holder: HTMLElement | null = el
   const about = el.getAttribute('about')

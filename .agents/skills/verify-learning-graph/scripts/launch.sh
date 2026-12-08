@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Start an isolated Learning Graph instance (API + Vite) on a fresh SQLite file.
-# Usage: launch.sh [RUN_ID]   (default RUN_ID: verify-<epoch>)
-# Env:   VERIFY_API_PORT (default 3101), VERIFY_WEB_PORT (default 5273)
-# Prints the run directory on the last line. Exits non-zero if not ready in 60 s.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 run_id="${1:-verify-$(date +%s)}"

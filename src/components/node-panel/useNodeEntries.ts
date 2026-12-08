@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { EntryKind, Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
@@ -7,8 +7,6 @@ import { errorMessage } from '../../../shared/errorMessage'
 export type Entries = Record<EntryKind, Array<NodeEntry>>
 type EntriesUpdate = (e: Entries) => Entries
 
-// The mounted list for each node id. A judge, answer, delete or quick-note call can finish
-// while the panel is mounted or after the user left the node and came back.
 const shownLists = new Map<string, (update: EntriesUpdate) => void>()
 
 function updateShown(nodeId: string, update: EntriesUpdate) {
@@ -35,8 +33,6 @@ function triggerCheckNote(
   )
 }
 
-// Saves a Note from outside NodePanel (mobile reader quick-note), keeping any mounted
-// NodePanel list in sync and starting its background Note Judgment.
 export async function saveQuickNote({
   nodeId,
   text,
@@ -63,13 +59,11 @@ interface Options {
   onNotesChanged: () => void
 }
 
-// The selected node's notes and questions, loaded once per mount.
 export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Options) {
   const [entries, setEntries] = useState<Entries>({ notes: [], questions: [] })
   const [error, setError] = useState<string | null>(null)
   const checks = useChecks()
   const listRef = useRef<HTMLDivElement>(null)
-  // The entry saved last, scrolled into view once it renders.
   const savedId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -80,9 +74,12 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     savedId.current = null
   }, [entries])
 
+  const listEntries = useEffectEvent((id: string) =>
+    Promise.all([api.listEntries('notes', id, activeDomainId), api.listEntries('questions', id)]),
+  )
+
   useEffect(() => {
     let cancelled = false
-    // Updates that arrive before the list loads, applied onto the loaded list.
     let pending: Array<EntriesUpdate> | null = []
     const receive = (update: EntriesUpdate) => (pending ? pending.push(update) : setEntries(update))
     shownLists.set(nodeId, receive)
@@ -91,7 +88,7 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
       pending = null
       setEntries(updates.reduce((e, update) => update(e), loaded))
     }
-    Promise.all([api.listEntries('notes', nodeId, activeDomainId), api.listEntries('questions', nodeId)])
+    listEntries(nodeId)
       .then(([notes, questions]) => !cancelled && flush({ notes, questions }))
       .catch((error_: unknown) => {
         if (cancelled) { return }
@@ -102,7 +99,7 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
       cancelled = true
       if (shownLists.get(nodeId) === receive) { shownLists.delete(nodeId) }
     }
-  }, [nodeId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nodeId])
 
   function checkNote(id: string) {
     triggerCheckNote(nodeId, id, onNotesChanged)
@@ -120,7 +117,6 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     )
   }
 
-  // Resolves true once the entry is saved, so the caller can clear its draft.
   async function save(kind: EntryKind, text: string) {
     try {
       const created = await api.createEntry(

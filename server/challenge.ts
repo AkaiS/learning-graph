@@ -1,18 +1,13 @@
+import { z } from 'zod'
 import type { ChallengeMode, SourcePassage, Verdict } from '../shared/types.ts'
 import { createAbortError } from './agentLimiter.ts'
 import { askAgent, judge, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
 import type { Source } from './judge.ts'
 
-// What a challenge is about: a node, or an edge between two nodes.
 export interface ChallengeSubject {
-  // "Voltage", or "Coulomb → Ampere" for an edge.
   label: string
-  // For an edge: the two node names.
   pair: [string, string] | null
-  // The user's own notes on it: notes, or the edge definition.
   notes: Array<string>
-  // Quotes the user has already worked from (judge Source Passages, past challenges).
-  // apply challenges pick a passage outside these.
   usedQuotes: Array<string>
   articleTitles: Array<string>
 }
@@ -50,16 +45,11 @@ Rules:
 - Never ban common words ("the", "is", "thing", "move") or whole sentences.
 - Lowercase, base form ("potential", not "potentials").`
 
-const ARTICULATE_SCHEMA = {
-  type: 'object',
-  properties: { bannedWords: { type: 'array', items: { type: 'string' } } },
-  required: ['bannedWords'],
-  additionalProperties: false,
-}
+const ARTICULATE_SCHEMA = z.object({ bannedWords: z.array(z.string()) })
 
 async function writeArticulate(s: ChallengeSubject, signal?: AbortSignal): Promise<WrittenChallenge> {
   const about = s.pair ? `The relationship from "${s.pair[0]}" to "${s.pair[1]}"` : `The concept "${s.label}"`
-  const out = await askAgent<{ bannedWords: Array<string> }>(
+  const out = await askAgent(
     ARTICULATE_SYSTEM,
     ARTICULATE_SCHEMA,
     `${about}.\n\n<notes>\n${s.notes.join('\n')}\n</notes>`,
@@ -90,16 +80,7 @@ Rules:
 - Copy the passage exactly, character for character, from that one paragraph, and give the paragraph's id (for example "mwCw"). Copy at least one full sentence.
 - Math in the article appears as \\( ... \\) or \\[ ... \\]. Write any math in your question the same way.`
 
-const APPLY_SCHEMA = {
-  type: 'object',
-  properties: {
-    paragraphId: { type: 'string' },
-    quote: { type: 'string' },
-    question: { type: 'string' },
-  },
-  required: ['paragraphId', 'quote', 'question'],
-  additionalProperties: false,
-}
+const APPLY_SCHEMA = z.object({ paragraphId: z.string(), quote: z.string(), question: z.string() })
 
 async function writeApply(s: ChallengeSubject, signal?: AbortSignal): Promise<WrittenChallenge> {
   const sources = withoutUsedParagraphs(await loadSources(s.articleTitles), s.usedQuotes)
@@ -111,7 +92,7 @@ async function writeApply(s: ChallengeSubject, signal?: AbortSignal): Promise<Wr
   const prompt = `${about}\n\n${sources.map(renderSource).join('\n\n')}`
   let feedback = ''
   for (let attempt = 0; attempt < 2; attempt++) {
-    const out = await askAgent<{ paragraphId: string; quote: string; question: string }>(
+    const out = await askAgent(
       APPLY_SYSTEM,
       APPLY_SCHEMA,
       prompt + feedback,
@@ -125,8 +106,6 @@ async function writeApply(s: ChallengeSubject, signal?: AbortSignal): Promise<Wr
   throw new Error('Could not write a scenario from a passage in the article')
 }
 
-// Drop paragraphs the user has already quoted or been shown, so the scenario
-// tests something they have not written down.
 function withoutUsedParagraphs(sources: Array<Source>, usedQuotes: Array<string>): Array<Source> {
   const used = usedQuotes.flatMap((q) => {
     const quote = q.replaceAll(/\s+/g, ' ').trim()
@@ -163,7 +142,6 @@ export async function gradeAnswer(
   }
 }
 
-// Whole-word match, ignoring case, allowing simple endings ("charge" matches "charges", "charged").
 export function containsWord(text: string, word: string): boolean {
   const escaped = word.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`).replaceAll(/\s+/g, String.raw`\s+`)
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?:s|es|ed|d|ing)?(?![\\p{L}\\p{N}])`, 'iu').test(text)

@@ -1,7 +1,3 @@
-// Domains: a center node and its member nodes (CONTEXT.md, Domain). A node's
-// series are the subjects named in its article's "Part of a series on" sidebars;
-// a member whose series leave out the domain's center is a boundary node.
-
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import type { Domain } from '../shared/types.ts'
@@ -26,7 +22,6 @@ export function articleSeries(html: string): Array<string> {
 
 const seriesCache = new Map<string, { fetchedAt: string; series: Array<string> }>()
 
-// Series of a cached article. Empty when the article is not cached or has no sidebar.
 function seriesOf(articleTitle: string | null): Array<string> {
   if (!articleTitle) { return [] }
   const title = normalizeTitle(articleTitle)
@@ -71,8 +66,6 @@ export function listDomains(): Array<Domain> {
     })
 }
 
-// The center plus every node whose article is part of the center's series.
-// Returns null when the center node does not exist or is already a domain's center.
 export function createDomain(centerId: string): Domain | null {
   const center = db.select().from(nodes).where(eq(nodes.id, centerId)).get()
   if (!center) { return null }
@@ -101,7 +94,6 @@ export function addMember(domainId: string, nodeId: string) {
   db.insert(domainMembers).values({ domainId, nodeId }).onConflictDoNothing().run()
 }
 
-// The center cannot leave its own domain. Returns false when nodeId is the center.
 export function removeMember(domainId: string, nodeId: string): boolean {
   const d = db.select().from(domains).where(eq(domains.id, domainId)).get()
   if (d?.centerNodeId === nodeId) { return false }
@@ -111,7 +103,6 @@ export function removeMember(domainId: string, nodeId: string): boolean {
   return true
 }
 
-// Domain ids by node id. Nodes in no domain are absent.
 export function nodeDomains(): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
   for (const m of db.select().from(domainMembers).all()) {
@@ -120,7 +111,6 @@ export function nodeDomains(): Map<string, Set<string>> {
   return out
 }
 
-// Whether find prerequisites compares two nodes: they share a domain, or either is in none.
 export function shareDomain(of: Map<string, Set<string>>, x: string, y: string): boolean {
   const a = of.get(x)
   const b = of.get(y)

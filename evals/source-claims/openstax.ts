@@ -22,8 +22,8 @@ export interface OpenStaxBook {
 export interface OpenStaxTocEntry {
   chapterNumber: number
   chapterTitle: string
-  sectionNumber: string // e.g. "5.1" (or "5.0" for chapter intro)
-  moduleId: string      // e.g. "m58268"
+  sectionNumber: string
+  moduleId: string
 }
 
 export interface OpenStaxParagraph {
@@ -59,7 +59,6 @@ async function fetchCached(book: OpenStaxBook, relPath: string, refresh = false)
   return body
 }
 
-// Parse a CNXML collection file into chapter/section -> moduleId entries.
 export async function loadToc(book: OpenStaxBook = DEFAULT_BOOK, refresh = false): Promise<Array<OpenStaxTocEntry>> {
   const xml = await fetchCached(book, `collections/${book.collection}`, refresh)
   const root = parse(xml)
@@ -91,7 +90,6 @@ export async function loadToc(book: OpenStaxBook = DEFAULT_BOOK, refresh = false
   return out
 }
 
-// Fetch and parse one OpenStax module by section number (e.g. "5.1") or moduleId (e.g. "m58268").
 export async function loadSection(
   sectionOrModuleId: string,
   book: OpenStaxBook = DEFAULT_BOOK,
@@ -115,7 +113,6 @@ export async function loadSection(
   }
 }
 
-// Extract readable prose paragraphs from CNXML, skipping worked examples, exercises, and figures.
 export interface ParsedCnxml {
   title: string
   paragraphs: Array<OpenStaxParagraph>
@@ -132,7 +129,6 @@ export function parseCnxml(cnxml: string): ParsedCnxml {
 
   for (const el of content.querySelectorAll('para, item, equation')) {
     if (el.closest('example, exercise, problem, solution, figure, media, table, footnote')) { continue }
-    // Skip interactive/check-your-understanding callout notes.
     const note = el.closest('note')
     if (note) {
       const cls = (note.getAttribute('class') ?? '').toLowerCase()
@@ -167,7 +163,6 @@ function isElement(node: Node): node is HTMLElement {
   return node.nodeType === NodeType.ELEMENT_NODE
 }
 
-// Flatten CNXML inline markup (including MathML) into clean readable text.
 function cnxmlText(node: Node): string {
   if (isText(node)) { return node.text }
   if (!isElement(node)) { return '' }
@@ -194,7 +189,6 @@ export function renderOpenStaxSection(s: OpenStaxSection, maxChars = 40_000): st
   return `<openstax section="${s.sectionNumber}" title="${s.title}" module="${s.moduleId}">${lines.join('\n')}\n</openstax>`
 }
 
-// CLI: npx tsx evals/source-claims/openstax.ts [--list | 5.1] [--refresh]
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   const args = process.argv.slice(2)
   const refresh = args.includes('--refresh')

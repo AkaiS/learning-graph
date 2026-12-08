@@ -20,9 +20,6 @@ function isElement(node: Node): node is HTMLElement {
   return node.nodeType === NodeType.ELEMENT_NODE
 }
 
-// Mirrors src/lib/cleanArticle.ts (renderMath) + src/components/ReaderPane.tsx (findText)
-// on the same Parsoid HTML so any drift in math parsing, formatting, citation stripping,
-// or whitespace normalization between server and reader fails this test.
 function readerSearchText(parsoidHtml: string, paragraphId: string): string {
   const root = parse(parsoidHtml)
   for (const el of root.querySelectorAll('math')) {

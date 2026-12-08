@@ -23,7 +23,6 @@ await test('one-sided lead definition with non-contradicting references picks pr
 })
 
 await test('one-sided lead definition contradicted by reverse references is rejected', () => {
-  // Umbrella article mentions subtopic in lead, but subtopic references umbrella much more.
   assert.equal(candidateDirection(pair({ defBToA: 'Software development includes testing.', refsBToA: 2, refsAToB: 17 })), null)
 })
 

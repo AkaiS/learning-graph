@@ -3,23 +3,20 @@ import { api } from '@/api'
 import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite } from '@/api'
 import { errorMessage } from '../../shared/errorMessage'
 
-// "nodeId:articleTitle" for every node with an article.
 function articleKeys(ns: Array<GraphNode>) {
   return new Set(ns.flatMap((n) => (n.articleTitle ? [`${n.id}:${n.articleTitle}`] : [])))
 }
 
-// True when a node in next has an article it did not have in prev.
 export function hasNewArticle(prev: Array<GraphNode>, next: Array<GraphNode>) {
   const known = articleKeys(prev)
   return [...articleKeys(next)].some((k) => !known.has(k))
 }
 
-// Owns the graph as the server stores it and every call that changes it.
-// onDomainsLoaded runs once the first graph load has set the domains.
 export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) {
   const [nodes, setNodes] = useState<Array<GraphNode>>([])
   const [edges, setEdges] = useState<Array<GraphEdge>>([])
   const [domains, setDomains] = useState<Array<Domain>>([])
+  const [loaded, setLoaded] = useState(false)
   const [practice, setPractice] = useState<Practice | null>(null)
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
@@ -39,7 +36,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
 
   const refreshPractice = useCallback(() => {
     api.getPractice().then(setPractice, (error_: unknown) => setError(errorMessage(error_)))
-    // A failed challenge clears Marked Understood on the server.
     api.getGraph().then(
       (g) => {
         const understood = new Map(g.nodes.map((n) => [n.id, n.understoodAt]))
@@ -49,9 +45,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     )
   }, [])
 
-  // Judges up to 20 node pairs, so it can run for minutes. Kept here, not in NodePanel,
-  // so the result lands even if the panel is closed meanwhile. Calls can overlap
-  // (the server merges them), so busy counts the calls in flight.
   const prerequisiteCalls = useRef(0)
   const suggestPrerequisites = useCallback(async () => {
     prerequisiteCalls.current++
@@ -66,8 +59,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     }
   }, [])
 
-  // Asks the server for edges between nodes whose articles link to each other.
-  // The server also links nodes that have no article yet, so it returns every node.
   const syncEdges = useCallback(async () => {
     const result = await api.suggestEdges()
     setNodes(result.nodes)
@@ -81,6 +72,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       setNodes(g.nodes)
       setEdges(g.edges)
       setDomains(g.domains)
+      setLoaded(true)
       onDomainsLoaded(g.domains)
       if (hasNewArticle(g.nodes, await syncEdges())) { void suggestPrerequisites() }
       refreshPractice()
@@ -157,7 +149,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     })
   }
 
-  // Links the node to the top Wikipedia search result for its name.
   function resolveNodeArticle(node: GraphNode, onLinked: (articleTitle: string) => void) {
     void run(async () => {
       const [top] = await api.searchTitles(node.term)
@@ -180,8 +171,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     })
   }
 
-  // Runs an Understanding Check. Kept here, not in NodePanel, so the result lands even if the
-  // panel unmounts meanwhile. A call for a node that has one in flight is ignored.
   const understandingChecksInFlight = useRef(new Map<string, AbortController>())
   useEffect(() => {
     const inflight = understandingChecksInFlight.current
@@ -201,7 +190,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       if (controller.signal.aborted) { return }
       const check = result.gaps.length === 0 ? null : result
       setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, lastUnderstandingCheck: check } : n)))
-      // markUnderstood refreshes practice once Marked Understood is stored.
       if (check) { refreshPractice() }
       else { markUnderstood(id, true) }
     } catch (error_) {
@@ -257,7 +245,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     })
   }
 
-  // Removes the domain only; its nodes and edges stay. onDeleted gets the domains left.
   function deleteDomain(id: string, onDeleted: (rest: Array<Domain>) => void) {
     void run(async () => {
       await api.deleteDomain(id)
@@ -278,6 +265,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   }
 
   return {
+    loaded,
     nodes,
     edges,
     domains,

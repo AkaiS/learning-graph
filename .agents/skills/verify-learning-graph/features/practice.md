@@ -11,13 +11,13 @@ A node that has a note and is Marked Understood appears in the bottom `Practice`
 
 ## How to get to it (user POV)
 
-- Write a note on a node that has a Wikipedia article, then use `I understand this` (or `Mark understood anyway` after the check) in the Selection tab.
+- Write a note on a node that has a Wikipedia article, then use `Check understanding` (or `Mark understood anyway` after the check) in the Selection tab.
 - Click the `Practice (N)` tab, then the node under `Ready for a challenge`.
 - Type in `Your answer, from memory`, click `Submit`, and use `Back to Practice` to return to the queue.
 
 ## Driving it with Playwright
 
-Preconditions, arranged through the API because `I understand this` starts its own Claude check:
+Preconditions, arranged through the API so the run skips the `Check understanding` step. `POST /api/nodes/:id/notes` on a node with an article still starts a background understanding check (`prefetchUnderstandingCheck`), which calls Claude:
 
 - `POST /api/nodes` with `{ term: 'Photosynthesis', articleTitle: 'Photosynthesis' }`, `POST /api/nodes/:id/notes` with a note, and `PUT /api/nodes/:id/understood`. Repeat the `PUT` after a failed challenge.
 
@@ -29,6 +29,7 @@ Steps (`journeys/practice.mjs`):
 
 ## Gotchas
 
-- Each grade is a real Claude call (about 5 s each), plus Wikipedia fetches for the article. A Qzxv node has no article, so it cannot be graded.
+- Each grade is a real Claude call (about 5 s each), plus Wikipedia fetches for the article. The note in the preconditions adds one background understanding check. A Qzxv node has no article, so it cannot be graded.
+- The graph side of Practice (node colour per `NodeStatus`, the `Recalled` `StageBadge`) is checked without Claude by `journeys/graph-styles.mjs`. See [graph.md](./graph.md).
 - The grader decides pass or fail. A clearly wrong answer and a textbook answer keep the journey stable.
 - The card fields are only in SQLite. `GET /api/practice` exposes `stage`, `held` and `dueAt`.

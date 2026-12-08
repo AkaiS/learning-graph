@@ -1,8 +1,3 @@
-// Prerequisite edges: "A is a prerequisite of B".
-// suggestPrerequisites() computes prerequisite edges deterministically from the
-// cached articles using lead-sentence definitions, Introduction mentions, and
-// reference asymmetry, then breaks cycles and marks transitively implied edges.
-
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { warning } from '@pydantic/logfire-node'
@@ -18,45 +13,32 @@ import { getArticle, resolveRedirects } from './wikipedia.ts'
 
 type Row = typeof prerequisites.$inferSelect
 type NodeRow = typeof nodes.$inferSelect
-// A node with a linked article; only these are compared.
 type LinkedNode = NodeRow & { articleTitle: string }
 
-// What one node's article says about the other nodes.
 interface ArticleFacts {
   node: LinkedNode
   title: string
   revision: number | null
-  // Display title (after redirect resolution) -> body link count.
   links: Map<string, number>
-  // Display title (after redirect resolution) -> Introduction link count.
   introLinks: Map<string, number>
-  // Display title -> first Introduction sentence + paragraph id that links it.
   introTargets: Map<string, IntroTarget>
   introParagraphs: Array<IntroParagraph>
-  // Display title -> lead sentence that links it.
   leadLinks: Map<string, string>
   leadSentences: Array<string>
-  // Introduction text, lowercased, for counting mentions.
   introText: string
-  // Body text, lowercased, for counting mentions.
   text: string
-  // Multi-word names of this node, lowercased.
   terms: Array<string>
 }
 
-// The two directions' signals for an unordered pair.
 interface PairSignals {
   a: ArticleFacts
   b: ArticleFacts
   aId: string
   bId: string
-  // References to a in b's article (a is upstream of b), and the reverse.
   refsBToA: number
   refsAToB: number
-  // References to a in b's Introduction, and the reverse.
   introBToA: number
   introAToB: number
-  // b's lead sentence that mentions a, and the reverse.
   defBToA: string | null
   defAToB: string | null
 }
@@ -65,9 +47,6 @@ type SuggestResult = { rows: Array<Prerequisite> }
 let current: Promise<SuggestResult> | null = null
 let next: Promise<SuggestResult> | null = null
 
-// One run at a time. A request during a run gets a single follow-up run, shared by
-// every request that arrives before it starts, so a burst of new articles costs
-// at most one extra run.
 export function schedulePrerequisites(): Promise<SuggestResult> {
   if (!current) {
     current = suggestPrerequisites().finally(() => {
@@ -86,8 +65,6 @@ export function schedulePrerequisites(): Promise<SuggestResult> {
 
 export async function suggestPrerequisites(): Promise<SuggestResult> {
   const loaded = await loadFacts()
-  // Filter to nodes still present after awaiting loadFacts(), so a delete mid-load
-  // cannot cause a foreign-key error partway through the write loop.
   const live = new Set(db.select({ id: nodes.id }).from(nodes).all().map((n) => n.id))
   const facts = loaded.filter((f) => live.has(f.node.id))
 
@@ -95,7 +72,6 @@ export async function suggestPrerequisites(): Promise<SuggestResult> {
   const pairs = new Map<string, PairSignals>()
   for (let i = 0; i < facts.length; i++) {
     for (let j = i + 1; j < facts.length; j++) {
-      // Only nodes that share a domain are compared (a node in no domain is compared with all).
       if (!shareDomain(domainsOf, facts[i].node.id, facts[j].node.id)) { continue }
       const s = signals(facts[i], facts[j], facts)
       pairs.set(pairKey(s.a.node.id, s.b.node.id), s)
@@ -171,7 +147,6 @@ export function listPrerequisites(): Array<Prerequisite> {
     }))
 }
 
-// The user disagrees: 'dismiss' hides the row for good, 'flip' reverses it.
 export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boolean {
   const row = db.select().from(prerequisites).where(eq(prerequisites.id, id)).get()
   if (!row) { return false }
@@ -195,9 +170,6 @@ export function labelPrerequisite(id: string, action: 'dismiss' | 'flip'): boole
   return true
 }
 
-// Length of the longest chain of confirmed prerequisites above each node. Nodes
-// with no confirmed prerequisite are absent (depth 0). settleGraph keeps the
-// confirmed edges acyclic, so the walk ends.
 export function prerequisiteDepth(): Map<string, number> {
   const confirmed = db.select().from(prerequisites).where(eq(prerequisites.status, 'confirmed')).all()
   const parents = new Map<string, Array<string>>()
@@ -217,8 +189,6 @@ export function prerequisiteDepth(): Map<string, number> {
   return depth
 }
 
-// ---- Facts per article ----
-
 async function loadFacts(): Promise<Array<ArticleFacts>> {
   const out: Array<ArticleFacts> = []
   for (const row of db.select().from(nodes).all()) {
@@ -233,12 +203,8 @@ async function loadFacts(): Promise<Array<ArticleFacts>> {
     }
     if (!article) { continue }
     const stats = linkStats(article.html)
-    let resolved = new Map<string, string>()
-    try {
-      resolved = await resolveRedirects([...stats.counts].flatMap(([t, v]) => (v.redirect ? [t] : [])))
-    } catch {
-      /* lookup unavailable; redirect links count under their redirect title this pass */
-    }
+    const resolved = await resolveRedirects([...stats.counts].flatMap(([t, v]) => (v.redirect ? [t] : [])))
+      .catch(() => new Map<string, string>())
     const canonical = (t: string) => resolved.get(t) ?? t
     const links = new Map<string, number>()
     for (const [t, v] of stats.counts) { links.set(canonical(t), (links.get(canonical(t)) ?? 0) + v.count) }
@@ -277,8 +243,6 @@ async function loadFacts(): Promise<Array<ArticleFacts>> {
   return out
 }
 
-// Multi-word names only: "Work (physics)" gives nothing, "Electric potential" gives
-// "electric potential". Single words like "work" or "current" are ordinary English.
 function mentionTerms(node: NodeRow, articleTitle: string): Array<string> {
   const names = [node.term, displayTitle(articleTitle)].map((n) =>
     n
@@ -289,9 +253,6 @@ function mentionTerms(node: NodeRow, articleTitle: string): Array<string> {
   return [...new Set(names)].filter((n) => n.split(/\s+/).length >= 2)
 }
 
-// Whole-phrase matches of `of`'s names in `sourceText`. Longer node names that
-// contain the phrase are masked first, so "electric potential energy" does not
-// count as a mention of "electric potential".
 function mentions(of: ArticleFacts, sourceText: string, all: Array<ArticleFacts>): number {
   let total = 0
   for (const term of of.terms) {
@@ -310,8 +271,6 @@ function phrase(term: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${term.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\\p{L}\\p{N}])`, 'giu')
 }
 
-// ---- Signals and heuristic direction ----
-
 function signals(a: ArticleFacts, b: ArticleFacts, all: Array<ArticleFacts>): PairSignals {
   return {
     a,
@@ -327,14 +286,12 @@ function signals(a: ArticleFacts, b: ArticleFacts, all: Array<ArticleFacts>): Pa
   }
 }
 
-// The lead sentence of `in_` that links or mentions `of`.
 function definition(of: ArticleFacts, in_: ArticleFacts): string | null {
   const linked = in_.leadLinks.get(of.title)
   if (linked) { return linked }
   return in_.leadSentences.find((s) => of.terms.some((t) => phrase(t).test(s))) ?? null
 }
 
-// Deterministic Grounding Span from `dep`'s Introduction pointing at `pre`.
 function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<SourcePassage> {
   const linked = dep.introTargets.get(pre.title)
   if (linked?.paragraphId) {
@@ -350,7 +307,6 @@ function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<SourcePassage
   return []
 }
 
-// Row values for the pair pointing prerequisiteId -> the other node.
 function directed(s: PairSignals, prerequisiteId: string) {
   const aFirst = prerequisiteId === s.a.node.id
   const pre = aFirst ? s.a : s.b
@@ -379,14 +335,11 @@ function pairKey(x: string, y: string): string {
   return [x, y].sort().join(':')
 }
 
-// ---- Cycles and redundant edges ----
-
 export function settleGraph() {
   db.transaction((tx) => {
     tx.update(prerequisites).set({ status: 'confirmed' }).where(eq(prerequisites.status, 'implied')).run()
     let confirmed = tx.select().from(prerequisites).where(eq(prerequisites.status, 'confirmed')).all()
 
-    // Break each cycle at its weakest edge. User-flipped edges are kept when possible.
     for (let cycle = findCycle(confirmed); cycle; cycle = findCycle(confirmed)) {
       const weakest = [...cycle].sort((p, q) => weight(p) - weight(q))[0]
       warning('prerequisite cycle: {cycle}; returning {pairKey} to candidate', {
@@ -397,7 +350,6 @@ export function settleGraph() {
       confirmed = confirmed.filter((r) => r.id !== weakest.id)
     }
 
-    // Transitive reduction: an edge is implied when another path connects its ends.
     for (const edge of confirmed) {
       if (reachable(edge.prerequisiteId, edge.dependentId, confirmed, edge.id)) {
         tx.update(prerequisites).set({ status: 'implied' }).where(eq(prerequisites.id, edge.id)).run()

@@ -7,7 +7,7 @@ import {
   PlusIcon,
   RefreshCwIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { Article, Domain, GraphNode } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
@@ -18,11 +18,31 @@ import { TitleSearch } from '@/components/TitleSearch'
 import { saveQuickNote } from '@/components/node-panel/useNodeEntries'
 import { Button } from '@/components/ui/button'
 import { cleanArticle } from '@/lib/cleanArticle'
+import {
+  clearDraft,
+  loadArticleScroll,
+  loadDraft,
+  loadReaderHistory,
+  saveArticleScroll,
+  saveDraft,
+  saveLastArticle,
+  saveReaderHistory,
+  subscribePageHide,
+} from '@/lib/persistence'
+import type { ReaderHistoryEntry, ReaderHistoryState } from '@/lib/persistence'
+import type { HistoryMode, NavKind } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { formatMath, normalize } from '../../shared/articleText'
 import { errorMessage } from '../../shared/errorMessage'
 
-const LAST_ARTICLE_KEY = 'lg:lastArticle'
+const QUICK_NOTE_DRAFT_KEY = 'quickNote'
+
+export interface ReaderScrollTarget {
+  nonce: number
+  title: string
+  fragment?: string
+  highlight?: { quote: string; paragraphId?: string }
+}
 
 export interface MobileReaderConfig {
   active: boolean
@@ -39,52 +59,131 @@ export interface MobileReaderConfig {
 }
 
 interface Props {
-  // Bumped by the parent to load an article (e.g. "open source" on an explanation),
-  // optionally scrolling to and highlighting a quoted passage in it.
-  openRequest: { title: string; nonce: number; highlight?: { quote: string; paragraphId?: string } } | null
+  articleTitle: string | null
+  navId: number
+  navKind: NavKind
+  navSeq: number
+  scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
   onAddArticleNode: (title: string) => void
   onSelectNode: (id: string) => void
-  onArticleChange: (title: string | null) => void
+  onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
+  onCanonicalArticle: (title: string) => void
+  onStepBrowserHistory: (delta: number) => void
   phone: boolean
-  // Phone-only unified Chrome bar, ⋮ menu, Whisper Pill and keyboard-docked quick note composer.
   mobile?: MobileReaderConfig
 }
 
-interface HistoryEntry {
+interface PendingScroll {
   title: string
-  scrollTop: number
+  restoreTop: number
+  fragment?: string
+  highlight?: { quote: string; paragraphId?: string }
 }
 
-type Navigation =
-  | { kind: 'push'; fragment?: string; highlight?: { quote: string; paragraphId?: string } }
-  | { kind: 'replace' }
-  | { kind: 'jump'; index: number }
+type LoadState =
+  | { status: 'idle' }
+  | { status: 'loaded'; requestedTitle: string; article: Article }
+  | { status: 'error'; requestedTitle: string; error: string }
 
-export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode, onArticleChange, phone, mobile }: Props) {
-  const [article, setArticle] = useState<Article | null>(null)
-  const [history, setHistory] = useState<Array<HistoryEntry>>([])
-  const [index, setIndex] = useState(-1)
-  const [error, setError] = useState<string | null>(null)
-  // The title load() is fetching, shown in the search box and the article area until it arrives.
-  const [loadingTitle, setLoadingTitle] = useState<string | null>(null)
-  const loading = loadingTitle !== null
+function matchesLoadState(title: string | null, state: LoadState): boolean {
+  if (!title || state.status === 'idle') { return false }
+  const needle = title.toLowerCase()
+  if (state.requestedTitle.toLowerCase() === needle) { return true }
+  return state.status === 'loaded' && state.article.title.toLowerCase() === needle
+}
+
+export function ReaderPane({
+  articleTitle,
+  navId,
+  navKind,
+  navSeq,
+  scrollTarget,
+  nodes,
+  onAddArticleNode,
+  onSelectNode,
+  onNavigateArticle,
+  onCanonicalArticle,
+  onStepBrowserHistory,
+  phone,
+  mobile,
+}: Props) {
+  const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
+  const [historyState, setHistoryState] = useState<ReaderHistoryState>(() => loadReaderHistory())
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
-  // Mobile quick-note state: scroll-tucked Whisper Pill, persistent draft, and background save status.
   const [pillTucked, setPillTucked] = useState(false)
-  const [quickDraft, setQuickDraft] = useState('')
+  const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError, setQuickError] = useState<string | null>(null)
   const [quickStatus, setQuickStatus] = useState<{ text: string; nodeId?: string } | null>(null)
+
+  const settled = matchesLoadState(articleTitle, loadState)
+  const article = settled && loadState.status === 'loaded' ? loadState.article : null
+  const error = settled && loadState.status === 'error' ? loadState.error : null
+  const loadingTitle = articleTitle && !settled ? articleTitle : null
+  const loading = loadingTitle !== null
+
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const pendingScrollRef = useRef<PendingScroll | null>(null)
   const lastScrollTop = useRef(0)
+  const lastKnownScrollRef = useRef<{ title: string; top: number } | null>(null)
   const scrollPauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const proseTapStart = useRef<{ x: number; y: number } | null>(null)
+  const appliedTargetNonce = useRef<number>(-1)
+  const jumpTargetRef = useRef<{ index: number } | null>(null)
+  const fetchSeqRef = useRef(0)
 
+  const historyRef = useRef(historyState)
+  const articleRef = useRef(article)
+  const loadStateRef = useRef(loadState)
+  const phoneRef = useRef(phone)
+  useLayoutEffect(() => {
+    historyRef.current = historyState
+    articleRef.current = article
+    loadStateRef.current = loadState
+    phoneRef.current = phone
+  })
+
+  const { entries: history, index } = historyState
   const composerOpen = !!mobile?.composerOpen && !!article
+
+  useEffect(() => {
+    saveDraft(QUICK_NOTE_DRAFT_KEY, quickDraft)
+  }, [quickDraft])
+
+  const commitHistory = useCallback((next: ReaderHistoryState) => {
+    historyRef.current = next
+    setHistoryState(next)
+    saveReaderHistory(next)
+  }, [])
+
+  const flushScroll = useCallback(() => {
+    clearTimeout(scrollSaveTimer.current)
+    const currentArticle = articleRef.current
+    const scroller = scrollRef.current
+    const snapshot =
+      currentArticle && scroller
+        ? { title: currentArticle.title, top: scroller.scrollTop }
+        : lastKnownScrollRef.current
+    if (!snapshot) { return }
+    saveArticleScroll(snapshot.title, snapshot.top)
+    const h = historyRef.current
+    if (
+      h.index >= 0 &&
+      h.index < h.entries.length &&
+      h.entries[h.index].title === snapshot.title &&
+      h.entries[h.index].scrollTop !== snapshot.top
+    ) {
+      const updatedEntries = h.entries.map((entry, i) => (i === h.index ? { ...entry, scrollTop: snapshot.top } : entry))
+      const updated = { entries: updatedEntries, index: h.index }
+      historyRef.current = updated
+      saveReaderHistory(updated)
+    }
+  }, [])
 
   function showQuickStatus(text: string, nodeId?: string) {
     clearTimeout(statusTimer.current)
@@ -94,35 +193,45 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
 
   useEffect(() => () => {
     clearTimeout(scrollPauseTimer.current)
+    clearTimeout(scrollSaveTimer.current)
     clearTimeout(statusTimer.current)
   }, [])
 
-  // Passive scroll listener for mobile Whisper Pill tuck/bloom physics.
+  useEffect(() => subscribePageHide(flushScroll), [flushScroll])
+
   useEffect(() => {
-    if (!phone || !mobile) { return }
     const scroller = scrollRef.current
     if (!scroller) { return }
     const onScroll = () => {
       const top = scroller.scrollTop
-      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-      const delta = top - lastScrollTop.current
-      lastScrollTop.current = top
-      clearTimeout(scrollPauseTimer.current)
-      if (top < 24 || maxScroll - top < 32) {
-        setPillTucked(false)
-      } else if (delta > 8) {
-        setPillTucked(true)
-      } else if (delta < -8) {
-        setPillTucked(false)
+      if (articleRef.current) {
+        lastKnownScrollRef.current = { title: articleRef.current.title, top }
       }
-      scrollPauseTimer.current = setTimeout(() => setPillTucked(false), 900)
+      clearTimeout(scrollSaveTimer.current)
+      scrollSaveTimer.current = setTimeout(flushScroll, 150)
+
+      if (phone && mobile) {
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        const delta = top - lastScrollTop.current
+        lastScrollTop.current = top
+        clearTimeout(scrollPauseTimer.current)
+        if (top < 24 || maxScroll - top < 32) {
+          setPillTucked(false)
+        } else if (delta > 8) {
+          setPillTucked(true)
+        } else if (delta < -8) {
+          setPillTucked(false)
+        }
+        scrollPauseTimer.current = setTimeout(() => setPillTucked(false), 900)
+      }
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       scroller.removeEventListener('scroll', onScroll)
       clearTimeout(scrollPauseTimer.current)
+      clearTimeout(scrollSaveTimer.current)
     }
-  }, [phone, mobile])
+  }, [phone, mobile, flushScroll])
 
   async function handleSaveQuickNote(target: QuickNoteTarget, text: string) {
     if (!mobile) { return }
@@ -148,6 +257,7 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
           showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeId)
         },
       })
+      clearDraft(QUICK_NOTE_DRAFT_KEY)
       setQuickDraft('')
       mobile.onComposerOpenChange(false)
       showQuickStatus(createdNodeTerm ? `Added “${createdNodeTerm}” · Checking…` : 'Note saved · Checking…')
@@ -158,51 +268,157 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
     }
   }
 
-  async function load(title: string, nav: Navigation) {
-    if (!title.trim()) { return }
-    // Remember where we were in the current article before leaving it.
-    const scrollTop = scrollRef.current?.scrollTop ?? 0
-    setLoadingTitle(title)
-    setError(null)
-    clearPassageHighlight()
-    try {
-      const a = await api.getArticle(title)
-      setArticle(a)
-      const entries = history.map((h, i) => (i === index ? { ...h, scrollTop } : h))
-      let restoreTop = 0
-      if (nav.kind === 'push') {
-        const next = [...entries.slice(0, index + 1), { title: a.title, scrollTop: 0 }]
-        setHistory(next)
-        setIndex(next.length - 1)
-      } else if (nav.kind === 'replace') {
-        setHistory([{ title: a.title, scrollTop: 0 }])
-        setIndex(0)
-      } else {
-        restoreTop = entries[nav.index]?.scrollTop ?? 0
-        setHistory(entries)
-        setIndex(nav.index)
-      }
-      try {
-        localStorage.setItem(LAST_ARTICLE_KEY, a.title)
-      } catch {
-        /* storage unavailable */
-      }
-      const fragment = nav.kind === 'push' ? nav.fragment : undefined
-      const highlight = nav.kind === 'push' ? nav.highlight : undefined
-      requestAnimationFrame(() => {
-        const target = fragment ? document.getElementById(fragment) : null
-        if (highlight && contentRef.current && showPassage(contentRef.current, highlight)) { return }
-        if (target) { target.scrollIntoView() }
-        else { scrollRef.current?.scrollTo(0, restoreTop) }
-      })
-    } catch (error_) {
-      setError(errorMessage(error_))
-    } finally {
-      setLoadingTitle(null)
-    }
-  }
+  useEffect(() => {
+    const freshTarget =
+      scrollTarget &&
+      scrollTarget.nonce !== appliedTargetNonce.current &&
+      articleTitle &&
+      scrollTarget.title.toLowerCase() === articleTitle.toLowerCase()
+        ? scrollTarget
+        : null
 
-  // Replace the cached copy with the current revision from Wikipedia, keeping the scroll position.
+    if (!articleTitle) {
+      flushScroll()
+      fetchSeqRef.current++
+      clearPassageHighlight()
+      return
+    }
+
+    const currentLoad = loadStateRef.current
+    if (currentLoad.status === 'loaded' && matchesLoadState(articleTitle, currentLoad)) {
+      if (freshTarget) {
+        appliedTargetNonce.current = freshTarget.nonce
+        clearPassageHighlight()
+        if (freshTarget.highlight && contentRef.current && showPassage(contentRef.current, freshTarget.highlight)) {
+          return
+        }
+        if (freshTarget.fragment) {
+          document.getElementById(freshTarget.fragment)?.scrollIntoView()
+        }
+      }
+      if (navKind === 'pop') {
+        const h = historyRef.current
+        const match = h.entries.findIndex((e) => e.navId === navId)
+        if (match >= 0 && match !== h.index) {
+          commitHistory({ entries: h.entries, index: match })
+        }
+      }
+      return
+    }
+
+    flushScroll()
+    const seq = ++fetchSeqRef.current
+    const fragment = freshTarget?.fragment
+    const highlight = freshTarget?.highlight
+    if (freshTarget) { appliedTargetNonce.current = freshTarget.nonce }
+    clearPassageHighlight()
+
+    void (async () => {
+      try {
+        const a = await api.getArticle(articleTitle)
+        if (fetchSeqRef.current !== seq) { return }
+        saveLastArticle(a.title)
+        if (a.title !== articleTitle) {
+          onCanonicalArticle(a.title)
+        }
+
+        const prev = historyRef.current
+        let nextEntries: Array<ReaderHistoryEntry> = prev.entries
+        let nextIndex = prev.index
+        let restoreTop = 0
+
+        const jump = jumpTargetRef.current
+        jumpTargetRef.current = null
+
+        if (jump && jump.index >= 0 && jump.index < prev.entries.length) {
+          nextEntries = prev.entries.map((entry, i) =>
+            i === jump.index ? { ...entry, title: a.title, navId } : entry,
+          )
+          nextIndex = jump.index
+          restoreTop = nextEntries[nextIndex].scrollTop || loadArticleScroll(a.title)
+        } else {
+          switch (navKind) {
+            case 'pop': {
+              const byNavId = prev.entries.findIndex((e) => e.navId === navId)
+              const byTitle =
+                byNavId >= 0
+                  ? byNavId
+                  : prev.entries.findIndex((e) => e.title.toLowerCase() === a.title.toLowerCase())
+              if (byTitle >= 0) {
+                nextEntries = prev.entries.map((entry, i) =>
+                  i === byTitle ? { ...entry, title: a.title, navId } : entry,
+                )
+                nextIndex = byTitle
+                restoreTop = nextEntries[nextIndex].scrollTop || loadArticleScroll(a.title)
+              } else {
+                restoreTop = loadArticleScroll(a.title)
+                nextEntries = [...prev.entries, { title: a.title, scrollTop: restoreTop, navId, desktopStack: !phoneRef.current }]
+                nextIndex = nextEntries.length - 1
+              }
+              break
+            }
+            case 'init': {
+              const byNavId = prev.entries.findIndex((e) => e.navId === navId)
+              if (byNavId >= 0 && prev.entries[byNavId].title.toLowerCase() === a.title.toLowerCase()) {
+                nextEntries = prev.entries.map((entry, i) =>
+                  i === byNavId ? { ...entry, title: a.title } : entry,
+                )
+                nextIndex = byNavId
+                restoreTop = nextEntries[nextIndex].scrollTop || loadArticleScroll(a.title)
+              } else {
+                restoreTop = loadArticleScroll(a.title)
+                nextEntries = [{ title: a.title, scrollTop: restoreTop, navId, desktopStack: !phoneRef.current }]
+                nextIndex = 0
+              }
+              break
+            }
+            case 'push': {
+              const base = prev.index >= 0 ? prev.entries.slice(0, prev.index + 1) : []
+              nextEntries = [...base, { title: a.title, scrollTop: 0, navId, desktopStack: !phoneRef.current }]
+              nextIndex = nextEntries.length - 1
+              restoreTop = 0
+              break
+            }
+            case 'replace': {
+              if (prev.entries.length === 0 || prev.index < 0) {
+                nextEntries = [{ title: a.title, scrollTop: 0, navId, desktopStack: !phoneRef.current }]
+                nextIndex = 0
+              } else {
+                nextEntries = prev.entries.map((entry, i) =>
+                  i === prev.index ? { ...entry, title: a.title, scrollTop: 0, navId, desktopStack: !phoneRef.current } : entry,
+                )
+                nextIndex = prev.index
+              }
+              restoreTop = 0
+              break
+            }
+          }
+        }
+
+        commitHistory({ entries: nextEntries, index: nextIndex })
+        pendingScrollRef.current = { title: a.title, restoreTop, fragment, highlight }
+        lastKnownScrollRef.current = { title: a.title, top: restoreTop }
+        setLoadState({ status: 'loaded', requestedTitle: articleTitle, article: a })
+      } catch (error_) {
+        if (fetchSeqRef.current !== seq) { return }
+        setLoadState({ status: 'error', requestedTitle: articleTitle, error: errorMessage(error_) })
+      }
+    })()
+  }, [articleTitle, navId, navKind, navSeq, scrollTarget, flushScroll, commitHistory, onCanonicalArticle])
+
+  useLayoutEffect(() => {
+    const pending = pendingScrollRef.current
+    if (!pending || loadingTitle || !article || article.title !== pending.title) { return }
+    pendingScrollRef.current = null
+    if (pending.highlight && contentRef.current && showPassage(contentRef.current, pending.highlight)) { return }
+    const target = pending.fragment ? document.getElementById(pending.fragment) : null
+    if (target) { target.scrollIntoView() }
+    else {
+      scrollRef.current?.scrollTo(0, pending.restoreTop)
+      lastScrollTop.current = pending.restoreTop
+    }
+  }, [loadingTitle, article])
+
   async function refresh() {
     if (!article) { return }
     const before = article.revision
@@ -211,7 +427,7 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
     try {
       const a = await api.getArticle(article.title, true)
       const top = scrollRef.current?.scrollTop ?? 0
-      setArticle(a)
+      setLoadState({ status: 'loaded', requestedTitle: a.title, article: a })
       requestAnimationFrame(() => scrollRef.current?.scrollTo(0, top))
       setRefreshNote(
         a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
@@ -223,7 +439,6 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
     }
   }
 
-  // A different article clears the refresh note (adjusting state during render).
   const [notedTitle, setNotedTitle] = useState(article?.title)
   if (notedTitle !== article?.title) {
     setNotedTitle(article?.title)
@@ -231,45 +446,26 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
   }
 
   function go(delta: number) {
-    const target = index + delta
-    if (history[target]) { void load(history[target].title, { kind: 'jump', index: target }) }
+    const targetIdx = index + delta
+    const target = history[targetIdx]
+    const current = history[index]
+    if (!target || !current) { return }
+    flushScroll()
+    if (!phone && current.desktopStack && target.desktopStack && target.navId !== current.navId) {
+      onStepBrowserHistory(delta)
+      return
+    }
+    jumpTargetRef.current = { index: targetIdx }
+    onNavigateArticle(target.title, { mode: 'replace' })
   }
-
-  useEffect(() => {
-    let last: string | null = null
-    try {
-      last = localStorage.getItem(LAST_ARTICLE_KEY)
-    } catch {
-      /* storage unavailable */
-    }
-    // oxlint-disable-next-line react/set-state-in-effect -- restores the last article once on mount; load() is the same async loader every navigation uses
-    if (last) { void load(last, { kind: 'replace' }) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (!openRequest) { return }
-    const { title, highlight } = openRequest
-    // Already showing this article: just move to the passage.
-    if (highlight && article && article.title.toLowerCase() === title.toLowerCase() && contentRef.current) {
-      clearPassageHighlight()
-      if (showPassage(contentRef.current, highlight)) { return }
-    }
-    void load(title, { kind: 'push', highlight })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openRequest])
-
-  useEffect(() => onArticleChange(article?.title ?? null), [article?.title]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
 
-  // A node linked to the open article, or named like it, if the graph has one.
   const articleNode = article
     ? (nodes.find((n) => n.articleTitle === article.title) ??
       nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
     : undefined
 
-  // Wikipedia links are relative ("./Ohm's_law#History"). Load them in the reader.
   function handleClick(e: React.MouseEvent) {
     const link = isElement(e.target) ? e.target.closest('a') : null
     if (!link) { return }
@@ -281,7 +477,8 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
       if (article && title === article.title) {
         if (fragment) { document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth' }) }
       } else {
-        void load(title, { kind: 'push', fragment })
+        flushScroll()
+        onNavigateArticle(title, { fragment })
       }
     } else if (href.startsWith('#')) {
       document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth' })
@@ -298,7 +495,11 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
             pill
             currentTitle={loadingTitle ?? article?.title ?? ''}
             loading={loading}
-            onOpen={(t) => void load(t, { kind: 'push' })}
+            onOpen={(t) => {
+              if (!t.trim()) { return }
+              flushScroll()
+              onNavigateArticle(t.trim())
+            }}
           />
           {article &&
             (articleNode ? (
@@ -356,7 +557,11 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
           <TitleSearch
             currentTitle={loadingTitle ?? article?.title ?? ''}
             loading={loading}
-            onOpen={(t) => void load(t, { kind: 'push' })}
+            onOpen={(t) => {
+              if (!t.trim()) { return }
+              flushScroll()
+              onNavigateArticle(t.trim())
+            }}
           />
           {article &&
             (articleNode ? (
@@ -455,7 +660,6 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
               />
             </article>
           )}
-
         </div>
 
         {phone && mobile?.active && article && !loadingTitle && !composerOpen && (
@@ -512,7 +716,6 @@ export function ReaderPane({ openRequest, nodes, onAddArticleNode, onSelectNode,
   )
 }
 
-// nodeType checks narrow like instanceof but without it (no-instanceof).
 function isElement(node: EventTarget | null): node is Element {
   return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
 }
@@ -521,7 +724,6 @@ function isText(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE
 }
 
-// "today 3:36 PM", or "Nov 13, 2026" for older copies.
 function formatSaved(iso: string): string {
   const d = new Date(iso)
   return d.toDateString() === new Date().toDateString()
@@ -529,10 +731,6 @@ function formatSaved(iso: string): string {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-// Scroll to a quoted passage and highlight it with the CSS Custom Highlight API.
-// Searches the given paragraph first, then the whole article. Citation markers
-// ("[1]") are skipped and whitespace is collapsed on both sides, matching how
-// the server extracted the quote. Returns false when the quote is not found.
 function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string; paragraphId?: string }): boolean {
   const scopes: Array<HTMLElement> = []
   const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
@@ -547,7 +745,6 @@ function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string;
     el?.scrollIntoView({ block: 'center' })
     return true
   }
-  // Quote not found (e.g. the article changed after a refresh). Still show the paragraph.
   para?.scrollIntoView({ block: 'center' })
   return !!para
 }
@@ -556,13 +753,8 @@ function clearPassageHighlight() {
   if ('highlights' in CSS) { CSS.highlights.delete('lg-passage') }
 }
 
-// Finds a quote in the rendered article. The text is built the way the server
-// builds paragraph text (server/articleText.ts, elementText): citation markers
-// dropped, whitespace collapsed, and each KaTeX formula read as its LaTeX in
-// \( ... \) or \[ ... \], so judge quotes that include math still match.
 function findText(scope: HTMLElement, wanted: string): Range | null {
   if (!wanted) { return null }
-  // Each character maps back to a text node offset, or to a whole formula element.
   let text = ''
   const map: Array<{ node: Text; offset: number } | { element: Element }> = []
   const push = (ch: string, at: (typeof map)[number]) => {
@@ -578,7 +770,6 @@ function findText(scope: HTMLElement, wanted: string): Range | null {
     }
     if (!isElement(node) || node.matches('sup.reference, .mw-ref')) { return }
     if (node.matches('.lg-math')) {
-      // data-latex and data-display, as dataset.latex and dataset.display read them.
       const latex = node.getAttribute('data-latex') ?? ''
       const token = formatMath(latex, Boolean(node.getAttribute('data-display')))
       for (const ch of token) { push(ch, { element: node }) }

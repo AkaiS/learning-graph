@@ -1,6 +1,5 @@
-// Journey: connect two concepts, describe, reverse, delete the edge, and switch graph views.
-// Usage: node .agents/skills/verify-learning-graph/journeys/edges.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const SOURCE = 'Qzxv source'
 const TARGET = 'Qzxv target'
@@ -8,6 +7,7 @@ const DESCRIPTION = 'Verification edge: source relates to target.'
 const run = loadRun(process.argv[2])
 const s = await session(run, 'edges')
 const { page, step } = s
+const g = graph(page)
 let ok = false
 try {
   await page.goto(run.WEB_URL)
@@ -17,7 +17,7 @@ try {
   for (const term of [SOURCE, TARGET]) {
     await page.getByPlaceholder('New concept').fill(term)
     await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.locator('.react-flow__node', { hasText: term }).waitFor()
+    await g.waitNode({ term })
   }
 
   step('click Tidy to separate nodes')
@@ -28,9 +28,7 @@ try {
   await s.capture('two-concepts-tidy')
 
   step('connect source bottom handle to target top handle')
-  const sourceHandle = page.locator(`.react-flow__node:has-text("${SOURCE}") .react-flow__handle.source`)
-  const targetHandle = page.locator(`.react-flow__node:has-text("${TARGET}") .react-flow__handle.target`)
-  await sourceHandle.dragTo(targetHandle)
+  await g.connect({ term: SOURCE }, { term: TARGET })
   const descBox = page.getByPlaceholder(`How does ${SOURCE} relate to ${TARGET}?`)
   await descBox.waitFor()
   await s.capture('edge-connected')

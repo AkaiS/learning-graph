@@ -16,7 +16,6 @@ interface Props {
   domainRow: ReactNode
 }
 
-// The node panel's name line: concept name, Wikipedia article and the ⋯ menu.
 export function NodeHeader({
   node,
   readerTitle,
@@ -80,7 +79,6 @@ export function NodeHeader({
   )
 }
 
-// The ⋯ menu at the end of the node panel's name line: rarely used node settings.
 function NodeMenu({ children }: { children: ReactNode }) {
   return (
     <Popover.Root>

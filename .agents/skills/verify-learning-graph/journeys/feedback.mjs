@@ -1,8 +1,6 @@
-// Journey: select a concept, save a Feedback issue from the header, confirm the stored context.
-// Usage: node .agents/skills/verify-learning-graph/journeys/feedback.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 
-const TERM = 'Qzxv feedback concept' // no Wikipedia match, so no article fetch and no Claude call
+const TERM = 'Qzxv feedback concept'
 const ISSUE = 'Verification issue: saved from the Feedback button.'
 const run = loadRun(process.argv[2])
 const s = await session(run, 'feedback')
@@ -33,7 +31,8 @@ try {
   const issue = issues.find((i) => i.text === ISSUE)
   expect(issue, 'GET /api/feedback returns the issue')
   expect(issue.nodeTerm === TERM, `issue context names the selected node (got ${issue.nodeTerm})`)
-  step(`stored: feedback ${issue.id} nodeTerm=${issue.nodeTerm} bottomTab=${issue.bottomTab}`)
+  expect(issue.graphView === 'edges', `issue context records the My edges graph view (got ${issue.graphView})`)
+  step(`stored: feedback ${issue.id} nodeTerm=${issue.nodeTerm} graphView=${issue.graphView} bottomTab=${issue.bottomTab}`)
   ok = true
 } catch (error) {
   step(String(error))

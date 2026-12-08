@@ -1,4 +1,3 @@
-// Shared journey helpers: browser session bound to one verification run, plus evidence capture.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -15,7 +14,6 @@ export function loadRun(runDir) {
   return { ...env, evidence: path.join(runDir, 'evidence') }
 }
 
-// pageOptions go to browser.newPage, e.g. a phone viewport with hasTouch and isMobile.
 export async function session(run, feature, pageOptions = {}) {
   const dir = path.join(run.evidence, feature)
   fs.mkdirSync(dir, { recursive: true })
@@ -29,7 +27,6 @@ export async function session(run, feature, pageOptions = {}) {
   return {
     page,
     step,
-    // Screenshot + ARIA snapshot of the whole page, numbered in capture order.
     async capture(name) {
       const base = path.join(dir, `${String(++n).padStart(2, '0')}-${name}`)
       await page.screenshot({ path: `${base}.png` })
@@ -41,6 +38,11 @@ export async function session(run, feature, pageOptions = {}) {
       const body = await res.json()
       fs.writeFileSync(path.join(dir, `api${route.replaceAll('/', '_')}.json`), JSON.stringify(body, null, 2))
       return body
+    },
+    async arrange(method, route, body) {
+      const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+      if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }
+      return res.status === 204 ? null : res.json()
     },
     async close(ok) {
       log.push(ok ? 'RESULT pass' : 'RESULT fail')

@@ -4,8 +4,6 @@ import { PassageQuote } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 
-// 'prerequisites': the node's confirmed prerequisites, and pairs learned together.
-// 'leadsTo': confirmed edges from this node. Implied edges are hidden on both tabs.
 export type PrerequisiteTab = 'prerequisites' | 'leadsTo'
 
 export function prerequisiteCount(rows: Array<Prerequisite>, nodeId: string, tab: PrerequisiteTab): number {

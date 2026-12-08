@@ -1,226 +1,210 @@
-// Types shared by the server (server/) and the client (src/).
+import { z } from 'zod/mini'
 
-export interface GraphNode {
-  id: string
-  term: string
-  articleTitle: string | null
-  x: number
-  y: number
-  createdAt: string
-  // Marked Understood: when the learner marked this node understood. Null = not marked.
-  understoodAt: string | null
-  // Latest incomplete Understanding Check (gaps.length > 0). Null when none or cleared.
-  lastUnderstandingCheck: UnderstandingCheck | null
-}
+export const SourcePassage = z.object({
+  articleTitle: z.string(),
+  sectionTitle: z.string(),
+  paragraphId: z.string(),
+  quote: z.string(),
+})
+export type SourcePassage = z.infer<typeof SourcePassage>
 
-// A center node and its member nodes. name is the center's article title.
-// boundary: members whose articles are part of other series and not the center's,
-// mapped to those series (e.g. Work (physics) -> ["Classical mechanics"]).
-export interface Domain {
-  id: string
-  centerId: string
-  name: string
-  memberIds: Array<string>
-  boundary: Record<string, Array<string>>
-}
+export const Verdict = z.enum(['correct', 'partially_correct', 'incorrect', 'not_addressed'])
+export type Verdict = z.infer<typeof Verdict>
 
-export interface GraphEdge {
-  id: string
-  sourceId: string
-  targetId: string
-  description: string | null
-  origin: 'user' | 'wikipedia'
-  evidenceArticle: string | null
-  evidenceQuote: string | null
-  judgment: Judgment | null
-  createdAt: string
-}
+export const Judgment = z.object({
+  id: z.string(),
+  verdict: Verdict,
+  sourcePassages: z.array(SourcePassage),
+  claim: z.string(),
+  createdAt: z.string(),
+})
+export type Judgment = z.infer<typeof Judgment>
 
-// At most two sentences from the node's article. text is null when the article
-// does not answer the question.
-export interface QuestionAnswer {
-  text: string | null
-  sourcePassages: Array<SourcePassage>
-  answeredAt: string
-}
+export const UnderstandingCheckGap = z.object({
+  sourceClaimId: z.string(),
+  status: z.enum(['uncovered', 'partial']),
+  sourcePassage: SourcePassage,
+  hint: z.optional(z.string()),
+})
+export type UnderstandingCheckGap = z.infer<typeof UnderstandingCheckGap>
 
-// Something the user wrote on a node: a note or a question.
+export const UnderstandingCheck = z.object({
+  totalCore: z.number(),
+  coveredCount: z.number(),
+  gaps: z.array(UnderstandingCheckGap),
+})
+export type UnderstandingCheck = z.infer<typeof UnderstandingCheck>
+
+export const GraphNode = z.object({
+  id: z.string(),
+  term: z.string(),
+  articleTitle: z.nullable(z.string()),
+  x: z.number(),
+  y: z.number(),
+  createdAt: z.string(),
+  understoodAt: z.nullable(z.string()),
+  lastUnderstandingCheck: z.nullable(UnderstandingCheck),
+})
+export type GraphNode = z.infer<typeof GraphNode>
+
+export const Domain = z.object({
+  id: z.string(),
+  centerId: z.string(),
+  name: z.string(),
+  memberIds: z.array(z.string()),
+  boundary: z.record(z.string(), z.array(z.string())),
+})
+export type Domain = z.infer<typeof Domain>
+
+export const GraphEdge = z.object({
+  id: z.string(),
+  sourceId: z.string(),
+  targetId: z.string(),
+  description: z.nullable(z.string()),
+  origin: z.enum(['user', 'wikipedia']),
+  evidenceArticle: z.nullable(z.string()),
+  evidenceQuote: z.nullable(z.string()),
+  judgment: z.nullable(Judgment),
+  createdAt: z.string(),
+})
+export type GraphEdge = z.infer<typeof GraphEdge>
+
+export const QuestionAnswer = z.object({
+  text: z.nullable(z.string()),
+  sourcePassages: z.array(SourcePassage),
+  answeredAt: z.string(),
+})
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>
+
 export type EntryKind = 'notes' | 'questions'
 
-export interface NodeEntry {
-  id: string
-  nodeId: string
-  text: string
-  // Latest Note Judgment. Only notes are judged.
-  judgment: Judgment | null
-  // Only questions are answered. null until answered.
-  answer: QuestionAnswer | null
-  createdAt: string
-}
+export const NodeEntry = z.object({
+  id: z.string(),
+  nodeId: z.string(),
+  text: z.string(),
+  judgment: z.nullable(Judgment),
+  answer: z.nullable(QuestionAnswer),
+  createdAt: z.string(),
+})
+export type NodeEntry = z.infer<typeof NodeEntry>
 
 export type Note = NodeEntry
 export type Question = NodeEntry
 
-export interface Article {
-  title: string
-  html: string
-  canonicalUrl: string
-  // When this copy was fetched from Wikipedia, and its revision id.
-  fetchedAt: string
-  revision: number | null
-}
+export const Article = z.object({
+  title: z.string(),
+  html: z.string(),
+  canonicalUrl: z.string(),
+  fetchedAt: z.string(),
+  revision: z.nullable(z.number()),
+})
+export type Article = z.infer<typeof Article>
 
-// The judge's verdict on a note or a defined edge, backed by Source Passages
-// quoted exactly from the cached articles. It gives no reasons.
-export type Verdict = 'correct' | 'partially_correct' | 'incorrect' | 'not_addressed'
+export const MasteryStage = z.enum(['untested', 'recalled', 'articulated', 'applied'])
+export type MasteryStage = z.infer<typeof MasteryStage>
 
-export interface SourcePassage {
-  articleTitle: string
-  sectionTitle: string
-  // Parsoid id of the paragraph the quote comes from, so the reader can scroll to it.
-  paragraphId: string
-  quote: string
-}
+export const ChallengeMode = z.enum(['recall', 'articulate', 'apply'])
+export type ChallengeMode = z.infer<typeof ChallengeMode>
 
-export interface Judgment {
-  id: string
-  verdict: Verdict
-  sourcePassages: Array<SourcePassage>
-  // The text that was judged. When it differs from the current text, the judgment is out of date.
-  claim: string
-  createdAt: string
-}
+export const PracticeTargetKind = z.enum(['node', 'edge'])
+export type PracticeTargetKind = z.infer<typeof PracticeTargetKind>
 
-// Practice (PRD 3.2 and 3.7). A node with notes or a defined edge has a
-// MasteryStage, which rises only when the user passes a challenge.
-export type MasteryStage = 'untested' | 'recalled' | 'articulated' | 'applied'
+export const Mastery = z.object({
+  stage: MasteryStage,
+  held: z.boolean(),
+  dueAt: z.nullable(z.string()),
+})
+export type Mastery = z.infer<typeof Mastery>
 
-// recall: say what you know, notes hidden. articulate: explain without the
-// banned words. apply: answer a what-if scenario written from a Source Passage.
-// Passing each mode reaches the stage of the same position in MasteryStage.
-export type ChallengeMode = 'recall' | 'articulate' | 'apply'
+export const ChallengeResult = z.object({
+  answer: z.string(),
+  verdict: Verdict,
+  sourcePassages: z.array(SourcePassage),
+  usedBannedWords: z.array(z.string()),
+  passed: z.boolean(),
+  sourcePassage: z.nullable(SourcePassage),
+  stageBefore: MasteryStage,
+  stageAfter: MasteryStage,
+  dueAt: z.nullable(z.string()),
+})
+export type ChallengeResult = z.infer<typeof ChallengeResult>
 
-export type PracticeTargetKind = 'node' | 'edge'
+export const Challenge = z.object({
+  id: z.string(),
+  targetKind: PracticeTargetKind,
+  targetId: z.string(),
+  mode: ChallengeMode,
+  prompt: z.string(),
+  bannedWords: z.array(z.string()),
+  result: z.nullable(ChallengeResult),
+  createdAt: z.string(),
+})
+export type Challenge = z.infer<typeof Challenge>
 
-export interface Mastery {
-  stage: MasteryStage
-  // Passed on two different days. A held stage unlocks the next challenge mode.
-  held: boolean
-  dueAt: string | null
-}
+export const PracticeKind = z.enum(['due', 'define_edge', 'deepen_node', 'revise_edge', 'ready'])
+export type PracticeKind = z.infer<typeof PracticeKind>
 
-export interface Challenge {
-  id: string
-  targetKind: PracticeTargetKind
-  targetId: string
-  mode: ChallengeMode
-  prompt: string
-  bannedWords: Array<string>
-  result: ChallengeResult | null
-  createdAt: string
-}
+export const PracticeItem = z.object({
+  kind: PracticeKind,
+  targetKind: PracticeTargetKind,
+  targetId: z.string(),
+  title: z.string(),
+  detail: z.string(),
+  mode: z.nullable(ChallengeMode),
+})
+export type PracticeItem = z.infer<typeof PracticeItem>
 
-export interface ChallengeResult {
-  answer: string
-  verdict: Verdict
-  sourcePassages: Array<SourcePassage>
-  // Banned words found in the answer. Any banned word fails the challenge.
-  usedBannedWords: Array<string>
-  passed: boolean
-  // For apply challenges: the Source Passage the scenario was written from.
-  sourcePassage: SourcePassage | null
-  stageBefore: MasteryStage
-  stageAfter: MasteryStage
-  dueAt: string | null
-}
+export const NodeStatus = z.enum(['unexplained', 'explained', 'needs_work', 'understood'])
+export type NodeStatus = z.infer<typeof NodeStatus>
 
-// One entry in the Practice queue, in the order the server sorts them.
-//   due: a review is due. ready: a challenge is available now.
-//   define_edge: a dashed edge between two nodes the user has written notes for.
-//   deepen_node: a node read about but with 0–1 notes, or notes not marked Correct.
-//   revise_edge: a defined edge whose definition is not marked Correct.
-export type PracticeKind = 'due' | 'define_edge' | 'deepen_node' | 'revise_edge' | 'ready'
+export const Practice = z.object({
+  items: z.array(PracticeItem),
+  mastery: z.record(z.string(), Mastery),
+  nodeStatus: z.record(z.string(), NodeStatus),
+})
+export type Practice = z.infer<typeof Practice>
 
-export interface PracticeItem {
-  kind: PracticeKind
-  targetKind: PracticeTargetKind
-  targetId: string
-  title: string
-  detail: string
-  // For due and ready: the challenge mode that starting the item will use.
-  mode: ChallengeMode | null
-}
+export const PrerequisiteVerdict = z.enum(['prerequisite', 'reversed', 'independent', 'mutual'])
+export type PrerequisiteVerdict = z.infer<typeof PrerequisiteVerdict>
 
-// How far the user has got with a node, for coloring the graph:
-// unexplained: no notes yet.
-// explained: has notes, no incomplete understanding check or marked understood yet (uncolored).
-// needs_work: last understanding check found gaps, and not marked understood yet (yellow).
-// understood: the user marked the node understood (green).
-export type NodeStatus = 'unexplained' | 'explained' | 'needs_work' | 'understood'
+export const PrerequisiteStatus = z.enum(['candidate', 'confirmed', 'implied', 'rejected', 'dismissed'])
+export type PrerequisiteStatus = z.infer<typeof PrerequisiteStatus>
 
-export interface Practice {
-  items: Array<PracticeItem>
-  // MasteryStage of every node and edge that has one, by node or edge id.
-  mastery: Record<string, Mastery>
-  nodeStatus: Record<string, NodeStatus>
-}
+export const Prerequisite = z.object({
+  id: z.string(),
+  prerequisiteId: z.string(),
+  dependentId: z.string(),
+  prerequisiteTerm: z.string(),
+  dependentTerm: z.string(),
+  refsBToA: z.number(),
+  refsAToB: z.number(),
+  definitionQuote: z.nullable(z.string()),
+  verdict: z.nullable(PrerequisiteVerdict),
+  sourcePassages: z.array(SourcePassage),
+  status: PrerequisiteStatus,
+  userLabel: z.nullable(z.enum(['dismissed', 'flipped'])),
+  judgedAt: z.nullable(z.string()),
+})
+export type Prerequisite = z.infer<typeof Prerequisite>
 
-export type PrerequisiteVerdict = 'prerequisite' | 'reversed' | 'independent' | 'mutual'
-export type PrerequisiteStatus = 'candidate' | 'confirmed' | 'implied' | 'rejected' | 'dismissed'
+export const FeedbackContext = z.object({
+  nodeId: z.nullable(z.string()),
+  nodeTerm: z.nullable(z.string()),
+  edgeId: z.nullable(z.string()),
+  edgeLabel: z.nullable(z.string()),
+  readerTitle: z.nullable(z.string()),
+  domainId: z.nullable(z.string()),
+  domainName: z.nullable(z.string()),
+  graphView: z.enum(['edges', 'prerequisites']),
+  bottomTab: z.enum(['selection', 'practice', 'todo']),
+})
+export type FeedbackContext = z.infer<typeof FeedbackContext>
 
-// "prerequisiteId is a prerequisite of dependentId": the dependent cannot be
-// understood without the prerequisite. Proposed from the cached articles.
-export interface Prerequisite {
-  id: string
-  prerequisiteId: string
-  dependentId: string
-  prerequisiteTerm: string
-  dependentTerm: string
-  refsBToA: number
-  refsAToB: number
-  definitionQuote: string | null
-  verdict: PrerequisiteVerdict | null
-  sourcePassages: Array<SourcePassage>
-  status: PrerequisiteStatus
-  userLabel: 'dismissed' | 'flipped' | null
-  judgedAt: string | null
-}
-
-// What the app showed when the user saved a feedback issue.
-export interface FeedbackContext {
-  nodeId: string | null
-  nodeTerm: string | null
-  edgeId: string | null
-  // "source term → target term"
-  edgeLabel: string | null
-  readerTitle: string | null
-  domainId: string | null
-  domainName: string | null
-  graphView: 'edges' | 'prerequisites'
-  bottomTab: 'selection' | 'practice' | 'todo'
-}
-
-export interface FeedbackIssue extends Omit<FeedbackContext, 'graphView' | 'bottomTab'> {
-  id: string
-  text: string
-  graphView: string | null
-  bottomTab: string | null
-  createdAt: string
-}
-
-// One untouched or partly covered Core Knowledge Source Claim returned by an Understanding Check.
-// Omits the extracted label and statement so the learner reads the highlighted Source Passage
-// in the reader instead of seeing a spoiler summary.
-export interface UnderstandingCheckGap {
-  sourceClaimId: string
-  status: 'uncovered' | 'partial'
-  sourcePassage: SourcePassage
-  // Short non-spoiler question for 'partial' gaps, shown only if the learner asks for a hint.
-  hint?: string
-}
-
-export interface UnderstandingCheck {
-  totalCore: number
-  coveredCount: number
-  gaps: Array<UnderstandingCheckGap>
-}
+export const FeedbackIssue = z.extend(z.omit(FeedbackContext, { graphView: true, bottomTab: true }), {
+  id: z.string(),
+  text: z.string(),
+  graphView: z.nullable(z.string()),
+  bottomTab: z.nullable(z.string()),
+  createdAt: z.string(),
+})
+export type FeedbackIssue = z.infer<typeof FeedbackIssue>

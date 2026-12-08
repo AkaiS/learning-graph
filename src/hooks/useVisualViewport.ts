@@ -13,12 +13,8 @@ export function useVisualViewport(enabled: boolean): VisualViewportBox | null {
   const [box, setBox] = useState<VisualViewportBox | null>(null)
 
   useEffect(() => {
-    if (!enabled || !window.visualViewport) {
-      // oxlint-disable-next-line react/set-state-in-effect -- clear stale viewport override when disabled
-      setBox(null)
-      return
-    }
     const vv = window.visualViewport
+    if (!enabled || !vv) { return }
     const update = () => {
       // Only override while unzoomed and the visual viewport is meaningfully shorter
       // than the layout viewport (soft keyboard open on iOS Safari).
@@ -31,6 +27,7 @@ export function useVisualViewport(enabled: boolean): VisualViewportBox | null {
     return () => {
       vv.removeEventListener('resize', update)
       vv.removeEventListener('scroll', update)
+      setBox(null)
     }
   }, [enabled])
 
