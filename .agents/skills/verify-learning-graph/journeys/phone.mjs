@@ -157,19 +157,6 @@ try {
     await checkScreen('panel', label)
   }
 
-  step('Feedback dropdown fits on screen; a tap outside closes it')
-  await page.getByRole('button', { name: 'Feedback' }).tap()
-  const box = page.getByPlaceholder('Describe the issue')
-  await box.waitFor()
-  const fits = await page.evaluate(() => {
-    const r = document.querySelector('textarea[placeholder="Describe the issue"]').parentElement.getBoundingClientRect()
-    return { left: r.left, right: r.right, width: innerWidth }
-  })
-  expect(fits.left >= 0 && fits.right <= fits.width, `Feedback dropdown is inside the viewport (${JSON.stringify(fits)})`)
-  await checkScreen('panel', 'feedback-open')
-  await page.touchscreen.tap(206, 500)
-  await box.waitFor({ state: 'hidden' })
-
   ok = true
 } catch (error) {
   step(String(error))

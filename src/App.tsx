@@ -5,7 +5,6 @@ import type { Domain, GraphNode, PracticeItem } from '@/api'
 import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
-import { FeedbackButton } from '@/components/Feedback'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
@@ -533,22 +532,7 @@ function Workspace() {
               />
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            {graph.error && <span className="text-xs text-destructive">{graph.error}</span>}
-            <FeedbackButton
-              getContext={() => ({
-                nodeId: selected?.id ?? null,
-                nodeTerm: selected?.term ?? null,
-                edgeId: selectedEdge?.id ?? null,
-                edgeLabel: selectedEdge ? `${edgeSource?.term ?? '?'} → ${edgeTarget?.term ?? '?'}` : null,
-                readerTitle,
-                domainId: domain?.id ?? null,
-                domainName: domain?.name ?? null,
-                graphView,
-                bottomTab,
-              })}
-            />
-          </div>
+          {graph.error && <span className="text-xs text-destructive">{graph.error}</span>}
         </header>
       )}
       {phone ? (
