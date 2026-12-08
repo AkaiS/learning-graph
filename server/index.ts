@@ -5,7 +5,7 @@ import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
 import { routePath } from 'hono/route'
 import { errorMessage } from '../shared/errorMessage.ts'
-import type { EntryKind, FeedbackContext, FeedbackIssue, GraphEdge, Judgment, NodeEntry, QuestionAnswer } from '../shared/types.ts'
+import type { EntryKind, GraphEdge, Judgment, NodeEntry, QuestionAnswer } from '../shared/types.ts'
 import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db } from './db.ts'
@@ -16,7 +16,7 @@ import { checkNodeUnderstanding, invalidateCoverage, invalidateNode, prefetchSou
 import { judge } from './judge.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
-import { articleOpens, edges, feedback, judgments, nodes, notes, questions } from './schema.ts'
+import { articleOpens, edges, judgments, nodes, notes, questions } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
 
@@ -480,32 +480,6 @@ app.get('/articles/:title', async (c) => {
   } catch (error) {
     return c.json({ error: errorMessage(error) }, 502)
   }
-})
-
-app.get('/feedback', (c) =>
-  c.json(db.select().from(feedback).orderBy(desc(feedback.createdAt)).all() as Array<FeedbackIssue>),
-)
-
-app.post('/feedback', async (c) => {
-  const { text, context } = await c.req.json<{ text?: string; context?: Partial<FeedbackContext> }>()
-  if (!text?.trim()) { return c.json({ error: 'Describe the issue first' }, 400) }
-  const ctx = context ?? {}
-  const row = {
-    id: randomUUID(),
-    text: text.trim(),
-    nodeId: ctx.nodeId ?? null,
-    nodeTerm: ctx.nodeTerm ?? null,
-    edgeId: ctx.edgeId ?? null,
-    edgeLabel: ctx.edgeLabel ?? null,
-    readerTitle: ctx.readerTitle ?? null,
-    domainId: ctx.domainId ?? null,
-    domainName: ctx.domainName ?? null,
-    graphView: ctx.graphView ?? null,
-    bottomTab: ctx.bottomTab ?? null,
-    createdAt: now(),
-  }
-  db.insert(feedback).values(row).run()
-  return c.json(row, 201)
 })
 
 app.route('/', practiceRoutes)

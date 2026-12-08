@@ -184,21 +184,6 @@ export const domainMembers = sqliteTable(
   (t) => [primaryKey({ columns: [t.domainId, t.nodeId] })],
 )
 
-export const feedback = sqliteTable('feedback', {
-  id: text('id').primaryKey(),
-  text: text('text').notNull(),
-  nodeId: text('node_id'),
-  nodeTerm: text('node_term'),
-  edgeId: text('edge_id'),
-  edgeLabel: text('edge_label'),
-  readerTitle: text('reader_title'),
-  domainId: text('domain_id'),
-  domainName: text('domain_name'),
-  graphView: text('graph_view'),
-  bottomTab: text('bottom_tab'),
-  createdAt: text('created_at').notNull(),
-})
-
 export const sourceClaims = sqliteTable('source_claims', {
   id: text('id').primaryKey(),
   nodeId: text('node_id')

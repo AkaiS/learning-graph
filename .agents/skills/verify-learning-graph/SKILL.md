@@ -1,6 +1,6 @@
 ---
 name: verify-learning-graph
-description: Launch an isolated Learning Graph instance (Vite React web UI + Hono API on a fresh SQLite file), drive user journeys in a headless browser, and keep screenshot, ARIA and API evidence. Use to confirm a change to the reader, graph, node panel, or feedback UI works in the real app, not only in typecheck or evals.
+description: Launch an isolated Learning Graph instance (Vite React web UI + Hono API on a fresh SQLite file), drive user journeys in a headless browser, and keep screenshot, ARIA and API evidence. Use to confirm a change to the reader, graph, or node panel works in the real app, not only in typecheck or evals.
 ---
 
 # Verify Learning Graph
@@ -56,7 +56,6 @@ The required capability is a browser control that can navigate, fill fields, cli
 
 ```bash
 node $S/journeys/concept-notes.mjs "$RUN_DIR"
-node $S/journeys/feedback.mjs "$RUN_DIR"
 node $S/journeys/phone.mjs "$RUN_DIR"
 ```
 
@@ -117,7 +116,6 @@ ls "$RUN_DIR/evidence"
 | `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition) | yes |
 | `scripts/graph.mjs` | imported by journeys: `graph(page)`, `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
-| `journeys/feedback.mjs RUN_DIR` | | yes |
 | `journeys/edges.mjs RUN_DIR` | | yes |
 | `journeys/reader.mjs RUN_DIR` | | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |

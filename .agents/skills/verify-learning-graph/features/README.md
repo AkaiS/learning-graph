@@ -6,7 +6,7 @@ This directory is the maintained list of Learning Graph's user-facing features a
 
 - A run launched with `scripts/launch.sh`. The app is at `WEB_URL` (default `http://localhost:5273`) and the API at `API_URL` (default `http://localhost:3101/api`). Both values are in `RUN_DIR/state/instance.env`.
 - `scripts/doctor.sh RUN_DIR` prints no `FAIL` line.
-- The database starts empty: 0 nodes, 0 edges, 0 domains, no feedback. There is no login.
+- The database starts empty: 0 nodes, 0 edges, 0 domains. There is no login.
 - Never drive the user's instance on 5173 or 3001.
 
 ## Driving conventions
@@ -30,7 +30,6 @@ Each feature file starts with an H1 and one paragraph that describes the behavio
 ## Features
 
 - [Concepts and notes](./concept-notes.md): add a concept from the graph toolbar, write Notes and Questions, rename it, and check that they persist; pending AI results survive a node panel remount. Journeys: `journeys/concept-notes.mjs`, `journeys/nodepanel-ai-persistence.mjs`. **Verified.**
-- [Feedback issues](./feedback.md): save an issue from the header with the current selection as context. Journey: `journeys/feedback.mjs`. **Verified.**
 - [Wikipedia reader](./reader.md): search, open an article, show its node with `In graph`, navigate back and forward, refresh, add the article or a selected phrase as a node. Journey: `journeys/reader.mjs`. **Verified.**
 - [Edges and graph views](./edges.md): connect two concepts, describe, reverse and delete the edge, switch between `My edges` and `Prerequisites`. Journey: `journeys/edges.mjs`. **Verified.**
 - [Practice](./practice.md): fail then pass a Recall challenge, and check the ts-fsrs card and review date it stores. Calls Claude and Wikipedia. Journey: `journeys/practice.mjs`. **Verified.**

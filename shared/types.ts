@@ -186,25 +186,3 @@ export const Prerequisite = z.object({
   judgedAt: z.nullable(z.string()),
 })
 export type Prerequisite = z.infer<typeof Prerequisite>
-
-export const FeedbackContext = z.object({
-  nodeId: z.nullable(z.string()),
-  nodeTerm: z.nullable(z.string()),
-  edgeId: z.nullable(z.string()),
-  edgeLabel: z.nullable(z.string()),
-  readerTitle: z.nullable(z.string()),
-  domainId: z.nullable(z.string()),
-  domainName: z.nullable(z.string()),
-  graphView: z.enum(['edges', 'prerequisites']),
-  bottomTab: z.enum(['selection', 'practice', 'todo']),
-})
-export type FeedbackContext = z.infer<typeof FeedbackContext>
-
-export const FeedbackIssue = z.extend(z.omit(FeedbackContext, { graphView: true, bottomTab: true }), {
-  id: z.string(),
-  text: z.string(),
-  graphView: z.nullable(z.string()),
-  bottomTab: z.nullable(z.string()),
-  createdAt: z.string(),
-})
-export type FeedbackIssue = z.infer<typeof FeedbackIssue>

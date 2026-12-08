@@ -3,7 +3,6 @@ import {
   Article,
   Challenge,
   Domain,
-  FeedbackIssue,
   GraphEdge,
   GraphNode,
   Judgment,
@@ -16,7 +15,6 @@ import {
 import type {
   ChallengeMode,
   EntryKind,
-  FeedbackContext,
   Mastery,
   MasteryStage,
   Note,
@@ -31,8 +29,6 @@ import type {
 
 export type {
   Article,
-  FeedbackContext,
-  FeedbackIssue,
   Challenge,
   ChallengeMode,
   Domain,
@@ -140,7 +136,4 @@ export const api = {
     request(Challenge, `/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>
     request(Article, `/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
-  listFeedback: () => request(z.array(FeedbackIssue), '/feedback'),
-  saveFeedback: (text: string, context: FeedbackContext) =>
-    request(FeedbackIssue, '/feedback', json('POST', { text, context })),
 }

@@ -35,7 +35,7 @@ Driven end to end by `journeys/reader.mjs` (search, open, `In graph` centring, i
 
 ## Gotchas
 
-- Always pass `{ exact: true }` when locating the `Back` button (`getByRole('button', { name: 'Back', exact: true })`). Without `exact: true`, Playwright's substring matching also matches the header's `Feedback` button and fails strict mode.
+- Always pass `{ exact: true }` when locating the `Back` button (`getByRole('button', { name: 'Back', exact: true })`). Without `exact: true`, Playwright's substring matching also matches the Practice panel's `Back to Practice` button when it is open and fails strict mode.
 - Clicking `Node` creates a node with `articleTitle` set, which immediately starts Claude Source Claim extraction (`prefetchSourceClaims`) on `POST /api/nodes`. Drive `Node` only when the task is about that feature.
 - An article is cached in the run's database after its first fetch. A second open of the same title proves the cache, not the fetch.
 - The `Open on Wikipedia` link opens a new tab on the external site. Do not follow it.
