@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ExternalLinkIcon, MoreVerticalIcon } from 'lucide-react'
+import { CheckIcon, ExternalLinkIcon, MoreVerticalIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
 import type { Article, Domain } from '@/api'
@@ -6,11 +6,6 @@ import { cn } from '@/lib/utils'
 
 export interface MobileReaderMenuProps {
   article: Article | null
-  canBack: boolean
-  canForward: boolean
-  loading: boolean
-  onBack: () => void
-  onForward: () => void
   domains: Array<Domain>
   activeDomainId: string | null
   nodeCount: number
@@ -19,17 +14,14 @@ export interface MobileReaderMenuProps {
 
 export function MobileReaderMenu({
   article,
-  canBack,
-  canForward,
-  loading,
-  onBack,
-  onForward,
   domains,
   activeDomainId,
   nodeCount,
   onSelectDomain,
 }: MobileReaderMenuProps) {
   const [open, setOpen] = useState(false)
+
+  if (!article && domains.length === 0) { return null }
 
   function act(fn: () => void) {
     setOpen(false)
@@ -54,43 +46,20 @@ export function MobileReaderMenu({
           sideOffset={4}
           className="z-50 w-60 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg"
         >
-          <div className="grid grid-cols-3 border-b p-1">
-            <button
-              type="button"
-              disabled={!canBack || loading}
-              onClick={() => act(onBack)}
-              className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] text-foreground hover:bg-muted disabled:opacity-35"
-            >
-              <ArrowLeftIcon className="size-4" />
-              <span>Back</span>
-            </button>
-            <button
-              type="button"
-              disabled={!canForward || loading}
-              onClick={() => act(onForward)}
-              className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] text-foreground hover:bg-muted disabled:opacity-35"
-            >
-              <ArrowRightIcon className="size-4" />
-              <span>Forward</span>
-            </button>
-            {article ? (
+          {article && (
+            <div className={cn('py-1', domains.length > 0 && 'border-b')}>
               <a
                 href={article.canonicalUrl}
                 target="_blank"
                 rel="noopener"
                 onClick={() => setOpen(false)}
-                className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] text-foreground hover:bg-muted"
+                className="flex min-h-11 w-full items-center gap-2 px-3 text-sm text-foreground hover:bg-muted"
               >
-                <ExternalLinkIcon className="size-4" />
-                <span>Wikipedia</span>
+                <ExternalLinkIcon className="size-4 shrink-0" />
+                <span>Open on Wikipedia</span>
               </a>
-            ) : (
-              <span className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] text-muted-foreground opacity-35">
-                <ExternalLinkIcon className="size-4" />
-                <span>Wikipedia</span>
-              </span>
-            )}
-          </div>
+            </div>
+          )}
 
           {domains.length > 0 && (
             <div className="max-h-60 overflow-y-auto py-1">

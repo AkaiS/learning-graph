@@ -1,6 +1,5 @@
 const SCROLL_KEY = 'lg:articleScrolls'
 const VIEWPORT_KEY = 'lg:graphViewports'
-const READER_HISTORY_KEY = 'lg:readerHistory'
 const DRAFT_PREFIX = 'lg:draft:'
 const QUICK_NOTE_OPEN_KEY = 'lg:ui:quickNoteOpen'
 const QUICK_NOTE_TARGET_KEY = 'lg:ui:quickNoteTarget'
@@ -10,24 +9,11 @@ export const LAST_ARTICLE_KEY = 'lg:lastArticle'
 
 const MAX_SCROLL_ENTRIES = 40
 const MAX_VIEWPORT_ENTRIES = 25
-const MAX_READER_HISTORY = 50
 
 export interface SavedViewport {
   x: number
   y: number
   zoom: number
-}
-
-export interface ReaderHistoryEntry {
-  title: string
-  scrollTop: number
-  navId: number
-  desktopStack?: boolean
-}
-
-export interface ReaderHistoryState {
-  entries: Array<ReaderHistoryEntry>
-  index: number
 }
 
 export interface StoredNodePanelTabs {
@@ -47,23 +33,6 @@ function writeLocal(key: string, value: string | null): void {
   try {
     if (value === null) { localStorage.removeItem(key) }
     else { localStorage.setItem(key, value) }
-  } catch {
-    // Storage unavailable or full; ignore.
-  }
-}
-
-function readSession(key: string): string | null {
-  try {
-    return sessionStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function writeSession(key: string, value: string | null): void {
-  try {
-    if (value === null) { sessionStorage.removeItem(key) }
-    else { sessionStorage.setItem(key, value) }
   } catch {
     // Storage unavailable or full; ignore.
   }
@@ -117,21 +86,6 @@ function readViewportMap(raw: string | null): Map<string, SavedViewport> {
     if (vp) { out.set(k, vp) }
   }
   return out
-}
-
-function parseHistoryEntry(value: unknown): ReaderHistoryEntry | null {
-  if (!isObject(value)) { return null }
-  const title = 'title' in value ? value.title : undefined
-  const scrollTop = 'scrollTop' in value ? value.scrollTop : undefined
-  const navId = 'navId' in value ? value.navId : undefined
-  const desktopStack = 'desktopStack' in value ? value.desktopStack : undefined
-  if (typeof title !== 'string' || !isFiniteNumber(scrollTop) || !isFiniteNumber(navId)) { return null }
-  return {
-    title,
-    scrollTop: Math.max(0, scrollTop),
-    navId,
-    desktopStack: typeof desktopStack === 'boolean' ? desktopStack : undefined,
-  }
 }
 
 export function loadStoredDomain(): string | null {
@@ -205,35 +159,6 @@ export function saveArticleScroll(title: string, scrollTop: number): void {
     map.delete(oldest)
   }
   writeLocal(SCROLL_KEY, JSON.stringify(Object.fromEntries(map)))
-}
-
-export function loadReaderHistory(): ReaderHistoryState {
-  const obj = parseStoredObject(readSession(READER_HISTORY_KEY))
-  if (!obj || !('entries' in obj) || !('index' in obj) || !Array.isArray(obj.entries) || !isFiniteNumber(obj.index)) {
-    return { entries: [], index: -1 }
-  }
-  const entries = obj.entries.map(parseHistoryEntry).filter((e): e is ReaderHistoryEntry => e !== null)
-  if (entries.length !== obj.entries.length) {
-    return { entries: [], index: -1 }
-  }
-  const index = obj.index
-  if (index < -1 || index >= entries.length) {
-    return { entries: [], index: -1 }
-  }
-  return { entries, index }
-}
-
-export function saveReaderHistory(state: ReaderHistoryState): void {
-  if (state.entries.length <= MAX_READER_HISTORY) {
-    writeSession(READER_HISTORY_KEY, JSON.stringify(state))
-    return
-  }
-  const trim = state.entries.length - MAX_READER_HISTORY
-  const next: ReaderHistoryState = {
-    entries: state.entries.slice(trim),
-    index: Math.max(0, state.index - trim),
-  }
-  writeSession(READER_HISTORY_KEY, JSON.stringify(next))
 }
 
 export function viewportKey(domainId: string | null, view: string): string {
