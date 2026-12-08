@@ -357,7 +357,7 @@ function Workspace() {
         navSeq={navSeq}
         scrollTarget={scrollTarget}
         nodes={nodes}
-        onAddNode={(term, select, articleTitle) => void addNode(term, select, articleTitle)}
+        onAddArticleNode={(title) => void addNode(title, true, title)}
         onSelectNode={showNode}
         onNavigateArticle={navigateArticle}
         onCanonicalArticle={handleCanonicalArticle}

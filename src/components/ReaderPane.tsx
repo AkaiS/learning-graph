@@ -6,7 +6,6 @@ import {
   Loader2Icon,
   PlusIcon,
   RefreshCwIcon,
-  XIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
@@ -66,21 +65,13 @@ interface Props {
   navSeq: number
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
-  onAddNode: (term: string, select: boolean, articleTitle?: string | null) => void
+  onAddArticleNode: (title: string) => void
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
   onStepBrowserHistory: (delta: number) => void
-  // Phone layout: a text selection fills a bar docked under the article (Android's
-  // selection menu covers anything placed next to the selection).
   phone: boolean
   mobile?: MobileReaderConfig
-}
-
-interface SelectionState {
-  text: string
-  top: number
-  left: number
 }
 
 interface PendingScroll {
@@ -109,7 +100,7 @@ export function ReaderPane({
   navSeq,
   scrollTarget,
   nodes,
-  onAddNode,
+  onAddArticleNode,
   onSelectNode,
   onNavigateArticle,
   onCanonicalArticle,
@@ -119,7 +110,6 @@ export function ReaderPane({
 }: Props) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [historyState, setHistoryState] = useState<ReaderHistoryState>(() => loadReaderHistory())
-  const [rawSelection, setRawSelection] = useState<{ title: string; state: SelectionState } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
   const [pillTucked, setPillTucked] = useState(false)
@@ -133,7 +123,6 @@ export function ReaderPane({
   const error = settled && loadState.status === 'error' ? loadState.error : null
   const loadingTitle = articleTitle && !settled ? articleTitle : null
   const loading = loadingTitle !== null
-  const selection = rawSelection && article && rawSelection.title === article.title ? rawSelection.state : null
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -470,36 +459,6 @@ export function ReaderPane({
     onNavigateArticle(target.title, { mode: 'replace' })
   }
 
-  // Phone: there is no mouseup after a long-press selection, so follow the selection itself.
-  useEffect(() => {
-    if (!phone) { return }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const onChange = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        const sel = window.getSelection()
-        const text = sel?.toString().trim() ?? ''
-        const inArticle =
-          !!sel && sel.rangeCount > 0 && !!contentRef.current?.contains(sel.getRangeAt(0).commonAncestorContainer)
-        const currentTitle = articleRef.current?.title
-        setRawSelection(
-          text && inArticle && currentTitle ? { title: currentTitle, state: { text, top: 0, left: 0 } } : null,
-        )
-      }, 200)
-    }
-    document.addEventListener('selectionchange', onChange)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('selectionchange', onChange)
-    }
-  }, [phone])
-
-  function addSelection() {
-    if (!selection) { return }
-    onAddNode(selection.text, false)
-    clearSelection()
-  }
-
   const html = useMemo(() => (article ? cleanArticle(article.html) : ''), [article])
 
   const articleNode = article
@@ -526,35 +485,6 @@ export function ReaderPane({
     } else if (href) {
       window.open(href.startsWith('//') ? `https:${href}` : href, '_blank', 'noopener')
     }
-  }
-
-  function handleMouseUp() {
-    const sel = window.getSelection()
-    const text = sel?.toString().trim() ?? ''
-    if (!sel || !text || sel.rangeCount === 0 || !contentRef.current || !scrollRef.current || !article) {
-      setRawSelection(null)
-      return
-    }
-    const range = sel.getRangeAt(0)
-    if (!contentRef.current.contains(range.commonAncestorContainer)) { return }
-    const rect = range.getBoundingClientRect()
-    const box = scrollRef.current.getBoundingClientRect()
-    setRawSelection({
-      title: article.title,
-      state: {
-        text,
-        top:
-          rect.top - box.top < 48
-            ? rect.bottom - box.top + scrollRef.current.scrollTop + 4
-            : rect.top - box.top + scrollRef.current.scrollTop - 44,
-        left: Math.max(8, rect.left - box.left),
-      },
-    })
-  }
-
-  function clearSelection() {
-    window.getSelection()?.removeAllRanges()
-    setRawSelection(null)
   }
 
   return (
@@ -587,7 +517,7 @@ export function ReaderPane({
             ) : (
               <button
                 type="button"
-                onClick={() => onAddNode(article.title, true, article.title)}
+                onClick={() => onAddArticleNode(article.title)}
                 title={`Add "${article.title}" as a node`}
                 className="inline-flex h-11 shrink-0 items-center px-0.5"
               >
@@ -642,7 +572,7 @@ export function ReaderPane({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onAddNode(article.title, true, article.title)}
+                onClick={() => onAddArticleNode(article.title)}
                 title={`Add "${article.title}" as a node`}
               >
                 <PlusIcon /> Node
@@ -666,7 +596,6 @@ export function ReaderPane({
         <div
           ref={scrollRef}
           className="relative flex-1 overflow-y-auto"
-          onMouseDown={() => setRawSelection(null)}
           onPointerDown={(e) => {
             if (!composerOpen) { return }
             if (isElement(e.target) && e.target.closest('a, button')) { return }
@@ -727,32 +656,13 @@ export function ReaderPane({
               <div
                 ref={contentRef}
                 onClick={handleClick}
-                onMouseUp={phone ? undefined : handleMouseUp}
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             </article>
           )}
-
-          {!phone && selection && article && (
-            <div
-              className="absolute z-10 flex gap-1 rounded-md border bg-popover p-1 shadow-md"
-              style={{ top: selection.top, left: selection.left }}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={selection.text.length > 80}
-                title={selection.text.length > 80 ? 'Select a shorter phrase to add it as a node' : undefined}
-                onClick={addSelection}
-              >
-                <PlusIcon /> Add as node
-              </Button>
-            </div>
-          )}
         </div>
 
-        {phone && mobile?.active && article && !loadingTitle && !composerOpen && !selection && (
+        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (
           <WhisperPill
             tucked={pillTucked}
             hasDraft={quickDraft.trim().length > 0}
@@ -802,25 +712,6 @@ export function ReaderPane({
         />
       )}
 
-      {phone && selection && article && !composerOpen && (
-        <div className="flex items-center gap-2 border-t bg-background px-3 py-2">
-          <span className="min-w-0 flex-1 truncate text-sm">“{selection.text}”</span>
-          <Button
-            size="sm"
-            disabled={selection.text.length > 80}
-            // pointerdown, not click: the tap would clear the selection first.
-            onPointerDown={(e) => {
-              e.preventDefault()
-              addSelection()
-            }}
-          >
-            <PlusIcon /> Add as node
-          </Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Clear selection" onClick={clearSelection}>
-            <XIcon />
-          </Button>
-        </div>
-      )}
     </div>
   )
 }
