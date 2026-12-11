@@ -24,10 +24,12 @@ export function PhoneLayout({
   screen,
   onNavigate,
   hideNav = false,
+  aboveNav,
 }: LayoutProps & {
   screen: PhoneScreen
   onNavigate: (screen: PhoneScreen, tab?: BottomTab) => void
   hideNav?: boolean
+  aboveNav?: ReactNode
 }) {
   const slots: Record<PhoneScreen, ReactNode> = { reader, graph, panel }
   const current = screen === 'panel' ? bottomTab : screen
@@ -61,6 +63,7 @@ export function PhoneLayout({
           </div>
         ))}
       </div>
+      {!hideNav && aboveNav}
       {!hideNav && (
         <nav aria-label="Screens" className="flex border-t bg-background pb-[env(safe-area-inset-bottom)]">
           {items.map(({ key, label, icon: Icon, count }) => (

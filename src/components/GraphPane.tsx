@@ -38,6 +38,8 @@ interface Props {
   view: GraphView
   onViewChange: (view: GraphView) => void
   phone?: { onShowPanel: () => void }
+  // Desktop: the domain switcher, shown first in the map's top bar.
+  domainPicker?: React.ReactNode
 }
 
 export type { GraphView }
@@ -413,45 +415,43 @@ export function GraphPane(props: Props) {
       <Background />
       <Controls showInteractive={false} />
       <Panel position="top-left">
-        {phone ? (
-          <div className="flex gap-1 rounded-md border bg-background p-1 shadow-sm">
-            <Button
-              size="icon-sm"
-              variant={addRowOpen ? 'secondary' : 'outline'}
-              aria-label="Add a concept"
-              aria-expanded={addRowOpen}
-              onClick={() => setAddRowOpen((open) => !open)}
-            >
-              <PlusIcon />
-            </Button>
-            {tidyButton}
-          </div>
-        ) : (
-          <form className="flex gap-2 rounded-md border bg-background p-1 shadow-sm" onSubmit={addTerm}>
-            <Input
-              className="h-8 w-48"
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              placeholder="New concept"
-            />
-            <Button size="sm" type="submit">
-              Add
-            </Button>
-            {tidyButton}
-          </form>
-        )}
-      </Panel>
-      {!phone && <Panel position="bottom-right">
-        <div className="flex flex-wrap gap-2 rounded-md border bg-background px-2 py-1 text-[11px] shadow-sm">
-          {Object.entries(STATUS).map(([k, s]) => (
-            <span key={k} className="flex items-center gap-1" title={s.hint}>
-              <span className={cn('inline-block size-2.5 rounded-sm border', s.swatch)} />
-              {s.label}
-            </span>
-          ))}
+        <div className="flex items-center gap-1 rounded-md border bg-background p-1 shadow-sm">
+          {props.domainPicker && (
+            <>
+              {props.domainPicker}
+              <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+            </>
+          )}
+          {phone ? (
+            <>
+              <Button
+                size="icon-sm"
+                variant={addRowOpen ? 'secondary' : 'outline'}
+                aria-label="Add a concept"
+                aria-expanded={addRowOpen}
+                onClick={() => setAddRowOpen((open) => !open)}
+              >
+                <PlusIcon />
+              </Button>
+              {tidyButton}
+            </>
+          ) : (
+            <form className="flex gap-2" onSubmit={addTerm}>
+              <Input
+                className="h-8 w-48"
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                placeholder="New concept"
+              />
+              <Button size="sm" type="submit">
+                Add
+              </Button>
+              {tidyButton}
+            </form>
+          )}
         </div>
-      </Panel>}
-      <Panel position="top-right">
+      </Panel>
+      <Panel position={phone ? 'top-right' : 'bottom-right'}>
         <div role="tablist" className="flex gap-0.5 rounded-md border bg-background p-0.5 text-sm shadow-sm">
           {(
             [

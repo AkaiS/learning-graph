@@ -6,10 +6,12 @@ import {
   RefreshCwIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '@/api'
 import type { Article, Domain, GraphNode } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
-import { MobileReaderMenu } from '@/components/MobileReaderMenu'
+import { AddedToast } from '@/components/AddToGraph'
+import type { AddedConcept } from '@/components/AddToGraph'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
 import type { QuickNoteTarget } from '@/components/QuickNoteComposer'
 import { TitleSearch } from '@/components/TitleSearch'
@@ -44,13 +46,13 @@ export interface MobileReaderConfig {
   composerOpen: boolean
   onComposerOpenChange: (open: boolean) => void
   selectedNode: GraphNode | null
-  activeDomainId: string | null
-  domains: Array<Domain>
   onSelectDomain: (id: string | null) => void
   onNotesChanged: () => void
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
   graphError: string | null
+  // The domain drawer's action slot: the Add/Note pill renders there.
+  actionSlot: HTMLElement | null
 }
 
 interface Props {
@@ -58,12 +60,18 @@ interface Props {
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
-  onAddArticleNode: (title: string) => void
+  onAddArticleNode: (title: string) => Promise<GraphNode | null>
+  activeDomainId: string | null
+  domains: Array<Domain>
+  onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
+  onMakeDomain: (nodeId: string) => void
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
   phone: boolean
   mobile?: MobileReaderConfig
+  // The app brand, shown before the search field (mark only when the row is narrow).
+  brand?: React.ReactNode
 }
 
 interface PendingScroll {
@@ -91,20 +99,26 @@ export function ReaderPane({
   scrollTarget,
   nodes,
   onAddArticleNode,
+  activeDomainId,
+  domains,
+  onMoveToDomain,
+  onMakeDomain,
   onSelectNode,
   onNavigateArticle,
   onCanonicalArticle,
   phone,
   mobile,
+  brand,
 }: Props) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
-  const [pillTucked, setPillTucked] = useState(false)
   const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError, setQuickError] = useState<string | null>(null)
   const [quickStatus, setQuickStatus] = useState<{ text: string; nodeId?: string } | null>(null)
+  const [added, setAdded] = useState<AddedConcept | null>(null)
+  const [adding, setAdding] = useState(false)
 
   const settled = matchesLoadState(articleTitle, loadState)
   const article = settled && loadState.status === 'loaded' ? loadState.article : null
@@ -115,9 +129,7 @@ export function ReaderPane({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const pendingScrollRef = useRef<PendingScroll | null>(null)
-  const lastScrollTop = useRef(0)
   const lastKnownScrollRef = useRef<{ title: string; top: number } | null>(null)
-  const scrollPauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const proseTapStart = useRef<{ x: number; y: number } | null>(null)
@@ -156,7 +168,6 @@ export function ReaderPane({
   }
 
   useEffect(() => () => {
-    clearTimeout(scrollPauseTimer.current)
     clearTimeout(scrollSaveTimer.current)
     clearTimeout(statusTimer.current)
   }, [])
@@ -173,29 +184,29 @@ export function ReaderPane({
       }
       clearTimeout(scrollSaveTimer.current)
       scrollSaveTimer.current = setTimeout(flushScroll, 150)
-
-      if (phone && mobile) {
-        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-        const delta = top - lastScrollTop.current
-        lastScrollTop.current = top
-        clearTimeout(scrollPauseTimer.current)
-        if (top < 24 || maxScroll - top < 32) {
-          setPillTucked(false)
-        } else if (delta > 8) {
-          setPillTucked(true)
-        } else if (delta < -8) {
-          setPillTucked(false)
-        }
-        scrollPauseTimer.current = setTimeout(() => setPillTucked(false), 900)
-      }
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       scroller.removeEventListener('scroll', onScroll)
-      clearTimeout(scrollPauseTimer.current)
       clearTimeout(scrollSaveTimer.current)
     }
-  }, [phone, mobile, flushScroll])
+  }, [phone, flushScroll])
+
+  // Adds the article to the active domain at once; AddedToast names the domain and offers Change.
+  // On the phone the new node is not selected, so the reader stays on screen.
+  async function addArticleNow(title: string) {
+    if (adding) { return }
+    setAdding(true)
+    try {
+      const created = await (phone && mobile ? mobile.onCreateNodeForNote(title) : onAddArticleNode(title))
+      if (created) {
+        setQuickStatus(null)
+        setAdded({ nodeId: created.id, term: created.term, domainId: activeDomainId })
+      }
+    } finally {
+      setAdding(false)
+    }
+  }
 
   async function handleSaveQuickNote(target: QuickNoteTarget, text: string) {
     if (!mobile) { return }
@@ -215,7 +226,7 @@ export function ReaderPane({
       await saveQuickNote({
         nodeId,
         text,
-        activeDomainId: mobile.activeDomainId,
+        activeDomainId,
         onNotesChanged: mobile.onNotesChanged,
         onJudged: (judgment) => {
           showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeId)
@@ -299,7 +310,6 @@ export function ReaderPane({
     if (target) { target.scrollIntoView() }
     else {
       scrollRef.current?.scrollTo(0, pending.restoreTop)
-      lastScrollTop.current = pending.restoreTop
     }
   }, [loadingTitle, article])
 
@@ -360,7 +370,8 @@ export function ReaderPane({
   return (
     <div className="flex h-full flex-col">
       {phone && mobile ? (
-        <div className="flex h-12 shrink-0 items-center gap-1 border-b bg-background pr-1 pl-2">
+        <div className="@container flex h-12 shrink-0 items-center gap-1 border-b bg-background px-2">
+          {brand}
           <TitleSearch
             pill
             currentTitle={loadingTitle ?? article?.title ?? ''}
@@ -371,42 +382,10 @@ export function ReaderPane({
               onNavigateArticle(t.trim())
             }}
           />
-          {article &&
-            (articleNode ? (
-              <button
-                type="button"
-                onClick={() => onSelectNode(articleNode.id)}
-                title="Select this node"
-                className="inline-flex h-11 shrink-0 items-center px-0.5"
-              >
-                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium text-foreground">
-                  <span className="size-1.5 rounded-full bg-blue-500" aria-hidden />
-                  In graph
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onAddArticleNode(article.title)}
-                title={`Add "${article.title}" as a node`}
-                className="inline-flex h-11 shrink-0 items-center px-0.5"
-              >
-                <span className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground">
-                  <PlusIcon className="size-3.5" />
-                  Node
-                </span>
-              </button>
-            ))}
-          <MobileReaderMenu
-            article={article}
-            domains={mobile.domains}
-            activeDomainId={mobile.activeDomainId}
-            nodeCount={nodes.length}
-            onSelectDomain={mobile.onSelectDomain}
-          />
         </div>
       ) : (
-        <div className="flex items-center gap-1 border-b p-2">
+        <div className="@container flex items-center gap-1 border-b p-2">
+          {brand}
           <TitleSearch
             currentTitle={loadingTitle ?? article?.title ?? ''}
             loading={loading}
@@ -425,7 +404,8 @@ export function ReaderPane({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onAddArticleNode(article.title)}
+                disabled={adding}
+                onClick={() => void addArticleNow(article.title)}
                 title={`Add "${article.title}" as a node`}
               >
                 <PlusIcon /> Node
@@ -515,19 +495,45 @@ export function ReaderPane({
           )}
         </div>
 
-        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (
-          <WhisperPill
-            tucked={pillTucked}
-            hasDraft={quickDraft.trim().length > 0}
-            inGraph={!!articleNode}
-            onClick={() => {
-              setQuickError(null)
-              mobile.onComposerOpenChange(true)
+        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (() => {
+          const pill = (
+            <WhisperPill
+              hasDraft={quickDraft.trim().length > 0}
+              inGraph={!!articleNode}
+              onClick={() => {
+                if (!articleNode && !quickDraft.trim()) {
+                  void addArticleNow(article.title)
+                  return
+                }
+                setQuickError(null)
+                mobile.onComposerOpenChange(true)
+              }}
+            />
+          )
+          return mobile.actionSlot && createPortal(pill, mobile.actionSlot)
+        })()}
+
+        {added && (phone ? mobile?.active && !composerOpen : true) && (
+          <AddedToast
+            added={added}
+            domains={domains}
+            onMove={(to) => {
+              onMoveToDomain(added.nodeId, added.domainId, to)
+              setAdded({ ...added, domainId: to })
             }}
+            onMakeDomain={() => {
+              onMakeDomain(added.nodeId)
+              setAdded({ ...added, ownDomain: true })
+            }}
+            onView={() => {
+              setAdded(null)
+              if (phone && mobile) { mobile.onViewNodePanel(added.nodeId) } else { onSelectNode(added.nodeId) }
+            }}
+            onDone={() => setAdded(null)}
           />
         )}
 
-        {phone && mobile?.active && quickStatus && !composerOpen && (
+        {phone && mobile?.active && quickStatus && !added && !composerOpen && (
           <div
             role="status"
             aria-live="polite"
