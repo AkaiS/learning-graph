@@ -5,7 +5,7 @@ import type { PassageTarget } from '@/components/Judgment'
 import { EntryComposer, EntryList } from '@/components/node-panel/EntryList'
 import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/node-panel/UnderstandingCheckBanner'
 import { NodeHeader } from '@/components/node-panel/NodeHeader'
-import { useNodeEntries } from '@/components/node-panel/useNodeEntries'
+import { useNodeEntries } from '@/hooks/useNodeEntries'
 import { loadDraft, loadNodePanelTabs, saveDraft as persistDraft, saveNodePanelTabs } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 

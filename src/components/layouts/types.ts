@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
+import type { BottomTab } from '@/lib/router'
 
-export type BottomTab = 'selection' | 'todo' | 'practice'
+export type { BottomTab }
 
 export interface LayoutProps {
   reader: ReactNode
