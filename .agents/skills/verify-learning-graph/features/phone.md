@@ -1,6 +1,6 @@
 # Phone layout
 
-Under 768px wide, or with a coarse pointer under 1024px, the app shows one pane at a time: `Read`, `Graph`, or the panel (`Selection`, `To do`, `Practice`), picked in the bottom bar (`navigation` named `Screens`). The three panes stay mounted; the hidden two are `inert`. The screen is stored in `location.hash` (`#read`, `#graph`, `#panel`), so Back returns to the previous screen.
+Under 768px wide, or with a coarse pointer under 1024px, the app shows one pane at a time: `Read`, `Graph`, or the panel (`Selection`, `To do`, `Practice`), picked in the bottom bar (`navigation` named `Screens`). The three panes stay mounted; the hidden two are `inert`. The screen is persisted in `location.hash` (`#read`, `#graph`, `#panel`) via `replaceState`, while browser Back and Forward navigate article history (and dismiss an open challenge).
 
 ## Sub-features
 
