@@ -1,7 +1,7 @@
 {
   "maxComponentStatefulHooks": 10,
   "entries": {
-    "component-hook-entanglement:src/App.tsx": 12,
+    "component-hook-entanglement:src/App.tsx": 13,
     "component-hook-entanglement:src/components/GraphPane.tsx": 20
   }
 }

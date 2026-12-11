@@ -1,7 +1,10 @@
 import { Loader2Icon, RefreshCwIcon } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import type { Domain, GraphNode } from '@/api'
+import { AddedToast } from '@/components/AddToGraph'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
+import { useAddArticle } from '@/components/reader-pane/useAddArticle'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
 import type { HistoryMode, NavKind } from '@/lib/router'
@@ -19,13 +22,13 @@ export interface MobileReaderConfig {
   composerOpen: boolean
   onComposerOpenChange: (open: boolean) => void
   selectedNode: GraphNode | null
-  activeDomainId: string | null
-  domains: Array<Domain>
   onSelectDomain: (id: string | null) => void
   onNotesChanged: () => void
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
   graphError: string | null
+  // The domain drawer's action slot: the Add/Note pill renders there.
+  actionSlot: HTMLElement | null
 }
 
 interface Props {
@@ -33,12 +36,18 @@ interface Props {
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
-  onAddArticleNode: (title: string) => void
+  onAddArticleNode: (title: string) => Promise<GraphNode | null>
+  activeDomainId: string | null
+  domains: Array<Domain>
+  onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
+  onMakeDomain: (nodeId: string) => void
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
   phone: boolean
   mobile?: MobileReaderConfig
+  // The app brand, shown before the search field (mark only when the row is narrow).
+  brand?: React.ReactNode
 }
 
 export function ReaderPane({
@@ -47,11 +56,16 @@ export function ReaderPane({
   scrollTarget,
   nodes,
   onAddArticleNode,
+  activeDomainId,
+  domains,
+  onMoveToDomain,
+  onMakeDomain,
   onSelectNode,
   onNavigateArticle,
   onCanonicalArticle,
   phone,
   mobile,
+  brand,
 }: Props) {
   const {
     scrollRef,
@@ -63,10 +77,9 @@ export function ReaderPane({
     refreshing,
     refreshNote,
     refresh,
-    pillTucked,
     openArticle,
     handleContentClick,
-  } = useReaderArticle({ articleTitle, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, phone, mobile })
+  } = useReaderArticle({ articleTitle, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, phone })
   const loading = loadingTitle !== null
   const composerOpen = !!mobile?.composerOpen && !!article
   const {
@@ -79,7 +92,14 @@ export function ReaderPane({
     handleSaveQuickNote,
     openComposer,
     proseTapHandlers,
-  } = useQuickNote(mobile, composerOpen)
+  } = useQuickNote(mobile, composerOpen, activeDomainId)
+  const { added, setAdded, adding, addArticleNow } = useAddArticle({
+    phone,
+    mobile,
+    activeDomainId,
+    onAddArticleNode,
+    onAdded: clearQuickStatus,
+  })
 
   const articleNode = article
     ? (nodes.find((n) => n.articleTitle === article.title) ??
@@ -92,11 +112,12 @@ export function ReaderPane({
         article={article}
         articleNode={articleNode}
         loadingTitle={loadingTitle}
-        mobile={phone ? mobile : undefined}
-        nodeCount={nodes.length}
+        phone={phone && !!mobile}
+        brand={brand}
+        adding={adding}
         onOpenArticle={openArticle}
         onSelectNode={onSelectNode}
-        onAddArticleNode={onAddArticleNode}
+        onAddArticle={(title) => void addArticleNow(title)}
       />
       {phone && mobile?.graphError && (
         <p className="border-b bg-destructive/10 px-3 py-1 text-xs text-destructive">{mobile.graphError}</p>
@@ -154,16 +175,43 @@ export function ReaderPane({
           )}
         </div>
 
-        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (
-          <WhisperPill
-            tucked={pillTucked}
-            hasDraft={quickDraft.trim().length > 0}
-            inGraph={!!articleNode}
-            onClick={openComposer}
+        {phone && mobile?.active && article && !loadingTitle && !composerOpen && mobile.actionSlot &&
+          createPortal(
+            <WhisperPill
+              hasDraft={quickDraft.trim().length > 0}
+              inGraph={!!articleNode}
+              onClick={() => {
+                if (!articleNode && !quickDraft.trim()) {
+                  void addArticleNow(article.title)
+                  return
+                }
+                openComposer()
+              }}
+            />,
+            mobile.actionSlot,
+          )}
+
+        {added && (phone ? mobile?.active && !composerOpen : true) && (
+          <AddedToast
+            added={added}
+            domains={domains}
+            onMove={(to) => {
+              onMoveToDomain(added.nodeId, added.domainId, to)
+              setAdded({ ...added, domainId: to })
+            }}
+            onMakeDomain={() => {
+              onMakeDomain(added.nodeId)
+              setAdded({ ...added, ownDomain: true })
+            }}
+            onView={() => {
+              setAdded(null)
+              if (phone && mobile) { mobile.onViewNodePanel(added.nodeId) } else { onSelectNode(added.nodeId) }
+            }}
+            onDone={() => setAdded(null)}
           />
         )}
 
-        {phone && mobile?.active && quickStatus && !composerOpen && (
+        {phone && mobile?.active && quickStatus && !added && !composerOpen && (
           <div
             role="status"
             aria-live="polite"

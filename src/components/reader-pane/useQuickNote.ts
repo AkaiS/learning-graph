@@ -10,7 +10,11 @@ import { errorMessage } from '../../../shared/errorMessage'
 
 const QUICK_NOTE_DRAFT_KEY = 'quickNote'
 
-export function useQuickNote(mobile: MobileReaderConfig | undefined, composerOpen: boolean) {
+export function useQuickNote(
+  mobile: MobileReaderConfig | undefined,
+  composerOpen: boolean,
+  activeDomainId: string | null,
+) {
   const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError, setQuickError] = useState<string | null>(null)
@@ -48,7 +52,7 @@ export function useQuickNote(mobile: MobileReaderConfig | undefined, composerOpe
       await saveQuickNote({
         nodeId,
         text,
-        activeDomainId: mobile.activeDomainId,
+        activeDomainId,
         onNotesChanged: mobile.onNotesChanged,
         onJudged: (judgment) => {
           showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeId)

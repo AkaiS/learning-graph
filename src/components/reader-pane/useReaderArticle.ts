@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { MouseEvent } from 'react'
 import { api } from '@/api'
 import type { Article } from '@/api'
-import type { MobileReaderConfig, ReaderScrollTarget } from '@/components/ReaderPane'
+import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { clearPassageHighlight, isElement, showPassage } from '@/components/reader-pane/passageHighlight'
 import { parseArticleLink } from '@/lib/articleLinks'
 import { cleanArticle } from '@/lib/cleanArticle'
@@ -36,7 +36,6 @@ interface Options {
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
   phone: boolean
-  mobile: MobileReaderConfig | undefined
 }
 
 export function useReaderArticle({
@@ -46,12 +45,10 @@ export function useReaderArticle({
   onNavigateArticle,
   onCanonicalArticle,
   phone,
-  mobile,
 }: Options) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
-  const [pillTucked, setPillTucked] = useState(false)
 
   const settled = matchesLoadState(articleTitle, loadState)
   const article = settled && loadState.status === 'loaded' ? loadState.article : null
@@ -61,9 +58,7 @@ export function useReaderArticle({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const pendingScrollRef = useRef<PendingScroll | null>(null)
-  const lastScrollTop = useRef(0)
   const lastKnownScrollRef = useRef<{ title: string; top: number } | null>(null)
-  const scrollPauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const appliedTargetNonce = useRef<number>(-1)
   const fetchSeqRef = useRef(0)
@@ -87,10 +82,7 @@ export function useReaderArticle({
     saveArticleScroll(snapshot.title, snapshot.top)
   }, [])
 
-  useEffect(() => () => {
-    clearTimeout(scrollPauseTimer.current)
-    clearTimeout(scrollSaveTimer.current)
-  }, [])
+  useEffect(() => () => clearTimeout(scrollSaveTimer.current), [])
 
   useEffect(() => subscribePageHide(flushScroll), [flushScroll])
 
@@ -104,29 +96,13 @@ export function useReaderArticle({
       }
       clearTimeout(scrollSaveTimer.current)
       scrollSaveTimer.current = setTimeout(flushScroll, 150)
-
-      if (phone && mobile) {
-        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-        const delta = top - lastScrollTop.current
-        lastScrollTop.current = top
-        clearTimeout(scrollPauseTimer.current)
-        if (top < 24 || maxScroll - top < 32) {
-          setPillTucked(false)
-        } else if (delta > 8) {
-          setPillTucked(true)
-        } else if (delta < -8) {
-          setPillTucked(false)
-        }
-        scrollPauseTimer.current = setTimeout(() => setPillTucked(false), 900)
-      }
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       scroller.removeEventListener('scroll', onScroll)
-      clearTimeout(scrollPauseTimer.current)
       clearTimeout(scrollSaveTimer.current)
     }
-  }, [phone, mobile, flushScroll])
+  }, [phone, flushScroll])
 
   useEffect(() => {
     const freshTarget =
@@ -195,7 +171,6 @@ export function useReaderArticle({
     if (target) { target.scrollIntoView() }
     else {
       scrollRef.current?.scrollTo(0, pending.restoreTop)
-      lastScrollTop.current = pending.restoreTop
     }
   }, [loadingTitle, article])
 
@@ -260,7 +235,6 @@ export function useReaderArticle({
     refreshing,
     refreshNote,
     refresh,
-    pillTucked,
     openArticle,
     handleContentClick,
   }

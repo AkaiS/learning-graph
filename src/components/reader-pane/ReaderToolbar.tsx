@@ -1,7 +1,5 @@
 import { CircleDotIcon, ExternalLinkIcon, PlusIcon } from 'lucide-react'
 import type { Article, GraphNode } from '@/api'
-import { MobileReaderMenu } from '@/components/MobileReaderMenu'
-import type { MobileReaderConfig } from '@/components/ReaderPane'
 import { TitleSearch } from '@/components/TitleSearch'
 import { Button } from '@/components/ui/button'
 
@@ -9,26 +7,29 @@ interface Props {
   article: Article | null
   articleNode: GraphNode | undefined
   loadingTitle: string | null
-  mobile: MobileReaderConfig | undefined
-  nodeCount: number
+  phone: boolean
+  // The app brand, shown before the search field (mark only when the row is narrow).
+  brand: React.ReactNode
+  adding: boolean
   onOpenArticle: (title: string) => void
   onSelectNode: (id: string) => void
-  onAddArticleNode: (title: string) => void
+  onAddArticle: (title: string) => void
 }
 
 export function ReaderToolbar({
   article,
   articleNode,
   loadingTitle,
-  mobile,
-  nodeCount,
+  phone,
+  brand,
+  adding,
   onOpenArticle,
   onSelectNode,
-  onAddArticleNode,
+  onAddArticle,
 }: Props) {
   const search = (
     <TitleSearch
-      pill={!!mobile}
+      pill={phone}
       currentTitle={loadingTitle ?? article?.title ?? ''}
       loading={loadingTitle !== null}
       onOpen={(t) => {
@@ -38,55 +39,35 @@ export function ReaderToolbar({
     />
   )
 
-  const action = article
-    ? articleNode
-      ? { inGraph: true, title: 'Select this node', onClick: () => onSelectNode(articleNode.id) }
-      : { inGraph: false, title: `Add "${article.title}" as a node`, onClick: () => onAddArticleNode(article.title) }
-    : null
-
-  if (mobile) {
+  if (phone) {
     return (
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b bg-background pr-1 pl-2">
+      <div className="@container flex h-12 shrink-0 items-center gap-1 border-b bg-background px-2">
+        {brand}
         {search}
-        {action && (
-          <button
-            type="button"
-            onClick={action.onClick}
-            title={action.title}
-            className="inline-flex h-11 shrink-0 items-center px-0.5"
-          >
-            {action.inGraph ? (
-              <span className="inline-flex h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium text-foreground">
-                <span className="size-1.5 rounded-full bg-blue-500" aria-hidden />
-                In graph
-              </span>
-            ) : (
-              <span className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground">
-                <PlusIcon className="size-3.5" />
-                Node
-              </span>
-            )}
-          </button>
-        )}
-        <MobileReaderMenu
-          article={article}
-          domains={mobile.domains}
-          activeDomainId={mobile.activeDomainId}
-          nodeCount={nodeCount}
-          onSelectDomain={mobile.onSelectDomain}
-        />
       </div>
     )
   }
 
   return (
-    <div className="flex items-center gap-1 border-b p-2">
+    <div className="@container flex items-center gap-1 border-b p-2">
+      {brand}
       {search}
-      {action && (
-        <Button variant="outline" size="sm" onClick={action.onClick} title={action.title}>
-          {action.inGraph ? <><CircleDotIcon /> In graph</> : <><PlusIcon /> Node</>}
-        </Button>
-      )}
+      {article &&
+        (articleNode ? (
+          <Button variant="outline" size="sm" onClick={() => onSelectNode(articleNode.id)} title="Select this node">
+            <CircleDotIcon /> In graph
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={adding}
+            onClick={() => onAddArticle(article.title)}
+            title={`Add "${article.title}" as a node`}
+          >
+            <PlusIcon /> Node
+          </Button>
+        ))}
       {article && (
         <Button variant="ghost" size="icon" asChild title="Open on Wikipedia">
           <a href={article.canonicalUrl} target="_blank" rel="noopener">

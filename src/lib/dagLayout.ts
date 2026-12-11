@@ -3,6 +3,8 @@ import type { LayoutNode } from '@/lib/forceLayout'
 const ROW_GAP = 130
 const COL_GAP = 60
 const ORDER_SWEEPS = 6
+const SIDE_GAP = 160
+const LOOSE_GAP = 20
 
 interface Pair {
   source: string
@@ -26,12 +28,14 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
     else if (hiChildrenOk) { row.set(hi, rowOf(lo)) }
   }
 
+  // Nodes with no prerequisite pair have no place in the hierarchy. Putting them on a row
+  // below it would claim they build on everything, so they stack in a column beside it.
   const placed = new Set([...down, ...pairs].flatMap((e) => [e.source, e.target]))
-  const maxRow = Math.max(0, ...[...placed].map(rowOf))
-  for (const n of nodes) { if (!placed.has(n.id)) { row.set(n.id, maxRow + 1) } }
+  const loose = placed.size ? nodes.filter((n) => !placed.has(n.id)).sort((a, b) => a.y - b.y) : []
+  const ranked = placed.size ? nodes.filter((n) => placed.has(n.id)) : nodes
 
   const rows: Array<Array<string>> = []
-  for (const n of [...nodes].sort((a, b) => a.x - b.x)) { (rows[rowOf(n.id)] ??= []).push(n.id) }
+  for (const n of [...ranked].sort((a, b) => a.x - b.x)) { (rows[rowOf(n.id)] ??= []).push(n.id) }
 
   const neighbours = new Map<string, Array<string>>()
   for (const e of [...down, ...pairs, ...related.filter(inGraph)]) {
@@ -69,6 +73,14 @@ export function dagLayout(nodes: Array<LayoutNode>, prerequisites: Array<Pair>, 
       x += n.width + COL_GAP
     }
   })
+
+  const right = Math.max(...[...out].map(([id, p]) => p.x + (size.get(id)?.width ?? 0)))
+  const columnHeight = loose.reduce((s, n) => s + n.height, 0) + LOOSE_GAP * (loose.length - 1)
+  let y = cy - columnHeight / 2
+  for (const n of loose) {
+    out.set(n.id, { x: right + SIDE_GAP, y })
+    y += n.height + LOOSE_GAP
+  }
   return out
 }
 

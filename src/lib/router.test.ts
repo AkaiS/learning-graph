@@ -80,7 +80,7 @@ await test('desktop policy replaces for selection, tab, graphView, and challenge
   )
 })
 
-await test('mobile policy pushes on screen, panel tab, article, and challenge transitions', () => {
+await test('mobile policy replaces parallel view transitions and pushes article switches and challenge open', () => {
   const onReader = mergeRoute(emptyRoute, { screen: 'reader', article: "Ohm's law" })
   const onGraph = mergeRoute(onReader, { screen: 'graph' })
   const onPanel = mergeRoute(onGraph, { screen: 'panel', selectedId: 'n1', bottomTab: 'selection' })
@@ -88,26 +88,25 @@ await test('mobile policy pushes on screen, panel tab, article, and challenge tr
   const onPractice = mergeRoute(onTodo, { bottomTab: 'practice' })
   const onChallenge = mergeRoute(onPractice, { challenge: { targetKind: 'node', targetId: 'n1' } })
 
-  assert.equal(decideHistoryMode(onReader, onGraph, true), 'push')
-  assert.equal(decideHistoryMode(onGraph, onPanel, true), 'push')
-  assert.equal(decideHistoryMode(onPanel, onTodo, true), 'push')
-  assert.equal(decideHistoryMode(onTodo, onPractice, true), 'push')
+  assert.equal(decideHistoryMode(onReader, onGraph, true), 'replace')
+  assert.equal(decideHistoryMode(onGraph, onPanel, true), 'replace')
+  assert.equal(decideHistoryMode(onPanel, onTodo, true), 'replace')
+  assert.equal(decideHistoryMode(onTodo, onPractice, true), 'replace')
   assert.equal(decideHistoryMode(onPractice, onChallenge, true), 'push')
+  assert.equal(decideHistoryMode(onChallenge, onPractice, true), 'replace')
   assert.equal(decideHistoryMode(onReader, mergeRoute(onReader, { article: 'Voltage' }), true), 'push')
 })
 
-await test('mobile policy replaces when tapping nodes or edges while staying on Graph', () => {
+await test('mobile policy replaces when switching selected nodes or edges on Graph or Selection panel', () => {
   const onGraph = mergeRoute(emptyRoute, { screen: 'graph', article: "Ohm's law" })
   const nodeSelected = mergeRoute(onGraph, { selectedId: 'n1' })
   const edgeSelected = mergeRoute(nodeSelected, { selectedEdgeId: 'e1' })
   assert.equal(decideHistoryMode(onGraph, nodeSelected, true), 'replace')
   assert.equal(decideHistoryMode(nodeSelected, edgeSelected, true), 'replace')
-})
 
-await test('mobile policy pushes when switching inspected node inside Selection panel', () => {
   const nodeA = mergeRoute(emptyRoute, { screen: 'panel', bottomTab: 'selection', selectedId: 'n1' })
   const nodeB = mergeRoute(nodeA, { selectedId: 'n2' })
-  assert.equal(decideHistoryMode(nodeA, nodeB, true), 'push')
+  assert.equal(decideHistoryMode(nodeA, nodeB, true), 'replace')
 })
 
 await test('desktop popstate restores only the popped article and keeps side-panel state', () => {
@@ -137,14 +136,14 @@ await test('desktop popstate restores only the popped article and keeps side-pan
   assert.equal(resolved.needsUrlSync, true)
 })
 
-await test('mobile popstate restores the full view state from the popped entry', () => {
+await test('mobile popstate restores popped article, reveals reader, and preserves parallel view state', () => {
   const current: RouteState = {
-    screen: 'panel',
+    screen: 'graph',
     article: 'Electric current',
     selectedId: 'n2',
     selectedEdgeId: null,
-    bottomTab: 'practice',
-    graphView: 'edges',
+    bottomTab: 'todo',
+    graphView: 'prerequisites',
     challenge: null,
   }
   const popped: RouteState = {
@@ -157,6 +156,57 @@ await test('mobile popstate restores the full view state from the popped entry',
     challenge: null,
   }
   const resolved = resolvePopstate(current, popped, true)
-  assert.deepEqual(resolved.route, popped)
+  assert.equal(resolved.route.article, "Ohm's law")
+  assert.equal(resolved.route.screen, 'reader')
+  assert.equal(resolved.route.selectedId, 'n2')
+  assert.equal(resolved.route.bottomTab, 'todo')
+  assert.equal(resolved.route.graphView, 'prerequisites')
+  assert.equal(resolved.needsUrlSync, true)
+})
+
+await test('mobile popstate closes an open challenge without changing screen or article', () => {
+  const current: RouteState = {
+    screen: 'panel',
+    article: "Ohm's law",
+    selectedId: 'n1',
+    selectedEdgeId: null,
+    bottomTab: 'practice',
+    graphView: 'edges',
+    challenge: { targetKind: 'node', targetId: 'n1' },
+  }
+  const popped: RouteState = {
+    ...current,
+    challenge: null,
+  }
+  const resolved = resolvePopstate(current, popped, true)
+  assert.equal(resolved.route.challenge, null)
+  assert.equal(resolved.route.screen, 'panel')
+  assert.equal(resolved.route.bottomTab, 'practice')
+  assert.equal(resolved.needsUrlSync, false)
+})
+
+await test('mobile popstate stepping forward into a challenge reveals the practice panel', () => {
+  const current: RouteState = {
+    screen: 'graph',
+    article: "Ohm's law",
+    selectedId: 'n1',
+    selectedEdgeId: null,
+    bottomTab: 'todo',
+    graphView: 'edges',
+    challenge: null,
+  }
+  const popped: RouteState = {
+    screen: 'panel',
+    article: "Ohm's law",
+    selectedId: 'n1',
+    selectedEdgeId: null,
+    bottomTab: 'practice',
+    graphView: 'edges',
+    challenge: { targetKind: 'node', targetId: 'n1' },
+  }
+  const resolved = resolvePopstate(current, popped, true)
+  assert.deepEqual(resolved.route.challenge, { targetKind: 'node', targetId: 'n1' })
+  assert.equal(resolved.route.screen, 'panel')
+  assert.equal(resolved.route.bottomTab, 'practice')
   assert.equal(resolved.needsUrlSync, false)
 })
