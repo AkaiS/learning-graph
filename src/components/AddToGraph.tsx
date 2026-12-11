@@ -14,7 +14,7 @@ export interface AddedConcept {
   ownDomain?: boolean
 }
 
-// Shown after "+ Add" on the phone reader: names the domain the concept joined and lets the
+// Shown after the reader adds its article (phone "+ Add", desktop "+ Node"): names the domain the concept joined and lets the
 // user move it to another domain, or make it a domain of its own.
 export function AddedToast({
   added,
@@ -91,7 +91,7 @@ export function AddedToast({
               side="top"
               align="start"
               sideOffset={6}
-              className="z-50 max-h-80 w-64 overflow-y-auto rounded-xl border bg-popover py-1 text-popover-foreground shadow-lg"
+              className="z-50 max-h-80 w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border bg-popover py-1 text-popover-foreground shadow-lg"
             >
               <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
                 Put “{added.term}” in

@@ -45,14 +45,10 @@ export interface MobileReaderConfig {
   composerOpen: boolean
   onComposerOpenChange: (open: boolean) => void
   selectedNode: GraphNode | null
-  activeDomainId: string | null
-  domains: Array<Domain>
   onSelectDomain: (id: string | null) => void
   onNotesChanged: () => void
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
-  onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
-  onMakeDomain: (nodeId: string) => void
   graphError: string | null
 }
 
@@ -61,7 +57,11 @@ interface Props {
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
-  onAddArticleNode: (title: string) => void
+  onAddArticleNode: (title: string) => Promise<GraphNode | null>
+  activeDomainId: string | null
+  domains: Array<Domain>
+  onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
+  onMakeDomain: (nodeId: string) => void
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
@@ -94,6 +94,10 @@ export function ReaderPane({
   scrollTarget,
   nodes,
   onAddArticleNode,
+  activeDomainId,
+  domains,
+  onMoveToDomain,
+  onMakeDomain,
   onSelectNode,
   onNavigateArticle,
   onCanonicalArticle,
@@ -203,14 +207,15 @@ export function ReaderPane({
   }, [phone, mobile, flushScroll])
 
   // Adds the article to the active domain at once; AddedToast names the domain and offers Change.
+  // On the phone the new node is not selected, so the reader stays on screen.
   async function addArticleNow(title: string) {
-    if (!mobile || adding) { return }
+    if (adding) { return }
     setAdding(true)
     try {
-      const created = await mobile.onCreateNodeForNote(title)
+      const created = await (phone && mobile ? mobile.onCreateNodeForNote(title) : onAddArticleNode(title))
       if (created) {
         setQuickStatus(null)
-        setAdded({ nodeId: created.id, term: created.term, domainId: mobile.activeDomainId })
+        setAdded({ nodeId: created.id, term: created.term, domainId: activeDomainId })
       }
     } finally {
       setAdding(false)
@@ -235,7 +240,7 @@ export function ReaderPane({
       await saveQuickNote({
         nodeId,
         text,
-        activeDomainId: mobile.activeDomainId,
+        activeDomainId,
         onNotesChanged: mobile.onNotesChanged,
         onJudged: (judgment) => {
           showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeId)
@@ -412,7 +417,8 @@ export function ReaderPane({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onAddArticleNode(article.title)}
+                disabled={adding}
+                onClick={() => void addArticleNow(article.title)}
                 title={`Add "${article.title}" as a node`}
               >
                 <PlusIcon /> Node
@@ -518,21 +524,21 @@ export function ReaderPane({
           />
         )}
 
-        {phone && mobile?.active && added && !composerOpen && (
+        {added && (phone ? mobile?.active && !composerOpen : true) && (
           <AddedToast
             added={added}
-            domains={mobile.domains}
+            domains={domains}
             onMove={(to) => {
-              mobile.onMoveToDomain(added.nodeId, added.domainId, to)
+              onMoveToDomain(added.nodeId, added.domainId, to)
               setAdded({ ...added, domainId: to })
             }}
             onMakeDomain={() => {
-              mobile.onMakeDomain(added.nodeId)
+              onMakeDomain(added.nodeId)
               setAdded({ ...added, ownDomain: true })
             }}
             onView={() => {
               setAdded(null)
-              mobile.onViewNodePanel(added.nodeId)
+              if (phone && mobile) { mobile.onViewNodePanel(added.nodeId) } else { onSelectNode(added.nodeId) }
             }}
             onDone={() => setAdded(null)}
           />

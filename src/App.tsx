@@ -356,7 +356,11 @@ function Workspace() {
         navKind={navKind}
         scrollTarget={scrollTarget}
         nodes={nodes}
-        onAddArticleNode={(title) => void addNode(title, true, title)}
+        onAddArticleNode={(title) => addNode(title, true, title)}
+        activeDomainId={domain?.id ?? null}
+        domains={domains}
+        onMoveToDomain={graph.moveDomainMember}
+        onMakeDomain={makeDomain}
         onSelectNode={showNode}
         onNavigateArticle={navigateArticle}
         onCanonicalArticle={handleCanonicalArticle}
@@ -368,14 +372,10 @@ function Workspace() {
                 composerOpen: effectiveQuickNoteOpen,
                 onComposerOpenChange: setQuickNoteOpen,
                 selectedNode: selected,
-                activeDomainId: domain?.id ?? null,
-                domains,
                 onSelectDomain: chooseDomain,
                 onNotesChanged: refreshPractice,
                 onViewNodePanel: openNodePanelOnPhone,
                 onCreateNodeForNote: (title) => addNode(title, false, title),
-                onMoveToDomain: graph.moveDomainMember,
-                onMakeDomain: makeDomain,
                 graphError: graph.error,
               }
             : undefined
