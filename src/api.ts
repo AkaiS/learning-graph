@@ -122,8 +122,6 @@ export const api = {
   listPrerequisites: () => request(z.array(Prerequisite), '/prerequisites'),
   suggestPrerequisites: () =>
     request(z.object({ rows: z.array(Prerequisite) }), '/prerequisites/suggest', { method: 'POST' }),
-  labelPrerequisite: (id: string, action: 'dismiss' | 'flip') =>
-    request(z.array(Prerequisite), `/prerequisites/${id}`, json('PATCH', { action })),
   answerQuestion: (id: string) => request(QuestionAnswer, `/questions/${id}/answer`, { method: 'POST' }),
   judgeNote: (id: string) => request(Judgment, `/notes/${id}/judge`, { method: 'POST' }),
   judgeEdge: (id: string) => request(Judgment, `/edges/${id}/judge`, { method: 'POST' }),

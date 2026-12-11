@@ -1,14 +1,13 @@
-import { BookOpenIcon, CircleDotIcon, GraduationCapIcon, ListTodoIcon, LockIcon, NetworkIcon } from 'lucide-react'
+import { BookOpenIcon, GraduationCapIcon, LockIcon, NetworkIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { tabLabel } from '@/components/layouts/types'
 import type { BottomTab, LayoutProps } from '@/components/layouts/types'
 import type { PhoneScreen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 const SCREENS: Array<PhoneScreen> = ['reader', 'graph', 'panel']
 
-type NavKey = 'reader' | 'graph' | BottomTab
+type NavKey = 'reader' | 'graph' | 'practice'
 
 // All three panes stay mounted and laid out (hidden with visibility, not display), so
 // the reader keeps its scroll position and the graph keeps a real size for React Flow
@@ -19,8 +18,7 @@ export function PhoneLayout({
   graph,
   panel,
   challengeOpen,
-  bottomTab,
-  tabCounts,
+  practiceCount,
   screen,
   onNavigate,
   hideNav = false,
@@ -32,18 +30,18 @@ export function PhoneLayout({
   aboveNav?: ReactNode
 }) {
   const slots: Record<PhoneScreen, ReactNode> = { reader, graph, panel }
-  const current = screen === 'panel' ? bottomTab : screen
+  // Phone has three tabs: the selected concept lives in the Graph screen's drawer
+  // (ConceptSheet), and To do and Practice share one list.
+  const current: NavKey = screen === 'panel' ? 'practice' : screen
   const items: Array<{ key: NavKey; label: string; icon: LucideIcon; count?: number | null }> = [
     { key: 'reader', label: 'Read', icon: challengeOpen ? LockIcon : BookOpenIcon },
     { key: 'graph', label: 'Graph', icon: NetworkIcon },
-    { key: 'selection', label: tabLabel('selection'), icon: CircleDotIcon },
-    { key: 'todo', label: tabLabel('todo'), icon: ListTodoIcon, count: tabCounts.todo },
-    { key: 'practice', label: tabLabel('practice'), icon: GraduationCapIcon, count: tabCounts.practice },
+    { key: 'practice', label: 'Practice', icon: GraduationCapIcon, count: practiceCount },
   ]
 
   function go(key: NavKey) {
-    if (key === 'reader' || key === 'graph') { return onNavigate(key) }
-    onNavigate('panel', key)
+    if (key === 'practice') { return onNavigate('panel', 'practice') }
+    onNavigate(key)
   }
 
   return (
@@ -63,7 +61,7 @@ export function PhoneLayout({
           </div>
         ))}
       </div>
-      {!hideNav && aboveNav}
+      {aboveNav}
       {!hideNav && (
         <nav aria-label="Screens" className="flex border-t bg-background pb-[env(safe-area-inset-bottom)]">
           {items.map(({ key, label, icon: Icon, count }) => (

@@ -18,7 +18,6 @@ export interface SavedViewport {
 
 export interface StoredNodePanelTabs {
   tab: 'notes' | 'questions'
-  extraTab: string | null
 }
 
 function readLocal(key: string): string | null {
@@ -104,6 +103,9 @@ export function saveLastArticle(title: string | null): void {
   writeLocal(LAST_ARTICLE_KEY, title)
 }
 
+// The phone ConceptSheet's draft, one per concept and entry kind.
+export const conceptDraftKey = (id: string, kind: 'notes' | 'questions') => `concept:${kind}:${id}`
+
 export function loadDraft(key: string): string {
   return readLocal(DRAFT_PREFIX + key) ?? ''
 }
@@ -134,10 +136,8 @@ export function saveQuickNoteTarget(choice: 'article' | 'selected'): void {
 
 export function loadNodePanelTabs(): StoredNodePanelTabs {
   const obj = parseStoredObject(readLocal(NODE_PANEL_TAB_KEY))
-  if (!obj) { return { tab: 'notes', extraTab: null } }
-  const tab = 'tab' in obj && obj.tab === 'questions' ? 'questions' : 'notes'
-  const extraTab = 'extraTab' in obj && typeof obj.extraTab === 'string' ? obj.extraTab : null
-  return { tab, extraTab }
+  if (!obj) { return { tab: 'notes' } }
+  return { tab: 'tab' in obj && obj.tab === 'questions' ? 'questions' : 'notes' }
 }
 
 export function saveNodePanelTabs(state: StoredNodePanelTabs): void {

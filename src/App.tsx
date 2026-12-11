@@ -8,12 +8,13 @@ import { DomainDrawer } from '@/components/DomainDrawer'
 import { DomainPicker } from '@/components/DomainPicker'
 import { TitleSearch } from '@/components/TitleSearch'
 import { GraphPane } from '@/components/GraphPane'
-import { EdgePanel } from '@/components/EdgePanel'
+import { EdgeDefineSheet, EdgePanel } from '@/components/EdgePanel'
+import { ConceptSheet } from '@/components/ConceptSheet'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
+import { PracticeButton } from '@/components/PracticeButton'
 import type { ChallengeTarget } from '@/components/Practice'
-import { prerequisiteCount, PrerequisitesView } from '@/components/Prerequisites'
 import { ReaderPane } from '@/components/ReaderPane'
 import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
@@ -22,6 +23,7 @@ import type { BottomTab } from '@/components/layouts/types'
 import { useAppRouter } from '@/hooks/useAppRouter'
 import { useGraphData } from '@/hooks/useGraphData'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
+import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
 import { loadQuickNoteOpen, loadStoredDomain, saveQuickNoteOpen, saveStoredDomain } from '@/lib/persistence'
 import { mergeRoute } from '@/lib/router'
@@ -70,11 +72,21 @@ function Workspace() {
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
+  // The edge whose EdgeDefineSheet is open on the phone Graph screen.
+  const [definingEdgeId, setDefiningEdgeId] = useState<string | null>(null)
+  // The node a phone edge is being drawn from (GraphPane's "Tap the node … points at").
+  const [connectFrom, setConnectFrom] = useState<string | null>(null)
+  // Desktop shows Practice in a popover from the reader's search row.
+  const [practiceOpen, setPracticeOpen] = useState(false)
   const pushedChallengeRef = useRef(false)
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
   const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
-  const visualViewport = useVisualViewport(effectiveQuickNoteOpen)
+  const defineSheetOpen = phone && screen === 'graph' && definingEdgeId !== null && definingEdgeId === selectedEdgeId
+  // On phone the selected concept's ConceptSheet takes the domain drawer's place on Graph.
+  const conceptSheetOpen = phone && screen === 'graph' && selectedId !== null && selectedEdgeId === null && connectFrom === null
+  const keyboardOpen = useTextFieldFocused(phone)
+  const visualViewport = useVisualViewport(effectiveQuickNoteOpen || keyboardOpen)
 
   useEffect(() => {
     saveQuickNoteOpen(quickNoteOpen)
@@ -319,34 +331,66 @@ function Workspace() {
     navigate({ challenge: null }, 'replace')
   }, [navigate])
 
-  const tabCount = (kinds: ReadonlyArray<string>) =>
-    shownPractice ? shownPractice.items.filter((i) => kinds.includes(i.kind)).length : null
-  const tabCounts = { todo: tabCount(TODO_KINDS), practice: tabCount(PRACTICE_KINDS) }
-
-  function selectBottomTab(tab: BottomTab) {
-    navigate({ bottomTab: tab })
-    if (tab !== 'selection') { refreshPractice() }
-  }
+  // To do and Practice items are one list on both layouts.
+  const practiceKinds = [...TODO_KINDS, ...PRACTICE_KINDS]
+  const practiceCount = shownPractice ? shownPractice.items.filter((i) => practiceKinds.includes(i.kind)).length : null
 
   function navigatePhone(nextScreen: PhoneScreen, nextTab?: BottomTab) {
     if (nextScreen !== 'reader') { setQuickNoteOpen(false) }
-    if (nextScreen === 'panel' && nextTab) {
-      navigate({ screen: 'panel', bottomTab: nextTab })
-      if (nextTab !== 'selection') { refreshPractice() }
+    if (nextScreen === 'panel') {
+      navigate({ screen: 'panel', bottomTab: nextTab ?? 'practice' })
+      refreshPractice()
       return
     }
     navigate({ screen: nextScreen })
   }
 
+  // Phone has no full edge view: opening an edge (e.g. from To do) shows it on the Graph
+  // screen with its EdgeDefineSheet open.
+  function defineEdgeOnPhone(id: string) {
+    setDefiningEdgeId(id)
+    navigate((prev) => mergeRoute(prev, { selectedEdgeId: id, selectedId: null, screen: 'graph' }))
+  }
+
+  // Phone has no Selection screen: a concept opens on the Graph screen in its ConceptSheet.
   function openNodePanelOnPhone(id: string) {
     setQuickNoteOpen(false)
-    navigate({
-      selectedId: id,
-      selectedEdgeId: null,
-      bottomTab: 'selection',
-      screen: 'panel',
-    })
+    showNode(id)
   }
+
+  const practicePanelProps = {
+    practice: shownPractice,
+    kinds: practiceKinds,
+    activeChallenge,
+    onOpenChallenge: openChallenge,
+    onCloseChallenge: closeChallenge,
+    onChallengeGraded: handleChallengeGraded,
+    onRefresh: refreshPractice,
+    onSelectNode: (id: string) => {
+      setPracticeOpen(false)
+      selectNode(id)
+    },
+    onSelectEdge: (id: string) => {
+      setPracticeOpen(false)
+      selectEdge(id)
+    },
+    onOpenPassage: openPassage,
+    onChallengeOpen: setChallengeOpen,
+  }
+  const practiceButton = phone ? null : (
+      <PracticeButton
+        count={practiceCount}
+        open={practiceOpen}
+        onOpenChange={(open) => {
+          setPracticeOpen(open)
+          if (open) {
+            navigate({ bottomTab: 'practice' }, 'replace')
+            refreshPractice()
+          }
+        }}
+        panel={practicePanelProps}
+      />
+    )
 
   const reader = (
     <div className="relative h-full">
@@ -370,6 +414,7 @@ function Workspace() {
         onCanonicalArticle={handleCanonicalArticle}
         phone={phone}
         brand={<AppBrand />}
+        topBarExtra={practiceButton}
         mobile={
           phone
             ? {
@@ -430,7 +475,11 @@ function Workspace() {
         phone={
           phone
             ? {
-                onShowPanel: () => navigate({ screen: 'panel', bottomTab: 'selection' }),
+                actionSlot: screen === 'graph' ? drawerSlot : null,
+                onDefineEdge: () => setDefiningEdgeId(selectedEdgeId),
+                sheetOpen: defineSheetOpen,
+                connectFrom,
+                onConnectFromChange: setConnectFrom,
               }
             : undefined
         }
@@ -438,21 +487,56 @@ function Workspace() {
     </div>
   )
 
-  const panel =
-    bottomTab !== 'selection' ? (
-      <PracticePanel
-        key={bottomTab}
-        practice={shownPractice}
-        kinds={bottomTab === 'todo' ? TODO_KINDS : PRACTICE_KINDS}
-        activeChallenge={activeChallenge}
-        onOpenChallenge={openChallenge}
-        onCloseChallenge={closeChallenge}
-        onChallengeGraded={handleChallengeGraded}
-        onRefresh={refreshPractice}
-        onSelectNode={selectNode}
-        onSelectEdge={selectEdge}
+  const domainRow = selected && (
+    <DomainMembership
+      node={selected}
+      domains={domains}
+      onToggle={(domainId, member) => graph.toggleDomainMember(domainId, selected.id, member)}
+    />
+  )
+
+  // What sits on top of the domain drawer on the phone Graph screen.
+  const graphSheet =
+    conceptSheetOpen && selected ? (
+      <ConceptSheet
+        key={selected.id}
+        node={selected}
+        activeDomainId={domain?.id ?? null}
+        readerTitle={readerTitle}
+        checkingUnderstanding={graph.checkingUnderstandingNodes.has(selected.id)}
+        understandingCheckError={graph.understandingCheckErrors[selected.id] ?? null}
+        domainRow={domainRow}
+        onRename={graph.renameNode}
+        onOpenNodeArticle={openNodeArticle}
+        onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
+        onRequestDelete={confirmDeleteNode}
+        onCheckUnderstanding={graph.checkUnderstanding}
+        onMarkUnderstood={graph.markUnderstood}
         onOpenPassage={openPassage}
-        onChallengeOpen={setChallengeOpen}
+        onNotesChanged={refreshPractice}
+        onConnect={graphView === 'edges' ? () => setConnectFrom(selected.id) : undefined}
+        onClose={() => navigate({ selectedId: null })}
+      />
+    ) : defineSheetOpen && selectedEdge && edgeSource && edgeTarget ? (
+      <EdgeDefineSheet
+        edge={selectedEdge}
+        source={edgeSource}
+        target={edgeTarget}
+        onDefine={(description) => graph.patchEdge(selectedEdge.id, { description })}
+        onJudged={(judgment) => graph.setEdgeJudgment(selectedEdge.id, judgment)}
+        onOpenPassage={openPassage}
+        onReverse={() => void graph.patchEdge(selectedEdge.id, { reverse: true })}
+        onDelete={() => deleteEdges([selectedEdge.id])}
+        onDismiss={() => setDefiningEdgeId(null)}
+      />
+    ) : null
+
+  // Phone's Practice screen; desktop's sits in PracticeButton's popover.
+  const panel = phone ? (
+      <PracticePanel
+        {...practicePanelProps}
+        onSelectNode={showNode}
+        onSelectEdge={defineEdgeOnPhone}
       />
     ) : selectedEdge && edgeSource && edgeTarget ? (
       <EdgePanel
@@ -481,33 +565,7 @@ function Workspace() {
         onOpenNodeArticle={openNodeArticle}
         onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
         onRequestDelete={confirmDeleteNode}
-        domainRow={
-          selected && (
-            <DomainMembership
-              node={selected}
-              domains={domains}
-              onToggle={(domainId, member) => graph.toggleDomainMember(domainId, selected.id, member)}
-            />
-          )
-        }
-        extraTabs={(['prerequisites', 'leadsTo'] as const).map((tab) => ({
-          key: tab,
-          label: tab === 'leadsTo' ? 'Leads to' : 'Prerequisites',
-          count: selected ? prerequisiteCount(prerequisites, selected.id, tab) : 0,
-          view: (
-            <PrerequisitesView
-              tab={tab}
-              nodeId={selected?.id ?? ''}
-              rows={prerequisites}
-              busy={graph.prerequisiteBusy}
-              error={graph.prerequisiteError}
-              onSuggest={() => void graph.suggestPrerequisites()}
-              onLabel={graph.labelPrerequisite}
-              onSelectNode={selectNode}
-              onOpenPassage={openPassage}
-            />
-          ),
-        }))}
+        domainRow={domainRow}
       />
     )
 
@@ -516,9 +574,7 @@ function Workspace() {
     graph: graphPane,
     panel,
     challengeOpen,
-    bottomTab,
-    tabCounts,
-    onBottomTab: selectBottomTab,
+    practiceCount,
   }
 
   // Desktop has no app header: the brand sits in the reader's search row and the domain on the map.
@@ -557,18 +613,24 @@ function Workspace() {
           {...layout}
           screen={screen}
           onNavigate={navigatePhone}
-          hideNav={effectiveQuickNoteOpen}
+          hideNav={keyboardOpen}
           aboveNav={
-            <DomainDrawer
-              domains={domains}
-              activeDomainId={domain?.id ?? null}
-              nodeCount={nodes.length}
-              selected={selected}
-              onSelectDomain={chooseDomain}
-              onMakeDomain={makeDomain}
-              onRemoveDomain={removeDomain}
-              actionSlotRef={setDrawerSlot}
-            />
+            <>
+              {screen === 'graph' && graphSheet}
+              {!keyboardOpen && !effectiveQuickNoteOpen && (
+                <DomainDrawer
+                  domains={domains}
+                  activeDomainId={domain?.id ?? null}
+                  nodeCount={nodes.length}
+                  selected={selected}
+                  onSelectDomain={chooseDomain}
+                  onMakeDomain={makeDomain}
+                  onRemoveDomain={removeDomain}
+                  actionSlotRef={setDrawerSlot}
+                  attached={screen === 'graph' && graphSheet !== null}
+                />
+              )}
+            </>
           }
         />
       ) : (

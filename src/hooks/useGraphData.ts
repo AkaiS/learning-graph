@@ -19,8 +19,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
   const [loaded, setLoaded] = useState(false)
   const [practice, setPractice] = useState<Practice | null>(null)
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
-  const [prerequisiteBusy, setPrerequisiteBusy] = useState(false)
-  const [prerequisiteError, setPrerequisiteError] = useState<string | null>(null)
   const [checkingUnderstandingNodes, setCheckingUnderstandingNodes] = useState<Set<string>>(() => new Set())
   const [understandingCheckErrors, setUnderstandingCheckErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -45,17 +43,12 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     )
   }, [])
 
-  const prerequisiteCalls = useRef(0)
+  // Runs after a new article joins the graph; feeds the graph's Prerequisites view.
   const suggestPrerequisites = useCallback(async () => {
-    prerequisiteCalls.current++
-    setPrerequisiteBusy(true)
-    setPrerequisiteError(null)
     try {
       setPrerequisites((await api.suggestPrerequisites()).rows)
     } catch (error_) {
-      setPrerequisiteError(errorMessage(error_))
-    } finally {
-      if (--prerequisiteCalls.current === 0) { setPrerequisiteBusy(false) }
+      setError(errorMessage(error_))
     }
   }, [])
 
@@ -272,10 +265,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     })
   }
 
-  function labelPrerequisite(id: string, action: 'dismiss' | 'flip') {
-    void run(async () => setPrerequisites(await api.labelPrerequisite(id, action)))
-  }
-
   return {
     loaded,
     nodes,
@@ -283,8 +272,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     domains,
     practice,
     prerequisites,
-    prerequisiteBusy,
-    prerequisiteError,
     checkingUnderstandingNodes,
     understandingCheckErrors,
     error,
@@ -306,7 +293,5 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     toggleDomainMember,
     moveDomainMember,
     refreshPractice,
-    suggestPrerequisites,
-    labelPrerequisite,
   }
 }
