@@ -11,6 +11,7 @@ const SIGNAL_NAMES = new Map([
   ['definition', 'definition quote'],
   ['asymmetry', 'reference asymmetry'],
   ['both', 'both'],
+  ['name', 'name containment'],
 ])
 const signal = (r: (typeof rows)[number]) => SIGNAL_NAMES.get(r.signal) ?? r.signal
 
