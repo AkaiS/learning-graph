@@ -303,7 +303,14 @@ function signals(a: ArticleFacts, b: ArticleFacts, all: Array<ArticleFacts>): Pa
 function definition(of: ArticleFacts, in_: ArticleFacts): string | null {
   const linked = in_.leadLinks.get(of.title)
   if (linked) { return linked }
-  return in_.leadSentences.find((s) => of.terms.some((t) => phrase(t).test(s))) ?? null
+  return in_.leadSentences.find((s) => of.terms.some((t) => phrase(t).test(withoutOwnNames(s, in_, t)))) ?? null
+}
+
+// "Electric potential energy is ..." names its own article, not a definition through Electric potential.
+function withoutOwnNames(sentence: string, article: ArticleFacts, term: string): string {
+  return article.names
+    .filter((name) => name !== term && name.includes(term))
+    .reduce((text, name) => text.replace(phrase(name), ' '), sentence)
 }
 
 function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<SourcePassage> {
