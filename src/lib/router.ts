@@ -116,22 +116,12 @@ export function decideHistoryMode(
   if (sameRoute(prev, next)) { return 'replace' }
 
   const articleSwitched = prev.article !== null && next.article !== null && prev.article !== next.article
-
-  if (!phone) {
-    return articleSwitched ? 'push' : 'replace'
-  }
-
-  if (prev.screen !== next.screen) { return 'push' }
-  if (next.screen === 'panel' && prev.bottomTab !== next.bottomTab) { return 'push' }
   if (articleSwitched) { return 'push' }
-  if (!sameChallenge(prev.challenge, next.challenge)) { return 'push' }
-  if (next.screen === 'panel' && next.bottomTab === 'selection') {
-    const prevSubject = prev.selectedEdgeId ? `edge:${prev.selectedEdgeId}` : prev.selectedId ? `node:${prev.selectedId}` : null
-    const nextSubject = next.selectedEdgeId ? `edge:${next.selectedEdgeId}` : next.selectedId ? `node:${next.selectedId}` : null
-    if (prevSubject !== null && nextSubject !== null && prevSubject !== nextSubject) {
-      return 'push'
-    }
+
+  if (phone && prev.challenge === null && next.challenge !== null) {
+    return 'push'
   }
+
   return 'replace'
 }
 
@@ -145,12 +135,29 @@ export function resolvePopstate(
   popped: RouteState,
   phone: boolean,
 ): PopstateResolution {
-  if (phone) {
-    return { route: popped, needsUrlSync: false }
+  if (!phone) {
+    const merged: RouteState = {
+      ...current,
+      article: popped.article,
+    }
+    return {
+      route: merged,
+      needsUrlSync: !sameRoute(merged, popped),
+    }
   }
+
+  const articleChanged = popped.article !== current.article
+  const challengeChanged = !sameChallenge(current.challenge, popped.challenge)
   const merged: RouteState = {
     ...current,
     article: popped.article,
+    challenge: popped.challenge,
+  }
+  if (challengeChanged && popped.challenge !== null) {
+    merged.screen = 'panel'
+    merged.bottomTab = 'practice'
+  } else if (articleChanged && popped.challenge === null) {
+    merged.screen = 'reader'
   }
   return {
     route: merged,

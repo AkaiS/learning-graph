@@ -93,9 +93,27 @@ try {
   await page.locator('article h1', { hasText: ARTICLE }).waitFor()
   await checkScreen('reader', 'read-from-graph')
 
-  step('Back (history.back) returns to Graph')
+  step('follow a link to a second article, switch to Graph, then Back returns to the first article on Read')
+  const wikiLink = page.locator('article a[href^="./"]').first()
+  await wikiLink.waitFor({ timeout: 15000 })
+  await wikiLink.tap()
+  await page.waitForFunction((first) => {
+    const h1 = document.querySelector('article h1')?.textContent?.trim()
+    return Boolean(h1 && h1 !== first)
+  }, ARTICLE, { timeout: 15000 })
+  const secondArticle = (await page.locator('article h1').textContent())?.trim()
+  await navItem('Graph').tap()
+  await checkScreen('graph', 'graph-after-second-article')
   await page.evaluate(() => history.back())
-  await page.waitForFunction(() => location.hash === '#graph')
+  await page.locator('article h1', { hasText: ARTICLE }).waitFor({ timeout: 15000 })
+  await checkScreen('reader', 'back-to-first-article')
+  await page.evaluate(() => history.forward())
+  await page.locator('article h1', { hasText: secondArticle }).waitFor({ timeout: 15000 })
+  await page.evaluate(() => history.back())
+  await page.locator('article h1', { hasText: ARTICLE }).waitFor({ timeout: 15000 })
+
+  step('bottom bar Graph switches back to Graph')
+  await navItem('Graph').tap()
   await checkScreen('graph', 'back-to-graph')
 
   step(`tap "${SOURCE}", then Notes; write a two-line note with Enter and tap Save`)
@@ -139,8 +157,8 @@ try {
   const edge = g2.edges.find((e) => e.sourceId === sourceNode.id && e.targetId === targetNode?.id)
   expect(edge?.description === DESCRIPTION, `the edge is stored with its description (got ${edge?.description})`)
 
-  step('Back from the edge returns to Graph')
-  await page.evaluate(() => history.back())
+  step('bottom bar Graph returns from the edge panel to Graph')
+  await navItem('Graph').tap()
   await page.waitForFunction(() => location.hash === '#graph')
   await checkScreen('graph', 'back-from-edge')
 
