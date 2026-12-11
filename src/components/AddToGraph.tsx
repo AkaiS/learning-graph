@@ -14,7 +14,7 @@ export interface AddedConcept {
   ownDomain?: boolean
 }
 
-// Shown after the reader adds its article (phone "+ Add", desktop "+ Node"): names the domain the concept joined and lets the
+// Shown after the reader adds its article (phone drawer "Add", desktop "+ Node"): names the domain the concept joined and lets the
 // user move it to another domain, or make it a domain of its own.
 export function AddedToast({
   added,
@@ -62,7 +62,7 @@ export function AddedToast({
     <div
       role="status"
       aria-live="polite"
-      className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-7.5rem)] items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 text-xs text-popover-foreground shadow-md"
+      className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 text-xs text-popover-foreground shadow-md"
     >
       <button type="button" onClick={onView} className="min-h-8 min-w-0 truncate text-left" title="View this concept">
         {added.ownDomain ? (

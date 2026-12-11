@@ -1,38 +1,8 @@
-import { OrbitIcon, PlusIcon, Settings2Icon, XIcon } from 'lucide-react'
+import { OrbitIcon, PlusIcon, XIcon } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import type { Domain, GraphNode } from '@/api'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-
-export function DomainSwitcher({
-  domains,
-  activeId,
-  nodeCount,
-  onChange,
-}: {
-  domains: Array<Domain>
-  activeId: string | null
-  nodeCount: number
-  onChange: (id: string | null) => void
-}) {
-  return (
-    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      Domain
-      <select
-        className="h-7 rounded-md border bg-background px-1.5 text-sm text-foreground"
-        value={activeId ?? ''}
-        onChange={(e) => onChange(e.target.value || null)}
-      >
-        {domains.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.name} ({d.memberIds.length})
-          </option>
-        ))}
-        <option value="">All nodes ({nodeCount})</option>
-      </select>
-    </label>
-  )
-}
 
 export function ManageDomains({
   domains,
@@ -41,6 +11,8 @@ export function ManageDomains({
   onShow,
   onMakeDomain,
   onRemove,
+  open,
+  onOpenChange,
 }: {
   domains: Array<Domain>
   activeId: string | null
@@ -48,15 +20,13 @@ export function ManageDomains({
   onShow: (id: string) => void
   onMakeDomain: (centerId: string) => void
   onRemove: (domain: Domain) => void
+  // The domain pickers open this from their "Manage domains…" row.
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }) {
   const selectedIsCenter = !!selected && domains.some((d) => d.centerId === selected.id)
   return (
-    <Dialog.Root>
-      <Dialog.Trigger asChild>
-        <Button variant="ghost" size="icon-xs" title="Manage domains" aria-label="Manage domains">
-          <Settings2Icon />
-        </Button>
-      </Dialog.Trigger>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[28rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-4 shadow-lg">

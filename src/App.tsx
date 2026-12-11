@@ -2,8 +2,10 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Domain, GraphNode, PracticeItem } from '@/api'
-import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
-import { PhoneDomainButton } from '@/components/PhoneDomainButton'
+import { DomainMembership } from '@/components/Domains'
+import { AppBrand } from '@/components/AppBrand'
+import { DomainDrawer } from '@/components/DomainDrawer'
+import { DomainPicker } from '@/components/DomainPicker'
 import { TitleSearch } from '@/components/TitleSearch'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
@@ -61,6 +63,8 @@ function Workspace() {
   const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
 
   const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
+  // The phone domain drawer's action slot; ReaderPane portals its Add/Note pill into it.
+  const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
@@ -365,6 +369,7 @@ function Workspace() {
         onNavigateArticle={navigateArticle}
         onCanonicalArticle={handleCanonicalArticle}
         phone={phone}
+        brand={<AppBrand />}
         mobile={
           phone
             ? {
@@ -377,11 +382,24 @@ function Workspace() {
                 onViewNodePanel: openNodePanelOnPhone,
                 onCreateNodeForNote: (title) => addNode(title, false, title),
                 graphError: graph.error,
+                actionSlot: drawerSlot,
               }
             : undefined
         }
       />
     </div>
+  )
+
+  const domainPicker = domains.length > 0 && (
+    <DomainPicker
+      domains={domains}
+      activeDomainId={domain?.id ?? null}
+      nodeCount={nodes.length}
+      selected={selected}
+      onSelectDomain={chooseDomain}
+      onMakeDomain={makeDomain}
+      onRemoveDomain={removeDomain}
+    />
   )
 
   const graphPane = (
@@ -408,6 +426,7 @@ function Workspace() {
         onConnect={(sourceId, targetId) => graph.createEdge(sourceId, targetId, (edge) => selectEdge(edge.id))}
         onDeleteNodes={deleteNodes}
         onDeleteEdges={deleteEdges}
+        domainPicker={phone ? undefined : domainPicker}
         phone={
           phone
             ? {
@@ -502,7 +521,8 @@ function Workspace() {
     onBottomTab: selectBottomTab,
   }
 
-  const showAppHeader = !(phone && screen === 'reader')
+  // Desktop has no app header: the brand sits in the reader's search row and the domain on the map.
+  const showPhoneHeader = phone && screen !== 'reader'
 
   return (
     <div
@@ -513,9 +533,10 @@ function Workspace() {
           : undefined
       }
     >
-      {showAppHeader && phone && (
+      {showPhoneHeader && (
         <header className="shrink-0 border-b bg-background">
-          <div className="flex h-12 items-center gap-1.5 px-2">
+          <div className="@container flex h-12 items-center gap-1 px-2">
+            <AppBrand />
             <TitleSearch
               pill
               currentTitle={readerTitle ?? ''}
@@ -524,49 +545,12 @@ function Workspace() {
                 navigate({ article: t.trim(), screen: 'reader' })
               }}
             />
-            <PhoneDomainButton
-              domains={domains}
-              activeDomainId={domain?.id ?? null}
-              nodeCount={nodes.length}
-              onSelectDomain={chooseDomain}
-            />
-            <ManageDomains
-              domains={domains}
-              activeId={domain?.id ?? null}
-              selected={selected}
-              onShow={chooseDomain}
-              onMakeDomain={makeDomain}
-              onRemove={removeDomain}
-            />
           </div>
           {graph.error && <p className="border-t bg-destructive/10 px-3 py-1 text-xs text-destructive">{graph.error}</p>}
         </header>
       )}
-      {showAppHeader && !phone && (
-        <header className="flex items-center justify-between border-b px-3 py-1.5">
-          <div className="flex items-center gap-4">
-            {!phone && <span className="text-sm font-semibold">Learning Graph</span>}
-            <div className="flex items-center gap-1">
-              {domains.length > 0 && (
-                <DomainSwitcher
-                  domains={domains}
-                  activeId={domain?.id ?? null}
-                  nodeCount={nodes.length}
-                  onChange={chooseDomain}
-                />
-              )}
-              <ManageDomains
-                domains={domains}
-                activeId={domain?.id ?? null}
-                selected={selected}
-                onShow={chooseDomain}
-                onMakeDomain={makeDomain}
-                onRemove={removeDomain}
-              />
-            </div>
-          </div>
-          {graph.error && <span className="text-xs text-destructive">{graph.error}</span>}
-        </header>
+      {!phone && graph.error && (
+        <p className="border-b bg-destructive/10 px-3 py-1 text-xs text-destructive">{graph.error}</p>
       )}
       {phone ? (
         <PhoneLayout
@@ -574,6 +558,18 @@ function Workspace() {
           screen={screen}
           onNavigate={navigatePhone}
           hideNav={effectiveQuickNoteOpen}
+          aboveNav={
+            <DomainDrawer
+              domains={domains}
+              activeDomainId={domain?.id ?? null}
+              nodeCount={nodes.length}
+              selected={selected}
+              onSelectDomain={chooseDomain}
+              onMakeDomain={makeDomain}
+              onRemoveDomain={removeDomain}
+              actionSlotRef={setDrawerSlot}
+            />
+          }
         />
       ) : (
         <DesktopLayout {...layout} />

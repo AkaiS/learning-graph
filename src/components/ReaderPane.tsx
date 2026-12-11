@@ -6,6 +6,7 @@ import {
   RefreshCwIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '@/api'
 import type { Article, Domain, GraphNode } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
@@ -50,6 +51,8 @@ export interface MobileReaderConfig {
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
   graphError: string | null
+  // The domain drawer's action slot: the Add/Note pill renders there.
+  actionSlot: HTMLElement | null
 }
 
 interface Props {
@@ -67,6 +70,8 @@ interface Props {
   onCanonicalArticle: (title: string) => void
   phone: boolean
   mobile?: MobileReaderConfig
+  // The app brand, shown before the search field (mark only when the row is narrow).
+  brand?: React.ReactNode
 }
 
 interface PendingScroll {
@@ -103,11 +108,11 @@ export function ReaderPane({
   onCanonicalArticle,
   phone,
   mobile,
+  brand,
 }: Props) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
-  const [pillTucked, setPillTucked] = useState(false)
   const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError, setQuickError] = useState<string | null>(null)
@@ -124,9 +129,7 @@ export function ReaderPane({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const pendingScrollRef = useRef<PendingScroll | null>(null)
-  const lastScrollTop = useRef(0)
   const lastKnownScrollRef = useRef<{ title: string; top: number } | null>(null)
-  const scrollPauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const proseTapStart = useRef<{ x: number; y: number } | null>(null)
@@ -165,7 +168,6 @@ export function ReaderPane({
   }
 
   useEffect(() => () => {
-    clearTimeout(scrollPauseTimer.current)
     clearTimeout(scrollSaveTimer.current)
     clearTimeout(statusTimer.current)
   }, [])
@@ -182,29 +184,13 @@ export function ReaderPane({
       }
       clearTimeout(scrollSaveTimer.current)
       scrollSaveTimer.current = setTimeout(flushScroll, 150)
-
-      if (phone && mobile) {
-        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-        const delta = top - lastScrollTop.current
-        lastScrollTop.current = top
-        clearTimeout(scrollPauseTimer.current)
-        if (top < 24 || maxScroll - top < 32) {
-          setPillTucked(false)
-        } else if (delta > 8) {
-          setPillTucked(true)
-        } else if (delta < -8) {
-          setPillTucked(false)
-        }
-        scrollPauseTimer.current = setTimeout(() => setPillTucked(false), 900)
-      }
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       scroller.removeEventListener('scroll', onScroll)
-      clearTimeout(scrollPauseTimer.current)
       clearTimeout(scrollSaveTimer.current)
     }
-  }, [phone, mobile, flushScroll])
+  }, [phone, flushScroll])
 
   // Adds the article to the active domain at once; AddedToast names the domain and offers Change.
   // On the phone the new node is not selected, so the reader stays on screen.
@@ -324,7 +310,6 @@ export function ReaderPane({
     if (target) { target.scrollIntoView() }
     else {
       scrollRef.current?.scrollTo(0, pending.restoreTop)
-      lastScrollTop.current = pending.restoreTop
     }
   }, [loadingTitle, article])
 
@@ -385,7 +370,8 @@ export function ReaderPane({
   return (
     <div className="flex h-full flex-col">
       {phone && mobile ? (
-        <div className="flex h-12 shrink-0 items-center border-b bg-background px-2">
+        <div className="@container flex h-12 shrink-0 items-center gap-1 border-b bg-background px-2">
+          {brand}
           <TitleSearch
             pill
             currentTitle={loadingTitle ?? article?.title ?? ''}
@@ -398,7 +384,8 @@ export function ReaderPane({
           />
         </div>
       ) : (
-        <div className="flex items-center gap-1 border-b p-2">
+        <div className="@container flex items-center gap-1 border-b p-2">
+          {brand}
           <TitleSearch
             currentTitle={loadingTitle ?? article?.title ?? ''}
             loading={loading}
@@ -508,21 +495,23 @@ export function ReaderPane({
           )}
         </div>
 
-        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (
-          <WhisperPill
-            tucked={pillTucked}
-            hasDraft={quickDraft.trim().length > 0}
-            inGraph={!!articleNode}
-            onClick={() => {
-              if (!articleNode && !quickDraft.trim()) {
-                void addArticleNow(article.title)
-                return
-              }
-              setQuickError(null)
-              mobile.onComposerOpenChange(true)
-            }}
-          />
-        )}
+        {phone && mobile?.active && article && !loadingTitle && !composerOpen && (() => {
+          const pill = (
+            <WhisperPill
+              hasDraft={quickDraft.trim().length > 0}
+              inGraph={!!articleNode}
+              onClick={() => {
+                if (!articleNode && !quickDraft.trim()) {
+                  void addArticleNow(article.title)
+                  return
+                }
+                setQuickError(null)
+                mobile.onComposerOpenChange(true)
+              }}
+            />
+          )
+          return mobile.actionSlot && createPortal(pill, mobile.actionSlot)
+        })()}
 
         {added && (phone ? mobile?.active && !composerOpen : true) && (
           <AddedToast
