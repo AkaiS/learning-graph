@@ -2,8 +2,10 @@ import { Background, Controls, MarkerType, Panel, ReactFlow, useReactFlow, useVi
 import type { Connection, Edge, Node } from '@xyflow/react'
 import { PlusIcon, SparklesIcon } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { EdgeChangeset, NodeChangeset } from '@xyflow/react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
+import { EdgeDefineButton } from '@/components/EdgePanel'
 import { FloatingEdge } from '@/components/FloatingEdge'
 import { StageBadge } from '@/components/Practice'
 import { dagLayout } from '@/lib/dagLayout'
@@ -37,7 +39,16 @@ interface Props {
   onDeleteEdges: (ids: Array<string>) => void
   view: GraphView
   onViewChange: (view: GraphView) => void
-  phone?: { onShowPanel: () => void }
+  phone?: {
+    // The domain drawer's action slot while the Graph screen is showing; null otherwise.
+    actionSlot: HTMLElement | null
+    onDefineEdge: () => void
+    // True while App shows EdgeDefineSheet in the drawer's place; the edge bar hides.
+    sheetOpen: boolean
+    // The node an edge is being drawn from. App owns it so ConceptSheet can start drawing.
+    connectFrom: string | null
+    onConnectFromChange: (id: string | null) => void
+  }
   // Desktop: the domain switcher, shown first in the map's top bar.
   domainPicker?: React.ReactNode
 }
@@ -66,7 +77,8 @@ export function GraphPane(props: Props) {
   const [term, setTerm] = useState('')
   const { phone } = props
   const [addRowOpen, setAddRowOpen] = useState(false)
-  const [connectFrom, setConnectFrom] = useState<string | null>(null)
+  const connectFrom = phone?.connectFrom ?? null
+  const setConnectFrom = (id: string | null) => phone?.onConnectFromChange(id)
   const { getNodes, getNode, getViewport, setCenter, setViewport, fitView } = useReactFlow()
   const paneWidth = useViewportStore((s) => s.width)
   const paneHeight = useViewportStore((s) => s.height)
@@ -488,7 +500,6 @@ export function GraphPane(props: Props) {
   if (!phone) { return flow }
 
   const termOf = (id: string) => nodes.find((n) => n.id === id)?.term ?? '?'
-  const selectedNode = selectedId ? nodes.find((n) => n.id === selectedId) : undefined
   const bar = connectFrom ? (
     <>
       <span className="min-w-0 flex-1 text-sm">Tap the node “{termOf(connectFrom)}” points at</span>
@@ -501,27 +512,6 @@ export function GraphPane(props: Props) {
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         {termOf(selectedEdge.sourceId)} → {termOf(selectedEdge.targetId)}
       </span>
-      <Button size="sm" onClick={phone.onShowPanel}>
-        Define
-      </Button>
-    </>
-  ) : selectedNode ? (
-    <>
-      <span className="min-w-0 flex-1 truncate text-sm">
-        <span className="font-medium">{selectedNode.term}</span>
-        <span className="text-muted-foreground"> · {STATUS[status[selectedNode.id] ?? 'unexplained'].label}</span>
-      </span>
-      <Button size="sm" variant="outline" onClick={() => props.onOpenNode(selectedNode.id)}>
-        Read
-      </Button>
-      <Button size="sm" variant="outline" onClick={phone.onShowPanel}>
-        Notes
-      </Button>
-      {view === 'edges' && (
-        <Button size="sm" variant="outline" onClick={() => setConnectFrom(selectedNode.id)}>
-          Connect
-        </Button>
-      )}
     </>
   ) : null
 
@@ -540,11 +530,16 @@ export function GraphPane(props: Props) {
         </form>
       )}
       <div className="min-h-0 flex-1">{flow}</div>
-      {bar && (
+      {bar && !phone.sheetOpen && (
         <div role="toolbar" aria-label="Selection" className="flex items-center gap-1.5 border-t bg-background px-3 py-2">
           {bar}
         </div>
       )}
+      {selectedEdge && !connectFrom && !phone.sheetOpen && phone.actionSlot &&
+        createPortal(
+          <EdgeDefineButton edgeId={selectedEdge.id} defined={!!selectedEdge.description} onClick={phone.onDefineEdge} />,
+          phone.actionSlot,
+        )}
     </div>
   )
 }

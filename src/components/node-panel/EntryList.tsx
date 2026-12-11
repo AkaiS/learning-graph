@@ -1,5 +1,5 @@
 import { Trash2Icon } from 'lucide-react'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { EntryKind, NodeEntry } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
@@ -95,6 +95,7 @@ export function EntryComposer({
   placeholder,
   error,
   hidden,
+  header,
   onDraftChange,
   onSave,
 }: {
@@ -102,12 +103,15 @@ export function EntryComposer({
   placeholder: string
   error: string | null
   hidden: boolean
+  // Shown above the textarea, e.g. a Notes/Questions switch.
+  header?: ReactNode
   onDraftChange: (draft: string) => void
   onSave: () => void
 }) {
   return (
     <div className={cn('space-y-2 border-t p-2', hidden && 'hidden')}>
       {error && <p className="text-xs text-destructive">{error}</p>}
+      {header}
       <Textarea
         value={draft}
         onChange={(e) => onDraftChange(e.target.value)}

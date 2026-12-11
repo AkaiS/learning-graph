@@ -8,6 +8,8 @@ const SWIPE_PX = 24
 
 // Phone bottom drawer. The peek row shows the active domain and an action
 // slot the reader fills with its Add/Note pill. Tapping or swiping up the peek row opens the domain list.
+// `attached` drops the grab handle and rounded top: a ConceptSheet or EdgeDefineSheet sits on
+// top of it, and the two read as one drawer.
 export function DomainDrawer({
   domains,
   activeDomainId,
@@ -17,6 +19,7 @@ export function DomainDrawer({
   onMakeDomain,
   onRemoveDomain,
   actionSlotRef,
+  attached = false,
 }: {
   domains: Array<Domain>
   activeDomainId: string | null
@@ -26,6 +29,7 @@ export function DomainDrawer({
   onMakeDomain: (centerId: string) => void
   onRemoveDomain: (domain: Domain) => void
   actionSlotRef: (el: HTMLDivElement | null) => void
+  attached?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
@@ -58,14 +62,18 @@ export function DomainDrawer({
   )
 
   return (
-    <div className="relative h-15 shrink-0">
+    <div className={cn('relative shrink-0', attached ? 'h-12' : 'h-15')}>
       {open && (
         <div className="fixed inset-0 z-30 bg-black/25" onClick={() => setOpen(false)} aria-hidden />
       )}
       <div
         role="region"
         aria-label="Domain"
-        className="absolute inset-x-0 bottom-0 z-40 rounded-t-2xl border-t bg-background shadow-[0_-4px_16px_rgb(0_0_0/0.08)]"
+        className={cn(
+          'absolute inset-x-0 bottom-0 z-40 border-t',
+          attached ? 'bg-card' : 'rounded-t-2xl bg-background shadow-[0_-4px_16px_rgb(0_0_0/0.08)]',
+          attached && open && 'rounded-t-2xl bg-background shadow-[0_-4px_16px_rgb(0_0_0/0.08)]',
+        )}
       >
         <div
           className="touch-none"
@@ -82,9 +90,11 @@ export function DomainDrawer({
             setOpen(dy < 0)
           }}
         >
-          <div className="flex h-3 items-end justify-center" aria-hidden>
-            <span className="h-1 w-9 rounded-full bg-muted-foreground/30" />
-          </div>
+          {!attached && (
+            <div className="flex h-3 items-end justify-center" aria-hidden>
+              <span className="h-1 w-9 rounded-full bg-muted-foreground/30" />
+            </div>
+          )}
           <div className="flex h-12 items-center gap-2 pr-3">
             <button
               type="button"

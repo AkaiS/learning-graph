@@ -72,6 +72,8 @@ interface Props {
   mobile?: MobileReaderConfig
   // The app brand, shown before the search field (mark only when the row is narrow).
   brand?: React.ReactNode
+  // Extra controls at the end of the desktop search row.
+  topBarExtra?: React.ReactNode
 }
 
 interface PendingScroll {
@@ -109,6 +111,7 @@ export function ReaderPane({
   phone,
   mobile,
   brand,
+  topBarExtra,
 }: Props) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [refreshing, setRefreshing] = useState(false)
@@ -418,6 +421,7 @@ export function ReaderPane({
               </a>
             </Button>
           )}
+          {topBarExtra}
         </div>
       )}
       {phone && mobile?.graphError && (

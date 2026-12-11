@@ -24,12 +24,6 @@ const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: 
   },
 ]
 
-const tabClass = (on: boolean) =>
-  cn(
-    'rounded-md px-2.5 py-1 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground',
-    on && 'bg-muted font-medium text-foreground',
-  )
-
 interface Props {
   node: GraphNode | null
   onRename: (id: string, term: string) => void
@@ -44,7 +38,6 @@ interface Props {
   onOpenNodeArticle: (id: string) => void
   onLinkArticle: (id: string, title: string) => void
   onRequestDelete: (id: string) => void
-  extraTabs: Array<{ key: string; label: string; count: number; view: ReactNode }>
   domainRow: ReactNode
 }
 
@@ -53,12 +46,11 @@ const NODE_PANEL_DRAFT_KEY = 'nodePanel'
 export function NodePanel(props: Props) {
   const { node } = props
   const [tab, setTab] = useState<EntryKind>(() => loadNodePanelTabs().tab)
-  const [extraTab, setExtraTab] = useState<string | null>(() => loadNodePanelTabs().extraTab)
   const [draft, setDraft] = useState(() => loadDraft(NODE_PANEL_DRAFT_KEY))
 
   useEffect(() => {
-    saveNodePanelTabs({ tab, extraTab })
-  }, [tab, extraTab])
+    saveNodePanelTabs({ tab })
+  }, [tab])
 
   useEffect(() => {
     persistDraft(NODE_PANEL_DRAFT_KEY, draft)
@@ -79,8 +71,6 @@ export function NodePanel(props: Props) {
       node={node}
       tab={tab}
       setTab={setTab}
-      extraTab={extraTab}
-      setExtraTab={setExtraTab}
       draft={draft}
       setDraft={setDraft}
     />
@@ -98,12 +88,9 @@ function SelectedNodePanel({
   onOpenNodeArticle,
   onLinkArticle,
   onRequestDelete,
-  extraTabs,
   domainRow,
   tab,
   setTab,
-  extraTab,
-  setExtraTab,
   draft,
   setDraft,
   checkingUnderstanding,
@@ -113,12 +100,9 @@ function SelectedNodePanel({
   node: GraphNode
   tab: EntryKind
   setTab: Dispatch<SetStateAction<EntryKind>>
-  extraTab: string | null
-  setExtraTab: Dispatch<SetStateAction<string | null>>
   draft: string
   setDraft: Dispatch<SetStateAction<string>>
 }) {
-  const openExtra = extraTabs.find((t) => t.key === extraTab)
   const [dismissedCheck, setDismissedCheck] = useState<UnderstandingCheck | null>(null)
   const understandingCheck = node.lastUnderstandingCheck === dismissedCheck ? null : node.lastUnderstandingCheck
   const [hints, setHints] = useState<{ forCheck: UnderstandingCheck | null; ids: Set<string> }>({
@@ -157,9 +141,12 @@ function SelectedNodePanel({
     setHints({ forCheck: node.lastUnderstandingCheck, ids })
   }
 
+  const notes = entries.notes.length
+  const questions = entries.questions.length
+
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b px-2 pt-1.5 pb-1">
+      <div className="border-b px-2 pt-1.5 pb-2">
         <NodeHeader
           node={node}
           readerTitle={readerTitle}
@@ -168,44 +155,22 @@ function SelectedNodePanel({
           onLinkArticle={onLinkArticle}
           onRequestDelete={onRequestDelete}
           domainRow={domainRow}
+          nameInMenu
         />
-        <div role="tablist" className="mt-1 flex flex-wrap items-center gap-1">
-          {TABS.map((t) => (
-            <button
-              type="button"
-              key={t.kind}
-              role="tab"
-              aria-selected={!openExtra && tab === t.kind}
-              onClick={() => {
-                setTab(t.kind)
-                setExtraTab(null)
-              }}
-              className={tabClass(!openExtra && tab === t.kind)}
-            >
-              {t.label} <span className="text-xs opacity-60">{entries[t.kind].length}</span>
-            </button>
-          ))}
-          {extraTabs.map((t) => (
-            <button
-              type="button"
-              key={t.key}
-              role="tab"
-              aria-selected={openExtra?.key === t.key}
-              onClick={() => setExtraTab(t.key)}
-              className={tabClass(openExtra?.key === t.key)}
-            >
-              {t.label} <span className="text-xs opacity-60">{t.count}</span>
-            </button>
-          ))}
-          <div className="ml-auto shrink-0">
+        <div className="mt-0.5 flex min-h-6 items-center gap-2 px-1 text-xs text-muted-foreground">
+          <span className="flex-1">
+            {notes} {notes === 1 ? 'note' : 'notes'} · {questions} {questions === 1 ? 'question' : 'questions'}
+          </span>
+          {/* There is nothing to check before the first note, so the button waits for one. */}
+          {(notes > 0 || node.understoodAt) && (
             <UnderstoodButton
               understoodAt={node.understoodAt}
-              hasNotes={entries.notes.length > 0}
+              hasNotes={notes > 0}
               checking={checkingUnderstanding}
               onCheck={startCheck}
               onWithdraw={() => onMarkUnderstood(node.id, false)}
             />
-          </div>
+          )}
         </div>
         {!node.understoodAt && (
           <UnderstandingCheckBanner
@@ -222,13 +187,12 @@ function SelectedNodePanel({
         )}
       </div>
 
-      {openExtra && <div className="flex-1 overflow-y-auto p-3">{openExtra.view}</div>}
       <EntryList
         ref={listRef}
         kind={tab}
         items={entries[tab]}
         empty={active.empty}
-        hidden={!!openExtra}
+        hidden={false}
         busy={checks.busy}
         errors={checks.errors}
         onOpenPassage={onOpenPassage}
@@ -241,7 +205,31 @@ function SelectedNodePanel({
         draft={draft}
         placeholder={active.placeholder(node.term)}
         error={error}
-        hidden={!!openExtra}
+        hidden={false}
+        header={
+          <div className="flex justify-end" role="tablist" aria-label="Entry kind">
+            <div className="inline-flex rounded-full bg-muted p-0.5">
+              {TABS.map((t) => (
+                <button
+                  type="button"
+                  key={t.kind}
+                  role="tab"
+                  aria-selected={tab === t.kind}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => setTab(t.kind)}
+                  className={cn(
+                    'h-6 rounded-full px-3 text-xs',
+                    tab === t.kind
+                      ? 'bg-background font-medium text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {t.label} <span className="opacity-60">{entries[t.kind].length}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        }
         onDraftChange={setDraft}
         onSave={() => void saveDraft()}
       />
