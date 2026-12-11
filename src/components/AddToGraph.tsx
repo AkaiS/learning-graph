@@ -1,0 +1,122 @@
+import { CheckIcon, ChevronDownIcon, PlusIcon } from 'lucide-react'
+import { Popover } from 'radix-ui'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { Domain } from '@/api'
+import { cn } from '@/lib/utils'
+
+const TOAST_MS = 6000
+
+export interface AddedConcept {
+  nodeId: string
+  term: string
+  domainId: string | null
+  // True once the concept was made the center of its own new domain from this toast.
+  ownDomain?: boolean
+}
+
+// Shown after "+ Add" on the phone reader: names the domain the concept joined and lets the
+// user move it to another domain, or make it a domain of its own.
+export function AddedToast({
+  added,
+  domains,
+  onMove,
+  onMakeDomain,
+  onView,
+  onDone,
+}: {
+  added: AddedConcept
+  domains: Array<Domain>
+  onMove: (to: string | null) => void
+  onMakeDomain: () => void
+  onView: () => void
+  onDone: () => void
+}) {
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const finish = useEffectEvent(onDone)
+  const name = domains.find((d) => d.id === added.domainId)?.name ?? null
+
+  // The toast lingers while the picker is open and restarts its clock after every change.
+  useEffect(() => {
+    if (pickerOpen) { return }
+    timer.current = setTimeout(() => finish(), TOAST_MS)
+    return () => clearTimeout(timer.current)
+  }, [pickerOpen, added.domainId, added.nodeId, added.ownDomain])
+
+  const row = (id: string | null, label: string) => (
+    <button
+      type="button"
+      key={id ?? 'none'}
+      onClick={() => {
+        setPickerOpen(false)
+        onMove(id)
+      }}
+      className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left text-sm hover:bg-muted"
+    >
+      <span className={cn('truncate', added.domainId === id && 'font-medium')}>{label}</span>
+      {added.domainId === id && <CheckIcon className="size-4 shrink-0" />}
+    </button>
+  )
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-7.5rem)] items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 text-xs text-popover-foreground shadow-md"
+    >
+      <button type="button" onClick={onView} className="min-h-8 min-w-0 truncate text-left" title="View this concept">
+        {added.ownDomain ? (
+          <>
+            New domain <span className="font-semibold">{added.term}</span>
+          </>
+        ) : (
+          <>
+            Added to <span className="font-semibold">{name ?? 'graph'}</span>
+          </>
+        )}
+      </button>
+      {!added.ownDomain && (
+        <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              className="inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-full px-2 font-semibold text-blue-600 hover:bg-muted dark:text-blue-400"
+            >
+              Change
+              <ChevronDownIcon className="size-3.5" />
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              side="top"
+              align="start"
+              sideOffset={6}
+              className="z-50 max-h-80 w-64 overflow-y-auto rounded-xl border bg-popover py-1 text-popover-foreground shadow-lg"
+            >
+              <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                Put “{added.term}” in
+              </p>
+              {domains.map((d) => row(d.id, d.name))}
+              {row(null, 'No domain')}
+              <div className="mt-1 border-t pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerOpen(false)
+                    onMakeDomain()
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-muted"
+                >
+                  <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">
+                    New domain from <span className="font-medium">{added.term}</span>
+                  </span>
+                </button>
+              </div>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
+    </div>
+  )
+}

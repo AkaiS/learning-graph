@@ -3,6 +3,8 @@ import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Domain, GraphNode, PracticeItem } from '@/api'
 import { DomainMembership, DomainSwitcher, ManageDomains } from '@/components/Domains'
+import { PhoneDomainButton } from '@/components/PhoneDomainButton'
+import { TitleSearch } from '@/components/TitleSearch'
 import { GraphPane } from '@/components/GraphPane'
 import { EdgePanel } from '@/components/EdgePanel'
 import type { PassageTarget } from '@/components/Judgment'
@@ -372,6 +374,8 @@ function Workspace() {
                 onNotesChanged: refreshPractice,
                 onViewNodePanel: openNodePanelOnPhone,
                 onCreateNodeForNote: (title) => addNode(title, false, title),
+                onMoveToDomain: graph.moveDomainMember,
+                onMakeDomain: makeDomain,
                 graphError: graph.error,
               }
             : undefined
@@ -509,7 +513,36 @@ function Workspace() {
           : undefined
       }
     >
-      {showAppHeader && (
+      {showAppHeader && phone && (
+        <header className="shrink-0 border-b bg-background">
+          <div className="flex h-12 items-center gap-1.5 px-2">
+            <TitleSearch
+              pill
+              currentTitle={readerTitle ?? ''}
+              onOpen={(t) => {
+                if (!t.trim()) { return }
+                navigate({ article: t.trim(), screen: 'reader' })
+              }}
+            />
+            <PhoneDomainButton
+              domains={domains}
+              activeDomainId={domain?.id ?? null}
+              nodeCount={nodes.length}
+              onSelectDomain={chooseDomain}
+            />
+            <ManageDomains
+              domains={domains}
+              activeId={domain?.id ?? null}
+              selected={selected}
+              onShow={chooseDomain}
+              onMakeDomain={makeDomain}
+              onRemove={removeDomain}
+            />
+          </div>
+          {graph.error && <p className="border-t bg-destructive/10 px-3 py-1 text-xs text-destructive">{graph.error}</p>}
+        </header>
+      )}
+      {showAppHeader && !phone && (
         <header className="flex items-center justify-between border-b px-3 py-1.5">
           <div className="flex items-center gap-4">
             {!phone && <span className="text-sm font-semibold">Learning Graph</span>}

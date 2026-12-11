@@ -9,7 +9,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api } from '@/api'
 import type { Article, Domain, GraphNode } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
-import { MobileReaderMenu } from '@/components/MobileReaderMenu'
+import { AddedToast } from '@/components/AddToGraph'
+import type { AddedConcept } from '@/components/AddToGraph'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
 import type { QuickNoteTarget } from '@/components/QuickNoteComposer'
 import { TitleSearch } from '@/components/TitleSearch'
@@ -50,6 +51,8 @@ export interface MobileReaderConfig {
   onNotesChanged: () => void
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
+  onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
+  onMakeDomain: (nodeId: string) => void
   graphError: string | null
 }
 
@@ -105,6 +108,8 @@ export function ReaderPane({
   const [quickSaving, setQuickSaving] = useState(false)
   const [quickError, setQuickError] = useState<string | null>(null)
   const [quickStatus, setQuickStatus] = useState<{ text: string; nodeId?: string } | null>(null)
+  const [added, setAdded] = useState<AddedConcept | null>(null)
+  const [adding, setAdding] = useState(false)
 
   const settled = matchesLoadState(articleTitle, loadState)
   const article = settled && loadState.status === 'loaded' ? loadState.article : null
@@ -196,6 +201,21 @@ export function ReaderPane({
       clearTimeout(scrollSaveTimer.current)
     }
   }, [phone, mobile, flushScroll])
+
+  // Adds the article to the active domain at once; AddedToast names the domain and offers Change.
+  async function addArticleNow(title: string) {
+    if (!mobile || adding) { return }
+    setAdding(true)
+    try {
+      const created = await mobile.onCreateNodeForNote(title)
+      if (created) {
+        setQuickStatus(null)
+        setAdded({ nodeId: created.id, term: created.term, domainId: mobile.activeDomainId })
+      }
+    } finally {
+      setAdding(false)
+    }
+  }
 
   async function handleSaveQuickNote(target: QuickNoteTarget, text: string) {
     if (!mobile) { return }
@@ -360,7 +380,7 @@ export function ReaderPane({
   return (
     <div className="flex h-full flex-col">
       {phone && mobile ? (
-        <div className="flex h-12 shrink-0 items-center gap-1 border-b bg-background pr-1 pl-2">
+        <div className="flex h-12 shrink-0 items-center border-b bg-background px-2">
           <TitleSearch
             pill
             currentTitle={loadingTitle ?? article?.title ?? ''}
@@ -370,39 +390,6 @@ export function ReaderPane({
               flushScroll()
               onNavigateArticle(t.trim())
             }}
-          />
-          {article &&
-            (articleNode ? (
-              <button
-                type="button"
-                onClick={() => onSelectNode(articleNode.id)}
-                title="Select this node"
-                className="inline-flex h-11 shrink-0 items-center px-0.5"
-              >
-                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium text-foreground">
-                  <span className="size-1.5 rounded-full bg-blue-500" aria-hidden />
-                  In graph
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onAddArticleNode(article.title)}
-                title={`Add "${article.title}" as a node`}
-                className="inline-flex h-11 shrink-0 items-center px-0.5"
-              >
-                <span className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground">
-                  <PlusIcon className="size-3.5" />
-                  Node
-                </span>
-              </button>
-            ))}
-          <MobileReaderMenu
-            article={article}
-            domains={mobile.domains}
-            activeDomainId={mobile.activeDomainId}
-            nodeCount={nodes.length}
-            onSelectDomain={mobile.onSelectDomain}
           />
         </div>
       ) : (
@@ -521,13 +508,37 @@ export function ReaderPane({
             hasDraft={quickDraft.trim().length > 0}
             inGraph={!!articleNode}
             onClick={() => {
+              if (!articleNode && !quickDraft.trim()) {
+                void addArticleNow(article.title)
+                return
+              }
               setQuickError(null)
               mobile.onComposerOpenChange(true)
             }}
           />
         )}
 
-        {phone && mobile?.active && quickStatus && !composerOpen && (
+        {phone && mobile?.active && added && !composerOpen && (
+          <AddedToast
+            added={added}
+            domains={mobile.domains}
+            onMove={(to) => {
+              mobile.onMoveToDomain(added.nodeId, added.domainId, to)
+              setAdded({ ...added, domainId: to })
+            }}
+            onMakeDomain={() => {
+              mobile.onMakeDomain(added.nodeId)
+              setAdded({ ...added, ownDomain: true })
+            }}
+            onView={() => {
+              setAdded(null)
+              mobile.onViewNodePanel(added.nodeId)
+            }}
+            onDone={() => setAdded(null)}
+          />
+        )}
+
+        {phone && mobile?.active && quickStatus && !added && !composerOpen && (
           <div
             role="status"
             aria-live="polite"

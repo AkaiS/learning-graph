@@ -1,9 +1,11 @@
-import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon } from 'lucide-react'
+import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, PlusIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { GraphNode } from '@/api'
 import { loadQuickNoteTarget, saveQuickNoteTarget } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
+// The floating reader pill. While the article is not in the graph it is the "+ Add" action;
+// once it is (or a draft exists), it opens the note composer.
 export function WhisperPill({
   tucked,
   hasDraft,
@@ -15,27 +17,26 @@ export function WhisperPill({
   inGraph: boolean
   onClick: () => void
 }) {
+  const adding = !inGraph && !hasDraft
+  const Icon = adding ? PlusIcon : PencilLineIcon
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={hasDraft ? 'Resume draft note' : 'Add note'}
+      aria-label={adding ? 'Add to graph' : hasDraft ? 'Resume draft note' : 'Add note'}
       className={cn(
-        'absolute bottom-3 z-20 inline-flex min-h-11 items-center border bg-card/85 text-xs font-medium text-foreground shadow-md backdrop-blur-md transition-[right,padding,opacity,border-radius] duration-200 motion-reduce:transition-none',
+        'absolute bottom-3 z-20 inline-flex min-h-11 items-center border text-xs font-medium shadow-md backdrop-blur-md transition-[right,padding,opacity,border-radius] duration-200 motion-reduce:transition-none',
+        adding ? 'border-transparent bg-primary text-primary-foreground' : 'bg-card/85 text-foreground',
         tucked
           ? 'right-0 min-w-11 justify-center rounded-l-full rounded-r-none border-r-0 px-2.5 opacity-55 hover:opacity-90'
           : 'right-3 gap-1.5 rounded-full px-3.5',
       )}
     >
-      <PencilLineIcon className="size-4 shrink-0" />
+      <Icon className="size-4 shrink-0" />
       {!tucked && (
         <>
-          <span>{hasDraft ? 'Draft' : 'Note'}</span>
-          {hasDraft ? (
-            <span className="size-2 rounded-full bg-amber-500" aria-hidden />
-          ) : !inGraph ? (
-            <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">+</span>
-          ) : null}
+          <span>{adding ? 'Add' : hasDraft ? 'Draft' : 'Note'}</span>
+          {hasDraft && <span className="size-2 rounded-full bg-amber-500" aria-hidden />}
         </>
       )}
       {tucked && hasDraft && (

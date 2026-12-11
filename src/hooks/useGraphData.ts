@@ -260,6 +260,18 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     )
   }
 
+  // Moves a node from one domain to another (either may be null for "no domain"). The two
+  // requests run in order so the second response, which carries every domain, is the final state.
+  function moveDomainMember(nodeId: string, from: string | null, to: string | null) {
+    if (from === to) { return }
+    void run(async () => {
+      let next: Array<Domain> | null = null
+      if (from) { next = await api.removeDomainMember(from, nodeId) }
+      if (to) { next = await api.addDomainMember(to, nodeId) }
+      if (next) { setDomains(next) }
+    })
+  }
+
   function labelPrerequisite(id: string, action: 'dismiss' | 'flip') {
     void run(async () => setPrerequisites(await api.labelPrerequisite(id, action)))
   }
@@ -292,6 +304,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     createDomain,
     deleteDomain,
     toggleDomainMember,
+    moveDomainMember,
     refreshPractice,
     suggestPrerequisites,
     labelPrerequisite,
