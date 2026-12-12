@@ -1,7 +1,7 @@
-import type { LayoutProps } from '@/components/layouts/types'
+import type { ReactNode } from 'react'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 
-export function DesktopLayout({ reader, graph, panel }: LayoutProps) {
+export function DesktopLayout({ reader, graph, panel }: { reader: ReactNode; graph: ReactNode; panel: ReactNode }) {
   return (
     <ResizablePanelGroup orientation="horizontal" className="flex-1">
       <ResizablePanel defaultSize="55" minSize="25">

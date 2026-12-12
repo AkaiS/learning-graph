@@ -11,7 +11,7 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: ['evals/**', 'server/prerequisiteReport.ts'],
+      files: ['evals/**', 'scripts/**', 'server/prerequisiteReport.ts'],
       rules: { 'no-console': 'off' },
     },
   ],

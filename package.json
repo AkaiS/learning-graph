@@ -18,7 +18,9 @@
     "eval:source-claims": "tsx evals/source-claims/eval.ts",
     "eval:hillclimb": "tsx evals/source-claims/hillclimb.ts",
     "verify:prerequisites": "tsx verification/prerequisites/check.ts",
-    "test": "node --test server/*.test.ts src/lib/*.test.ts",
+    "arch:check": "tsx scripts/arch-check.ts",
+    "arch:sample": "tsx scripts/arch-sample.ts",
+    "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {
