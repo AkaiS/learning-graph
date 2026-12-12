@@ -89,16 +89,20 @@ export function DomainMembership({
   node,
   domains,
   onToggle,
+  phone = false,
 }: {
   node: GraphNode
   domains: Array<Domain>
   onToggle: (domainId: string, member: boolean) => void
+  // Phone ConceptSheet's settings menu: 44px chips with 14px text.
+  phone?: boolean
 }) {
-  const boundary = [...new Set(domains.flatMap((d) => d.boundary[node.id] ?? []))]
-  if (domains.length === 0) { return <p className="text-xs text-muted-foreground">No domains yet.</p> }
+  if (domains.length === 0) {
+    return <p className={cn('text-muted-foreground', phone ? 'text-sm' : 'text-xs')}>No domains yet.</p>
+  }
+  const icon = phone ? 'size-4' : 'size-3'
   return (
-    <div className="space-y-1 text-xs text-muted-foreground">
-      <div className="flex flex-wrap gap-1">
+    <div className={cn('flex flex-wrap text-muted-foreground', phone ? 'gap-2 text-sm' : 'gap-1 text-xs')}>
         {domains.map((d) => {
           const member = d.memberIds.includes(node.id)
           const center = d.centerId === node.id
@@ -112,22 +116,17 @@ export function DomainMembership({
                 center ? 'This node is the domain’s center' : member ? `Remove from ${d.name}` : `Add to ${d.name}`
               }
               className={cn(
-                'flex items-center gap-0.5 rounded-full border px-2 py-0.5',
+                'flex items-center rounded-full border',
+                phone ? 'min-h-11 gap-1.5 px-3.5' : 'gap-0.5 px-2 py-0.5',
                 member ? 'border-foreground/40 bg-muted text-foreground' : 'border-dashed hover:text-foreground',
               )}
             >
-              {center ? <OrbitIcon className="size-3" /> : !member && <PlusIcon className="size-3" />}
+              {center ? <OrbitIcon className={icon} /> : !member && <PlusIcon className={icon} />}
               {d.name}
-              {member && !center && <XIcon className="size-3 opacity-60" />}
+              {member && !center && <XIcon className={cn(icon, 'opacity-60')} />}
             </button>
           )
         })}
-      </div>
-      {boundary.length > 0 && (
-        <p title="Its article’s “Part of a series on” sidebar names these subjects, not the domain’s center">
-          Boundary: part of a series on {boundary.join(', ')}
-        </p>
-      )}
     </div>
   )
 }

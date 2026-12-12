@@ -1,5 +1,8 @@
 import {
   ArrowUpIcon,
+  BookOpenIcon,
+  ChevronRightIcon,
+  LightbulbIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronUpIcon,
@@ -17,7 +20,7 @@ import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { EntryList } from '@/components/node-panel/EntryList'
 import { NodeHeader } from '@/components/node-panel/NodeHeader'
-import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/node-panel/UnderstandingCheckBanner'
+import { UnderstoodButton } from '@/components/node-panel/UnderstandingCheckBanner'
 import { useNodeEntries } from '@/components/node-panel/useNodeEntries'
 import { Button } from '@/components/ui/button'
 import { clearDraft, conceptDraftKey, loadDraft, saveDraft } from '@/lib/persistence'
@@ -146,6 +149,8 @@ function Overview({
   const startCheck = () => void onCheckUnderstanding(node.id, activeDomainId)
   const notes = entries.notes.length
   const questions = entries.questions.length
+  const showCheck =
+    !node.understoodAt && (!!understandingCheckError || (understandingCheck?.gaps.length ?? 0) > 0)
 
   function toggleHint(id: string) {
     const ids = new Set(revealedHints)
@@ -166,32 +171,20 @@ function Overview({
             onLinkArticle={onLinkArticle}
             onRequestDelete={onRequestDelete}
             domainRow={domainRow}
-            nameInMenu
+            phone
           />
         </div>
-        <Button size="icon" variant="ghost" className="size-8 shrink-0" onClick={onClose} aria-label="Close concept">
+        <Button size="icon" variant="ghost" className="size-11 shrink-0 [&_svg]:size-5" onClick={onClose} aria-label="Close concept">
           <XIcon />
         </Button>
       </div>
 
-      <div className="flex items-center gap-2 px-3 pt-1 text-xs text-muted-foreground">
-        <span className="flex-1">
-          {notes} {notes === 1 ? 'note' : 'notes'} · {questions} {questions === 1 ? 'question' : 'questions'}
-        </span>
-        {/* There is nothing to check before the first note, so the button waits for one. */}
-        {(notes > 0 || node.understoodAt) && (
-          <UnderstoodButton
-            understoodAt={node.understoodAt}
-            hasNotes={notes > 0}
-            checking={checkingUnderstanding}
-            onCheck={startCheck}
-            onWithdraw={() => onMarkUnderstood(node.id, false)}
-          />
-        )}
-      </div>
-      {!node.understoodAt && (
-        <div className="px-3">
-          <UnderstandingCheckBanner
+      <p className="px-3 text-[13px] text-muted-foreground">
+        {notes} {notes === 1 ? 'note' : 'notes'} · {questions} {questions === 1 ? 'question' : 'questions'}
+      </p>
+      {showCheck ? (
+        <div className="px-3 pt-2">
+          <PhoneUnderstandingCheck
             checkError={understandingCheckError}
             understandingCheck={understandingCheck}
             revealedHints={revealedHints}
@@ -203,20 +196,33 @@ function Overview({
               onMarkUnderstood(node.id, true)
             }}
             onRecheck={startCheck}
-            onDismiss={() => setDismissedCheck(node.lastUnderstandingCheck)}
           />
         </div>
+      ) : (
+        // There is nothing to check before the first note, so the button waits for one.
+        (notes > 0 || node.understoodAt) && (
+          <div className="px-3 pt-2">
+            <UnderstoodButton
+              understoodAt={node.understoodAt}
+              hasNotes={notes > 0}
+              checking={checkingUnderstanding}
+              onCheck={startCheck}
+              onWithdraw={() => onMarkUnderstood(node.id, false)}
+              phone
+            />
+          </div>
+        )
       )}
 
       <div className="flex gap-1.5 p-3">
-        <Button className="h-10 flex-1 rounded-full" onClick={() => onWrite('notes')}>
+        <Button className="h-11 flex-1 rounded-full" onClick={() => onWrite('notes')}>
           <PencilLineIcon /> Write a note
         </Button>
-        <Button variant="outline" className="h-10 flex-1 rounded-full" onClick={() => onWrite('questions')}>
+        <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={() => onWrite('questions')}>
           <CircleHelpIcon /> Ask a question
         </Button>
         {onConnect && (
-          <Button variant="outline" size="icon" className="size-10 rounded-full" onClick={onConnect} aria-label="Connect to another concept" title="Connect to another concept">
+          <Button variant="outline" size="icon" className="size-11 rounded-full" onClick={onConnect} aria-label="Connect to another concept" title="Connect to another concept">
             <SplineIcon />
           </Button>
         )}
@@ -302,19 +308,19 @@ function Writing({
   return (
     <>
       <div className="flex items-center gap-1 px-1.5 pb-1.5">
-        <Button size="icon" variant="ghost" className="size-9 shrink-0" onClick={onBack} aria-label="Back to concept">
+        <Button size="icon" variant="ghost" className="size-11 shrink-0 [&_svg]:size-5" onClick={onBack} aria-label="Back to concept">
           <ChevronLeftIcon />
         </Button>
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold">{node.term}</p>
+        <p className="min-w-0 flex-1 truncate text-base font-semibold">{node.term}</p>
         {items.length > 0 && (
           <button
             type="button"
             onClick={() => onExpand(!expanded)}
             aria-expanded={expanded}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             {expanded ? `Hide ${label}s` : items.length === 1 ? `1 ${label}` : `All ${items.length} ${label}s`}
-            {expanded ? <ChevronDownIcon className="size-3.5" /> : <ChevronUpIcon className="size-3.5" />}
+            {expanded ? <ChevronDownIcon className="size-4" /> : <ChevronUpIcon className="size-4" />}
           </button>
         )}
       </div>
@@ -337,7 +343,7 @@ function Writing({
         <button
           type="button"
           onClick={() => onExpand(true)}
-          className="mx-3 flex items-start gap-2 rounded-md border px-2.5 py-2 text-left text-sm hover:bg-muted/50"
+          className="mx-3 flex min-h-12 items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm hover:bg-muted/50"
         >
           <span className="line-clamp-2 min-w-0 flex-1 text-muted-foreground">
             <MathText text={latest.text} />
@@ -363,7 +369,7 @@ function Writing({
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => onKind(k.kind)}
               className={cn(
-                'min-h-7 rounded-full px-3 text-xs',
+                'min-h-11 rounded-full px-4 text-sm',
                 kind === k.kind ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground',
               )}
             >
@@ -403,5 +409,119 @@ function Writing({
         </button>
       </div>
     </>
+  )
+}
+
+// The phone version of UnderstandingCheckBanner: one 48px row that opens a list of the
+// uncovered Source Passages, one full-width row each, with 44px actions underneath.
+function PhoneUnderstandingCheck({
+  checkError,
+  understandingCheck,
+  revealedHints,
+  checking,
+  onToggleHint,
+  onOpenPassage,
+  onMarkUnderstoodAnyway,
+  onRecheck,
+}: {
+  checkError: string | null
+  understandingCheck: UnderstandingCheck | null
+  revealedHints: Set<string>
+  checking: boolean
+  onToggleHint: (sourceClaimId: string) => void
+  onOpenPassage: (target: PassageTarget) => void
+  onMarkUnderstoodAnyway: () => void
+  onRecheck: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const gaps = understandingCheck?.gaps ?? []
+
+  if (checkError && gaps.length === 0) {
+    return (
+      <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+        <p>{checkError}</p>
+        <div className="flex gap-1.5">
+          <Button variant="outline" className="h-11 flex-1 rounded-full text-foreground" onClick={onMarkUnderstoodAnyway}>
+            Mark understood anyway
+          </Button>
+          <Button variant="outline" className="h-11 flex-1 rounded-full text-foreground" disabled={checking} onClick={onRecheck}>
+            {checking && <Loader2Icon className="animate-spin" />} Re-check
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border bg-amber-50/70 dark:bg-amber-950/30">
+      <button
+        type="button"
+        className="flex min-h-12 w-full items-center gap-2 px-3 text-left text-sm active:bg-amber-100/80 dark:active:bg-amber-900/40"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+      >
+        <span className="flex-1 font-medium">
+          {gaps.length === 1 ? '1 part not covered yet' : `${gaps.length} parts not covered yet`}
+        </span>
+        <span className="flex items-center gap-0.5 text-muted-foreground">
+          {open ? 'Hide' : 'Review'}
+          {open ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 border-t border-amber-200/80 p-2 dark:border-amber-800/50">
+          <ul className="divide-y overflow-hidden rounded-lg border bg-background">
+            {gaps.map((g, idx) => {
+              const hint = g.status === 'partial' ? g.hint : null
+              const hintOpen = !!hint && revealedHints.has(g.sourceClaimId)
+              return (
+                <li key={g.sourceClaimId}>
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-sm active:bg-muted"
+                      onClick={() => onOpenPassage(g.sourcePassage)}
+                    >
+                      <BookOpenIcon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {idx + 1}. {g.sourcePassage.sectionTitle}
+                      </span>
+                      {g.status === 'partial' && (
+                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">partial</span>
+                      )}
+                      {!hint && <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />}
+                    </button>
+                    {hint && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          'mr-0.5 size-11 shrink-0 text-muted-foreground',
+                          hintOpen && 'bg-amber-100/80 text-foreground dark:bg-amber-900/40',
+                        )}
+                        onClick={() => onToggleHint(g.sourceClaimId)}
+                        aria-expanded={hintOpen}
+                        aria-label={hintOpen ? 'Hide hint' : 'Show hint'}
+                      >
+                        <LightbulbIcon className="size-5" />
+                      </Button>
+                    )}
+                  </div>
+                  {hintOpen && <p className="px-3 pb-3 pl-9.5 text-sm text-muted-foreground">{hint}</p>}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="flex gap-1.5">
+            <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={onMarkUnderstoodAnyway}>
+              Mark understood anyway
+            </Button>
+            <Button variant="outline" className="h-11 rounded-full px-4" disabled={checking} onClick={onRecheck}>
+              {checking && <Loader2Icon className="animate-spin" />} Re-check
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

@@ -11,24 +11,32 @@ export function UnderstoodButton({
   checking,
   onCheck,
   onWithdraw,
+  phone = false,
 }: {
   understoodAt: string | null
   hasNotes: boolean
   checking: boolean
   onCheck: () => void
   onWithdraw: () => void
+  // Phone ConceptSheet: full-width, 44px tall.
+  phone?: boolean
 }) {
   if (understoodAt) {
     return (
       <span
-        className={cn('flex items-center gap-1 rounded-md py-0.5 pr-0.5 pl-1.5 text-xs', VERDICTS.correct.className)}
+        className={cn(
+          'flex items-center gap-1 rounded-md',
+          phone ? 'min-h-11 w-full gap-1.5 py-1 pr-1 pl-3 text-sm' : 'py-0.5 pr-0.5 pl-1.5 text-xs',
+          VERDICTS.correct.className,
+        )}
         title={`Marked understood ${new Date(understoodAt).toLocaleDateString()}. Practice tests your understanding.`}
       >
-        <CheckCircle2Icon className="size-3.5" /> Understood
+        <CheckCircle2Icon className={phone ? 'size-4' : 'size-3.5'} />
+        <span className={cn(phone && 'flex-1')}>Understood</span>
         <Button
           size="sm"
           variant="ghost"
-          className="h-5 px-1 text-xs hover:bg-green-200 dark:hover:bg-green-900"
+          className={cn('hover:bg-green-200 dark:hover:bg-green-900', phone ? 'h-9 px-3 text-sm' : 'h-5 px-1 text-xs')}
           onClick={onWithdraw}
         >
           Withdraw
@@ -40,7 +48,10 @@ export function UnderstoodButton({
     <Button
       size="sm"
       variant="outline"
-      className="h-6 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+      className={cn(
+        'font-normal text-muted-foreground hover:text-foreground',
+        phone ? 'h-11 w-full rounded-full text-sm' : 'h-6 px-2 text-xs',
+      )}
       disabled={!hasNotes || checking}
       onClick={onCheck}
       title={

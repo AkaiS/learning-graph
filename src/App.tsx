@@ -492,6 +492,7 @@ function Workspace() {
       node={selected}
       domains={domains}
       onToggle={(domainId, member) => graph.toggleDomainMember(domainId, selected.id, member)}
+      phone={phone}
     />
   )
 
