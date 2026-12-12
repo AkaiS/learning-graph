@@ -41,6 +41,7 @@ export function graph(page) {
     tap: async (id) => { await nodeById(id).tap() },
     // Pans first: Playwright cannot grab a handle that a toolbar Panel covers.
     async connect(sourceId, targetId) {
+      await this.settle()
       const [a, b, p] = [await box(nodeById(sourceId)), await box(nodeById(targetId)), await box(pane())]
       await this.dragPan(p.cx - (a.cx + b.cx) / 2, p.cy - (a.cy + b.cy) / 2)
       await page.waitForTimeout(200)
@@ -79,6 +80,17 @@ export function graph(page) {
     },
     focusedNodeId: () => page.locator('.react-flow__node.node-focus').evaluateAll((els) => els[0]?.dataset.id ?? null),
     partnerNodeId: () => page.locator('.react-flow__node.node-edge-partner').evaluateAll((els) => els[0]?.dataset.id ?? null),
+    // Waits until the viewport transform stops changing (Tidy, Fit View and centring animate it).
+    async settle(timeout = 3000) {
+      const read = () => page.locator('.react-flow__viewport').evaluate((v) => getComputedStyle(v).transform)
+      let last = await read()
+      for (const end = Date.now() + timeout; Date.now() < end;) {
+        await page.waitForTimeout(150)
+        const now = await read()
+        if (now === last) { return }
+        last = now
+      }
+    },
     // screen = world * zoom + (x, y), with x and y relative to the pane, not the page.
     async viewport() {
       const t = await page.locator('.react-flow__viewport').evaluate((v) => getComputedStyle(v).transform)

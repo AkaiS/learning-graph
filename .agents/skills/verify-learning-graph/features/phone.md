@@ -1,15 +1,18 @@
 # Phone layout
 
-Under 768px wide, or with a coarse pointer under 1024px, the app shows one pane at a time: `Read`, `Graph`, or the panel (`Selection`, `To do`, `Practice`), picked in the bottom bar (`navigation` named `Screens`). The three panes stay mounted; the hidden two are `inert`. The screen is persisted in `location.hash` (`#read`, `#graph`, `#panel`) via `replaceState`, while browser Back and Forward navigate article history (and dismiss an open challenge).
+Under 768px wide, or with a coarse pointer under 1024px (`usePhoneLayout`), the app shows one screen at a time: `Read`, `Graph`, or `Practice` (the `panel` slot, which holds the Practice and To do list), picked in the bottom bar (`navigation` named `Screens`). The three slots stay mounted; the hidden two are `inert`. A selected node opens the `ConceptSheet` above the bottom bar on the Graph screen. The screen is kept in `location.hash` (`#read`, `#graph`, `#panel`) with `replaceState`. Browser Back and Forward move only through article history (and a challenge opened on phone); see [routing.md](./routing.md).
 
 ## Sub-features
 
-- `phone-nav` switches screens from the bottom bar. The current item has `aria-current="page"`. `Read` shows a lock icon while a challenge is open.
-- `phone-selection-bar` appears under the graph (`toolbar` named `Selection`) for a selected node (`Read`, `Notes`, `Connect`) or edge (`Define`). Tapping a node selects it and stays on Graph.
-- `phone-connect`: `Connect`, then tap the target node. The bar reads `Tap the node “<term>” points at` until then.
-- `phone-add-concept`: the `Add a concept` button opens the `New concept` input row.
-- `touch-enter`: on a coarse pointer, Enter in a note, edge or answer box inserts a line break; `Save` saves.
-- `phone-graph`: one finger pans, two fingers pinch-zoom (minimum zoom 0.05), nodes cannot be dragged or connected by handle, the status legend is hidden, a tap on the empty pane clears the selection, and a tapped node lights its edges and fades the rest. See [graph.md](./graph.md).
+- `phone-nav` switches screens from the bottom bar: `Read`, `Graph`, `Practice <count>`. The current item has `aria-current="page"`. `Read` shows a lock icon while a challenge is open. The bar is hidden while a text field has focus on a coarse pointer.
+- `concept-sheet`: tapping a node selects it, stays on Graph, and opens the `ConceptSheet`: the term as a heading, the article button (title `Open “<Title>” in the reader`) when the node has an article, `Node settings`, `Close concept`, `Write a note`, `Ask a question`, and `Connect to another concept` (only in the `My edges` view). `Write a note` / `Ask a question` switch it to writing mode: `Back to concept`, the `Entry kind` tabs, a textarea, and the icon button `Save note` / `Save question`.
+- `phone-connect`: `Connect to another concept`, then tap the target node. The `Selection` toolbar under the graph reads `Tap the node “<term>” points at` with `Cancel` until then. The new edge becomes selected.
+- `edge-define`: for a selected edge, the `Selection` toolbar shows `<source> → <target>` and a button named `Define connection` (`Edit definition` once the edge has a description). It opens the define sheet: placeholder `How does <source> relate to <target>?`, `Save definition`, and `Hide define sheet`. After a save the sheet reads `Edit the connection`.
+- `phone-add-concept`: the `Add a concept` button opens the `New concept` input row (focused).
+- `reader-add`: the reader top bar holds only the brand and `Search Wikipedia`. The reader's add control is a pill in the `Domain` drawer at the bottom: `Add to graph` (text `Add`) while the article has no node, then `Add note`, or `Resume draft note` when a quick-note draft exists. `Add to graph` adds the node without selecting it and shows the toast `Added to <Domain | graph>` (`role="status"`).
+- `touch-enter`: on a coarse pointer, Enter in a note, edge or answer box inserts a line break. In the `ConceptSheet`, the define sheet and the quick-note composer, plain Enter never saves on any pointer; Cmd/Ctrl+Enter or the save button saves.
+- `phone-graph`: one finger pans, two fingers pinch-zoom (minimum zoom 0.05), nodes cannot be dragged or connected by handle, a tap on the empty pane clears the selection, and a tapped node lights its edges and fades the rest. See [graph.md](./graph.md).
+- `phone-header`: on the Graph and Practice screens the top bar shows the Domain switcher (`Domain: <name>`), or `Search Wikipedia` when no Domain exists. See [domains.md](./domains.md).
 
 ## How to get to it (user POV)
 
@@ -19,11 +22,13 @@ Under 768px wide, or with a coarse pointer under 1024px, the app shows one pane 
 
 - `journeys/phone.mjs` opens a 412x915 page with `hasTouch: true, isMobile: true` (`session(run, feature, pageOptions)`) and uses `tap()`. It finds nodes through `graph(page).node({ term })` (`scripts/graph.mjs`).
 - `journeys/graph-phone.mjs` drives `phone-graph` in the same viewport. Pinch and pan go through `touch(page)` in `scripts/graph.mjs`, which sends CDP `Input.dispatchTouchEvent`.
-- Each screen check reads `[data-phone-screen]` slots: one without `inert`, the one at the screen's center, and `document.documentElement.scrollWidth <= innerWidth`.
+- Each screen check reads `[data-phone-screen]` slots: exactly one without `inert`, and `document.documentElement.scrollWidth <= innerWidth`. Close the `ConceptSheet` before a check that uses `elementFromPoint`: the sheet sits outside the slots.
+- Blur a focused text field (`document.activeElement.blur()`) before tapping the bottom bar; it is hidden while the field has focus.
 - Back is `history.back()`.
 
 ## Gotchas
 
-- `+ Node` on a real article starts a background Source Claim prefetch (a Claude call). The journey does this once, for `Ohm's law`. `+ Node` selects the new node.
+- `Add to graph` on a real article starts a background Source Claim prefetch (a Claude call). The journey does this once, for `Ohm's law`.
 - Tapping a node also loads its article in the reader in the background, which is a Wikipedia fetch.
-- Hidden panes use `visibility`, not `display: none`, because React Flow and `addNode` need a laid-out graph. React Flow nodes set `visibility: visible` themselves, so the shown pane must be opaque and on top.
+- Hidden slots use `visibility`, not `display: none`, because React Flow and `addNode` need a laid-out graph. React Flow nodes set `visibility: visible` themselves, so the shown slot must be opaque and on top.
+- There is no `Selection` or `To do` screen any more, and no `Read` / `Notes` / `Connect` buttons in the `Selection` toolbar.

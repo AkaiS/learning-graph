@@ -18,8 +18,10 @@ const card = (id) =>
   JSON.parse(execFileSync('sqlite3', ['-json', dbPath, `select * from mastery where target_id = '${id}'`], { encoding: 'utf8' }) || '[]')[0]
 
 async function answerRecall(answer, label) {
-  await page.getByRole('button', { name: /^Practice/ }).click()
-  await page.getByText('Ready for a challenge').waitFor()
+  // The Practice button toggles its popover, so click it only when the popover is closed.
+  const trigger = page.getByRole('button', { name: /^Practice/ })
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') { await trigger.click() }
+  await page.getByText(/^Ready for a challenge/).waitFor()
   await page.getByRole('button', { name: new RegExp(`${TERM}\\s*Recall challenge`) }).click()
   await page.getByPlaceholder('Your answer, from memory').waitFor({ timeout: 30_000 })
   await s.capture(`${label}-challenge`)

@@ -1,4 +1,5 @@
 import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { graph } from '../scripts/graph.mjs'
 
 const TERM = 'Qzxv persist ai state'
 const NOTE = 'Initial note for gap check persistence.'
@@ -15,7 +16,16 @@ function deferred() {
 const run = loadRun(process.argv[2])
 const s = await session(run, 'nodepanel-ai-persistence')
 const { page, step } = s
+const g = graph(page)
 let ok = false
+
+// Deselect on the empty pane (NodePanel unmounts), then select the node again (it remounts).
+async function remount() {
+  await g.clickEmpty()
+  await page.getByText('Select a node in the graph, or add one', { exact: false }).waitFor()
+  await g.click({ term: TERM })
+  await page.getByRole('heading', { name: TERM, level: 2 }).waitFor()
+}
 
 try {
   let holdJudge = false
@@ -101,13 +111,13 @@ try {
   step(`add concept "${TERM}" and save a note`)
   await page.getByPlaceholder('New concept').fill(TERM)
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Concept name' }).waitFor()
+  await page.getByRole('heading', { name: TERM, level: 2 }).waitFor()
   await page.getByRole('tab', { name: /^Notes/ }).click()
   await page.getByPlaceholder(`Write what you understand about ${TERM} in your own words…`).fill(NOTE)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText('Correct', { exact: true }).waitFor()
 
-  step('1. Start "Check understanding" and unmount NodePanel via To do tab')
+  step('1. Start "Check understanding" and unmount NodePanel by deselecting')
   gapGate = deferred()
   gapStarted = deferred()
   await page.getByRole('button', { name: 'Check understanding' }).click()
@@ -117,8 +127,7 @@ try {
   expect(await checkingBtn.isDisabled(), 'ClaimButton is disabled while checking')
   await s.capture('gap-check-in-flight')
 
-  await page.getByRole('button', { name: /^To do/ }).click()
-  await page.getByRole('button', { name: 'Selection', exact: true }).click()
+  await remount()
   await s.capture('gap-check-after-remount')
 
   const checkingAfterRemount = page.getByRole('button', { name: 'Checking…' })
@@ -143,8 +152,7 @@ try {
   await judgeStarted.promise
   await page.getByRole('button', { name: 'Checking…' }).waitFor()
 
-  await page.getByRole('button', { name: /^To do/ }).click()
-  await page.getByRole('button', { name: 'Selection', exact: true }).click()
+  await remount()
   await s.capture('note-check-after-remount')
 
   const noteChecking = page.getByRole('button', { name: 'Checking…' })
@@ -166,8 +174,7 @@ try {
   await answerStarted.promise
   await page.getByText('Answering…', { exact: true }).waitFor()
 
-  await page.getByRole('button', { name: /^To do/ }).click()
-  await page.getByRole('button', { name: 'Selection', exact: true }).click()
+  await remount()
   await page.getByRole('tab', { name: /^Questions/ }).click()
   await s.capture('question-answer-after-remount')
 

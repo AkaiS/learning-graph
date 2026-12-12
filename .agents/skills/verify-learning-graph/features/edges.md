@@ -8,15 +8,16 @@ A user connects two concept nodes by dragging from one node's handle to another'
 - `edge-describe` saves a description with the `Save` button in the edge panel.
 - `edge-reverse` flips the edge with the button titled `Reverse direction`.
 - `edge-delete` deletes the edge with the button titled `Delete edge`. For a Wikipedia-suggested edge, the button is titled `Dismiss this suggestion`.
-- `view-switch` switches the graph with the `My edges` and `Prerequisites` tabs at the top right of the graph.
-- `tidy` lays out the nodes with the `Tidy` button. It is enabled when there are at least 2 nodes and the `My edges` view is shown. A Domain switch also tidies (see [domains.md](./domains.md)).
+- `view-switch` switches the graph with the `My edges` and `Prerequisites` tabs at the bottom right of the graph (top right on phone).
+- `tidy` lays out the nodes with the `Tidy` button. It is shown only in the `My edges` view and is enabled when at least 2 nodes are shown. Choosing a Domain also tidies; choosing `All nodes` does not (see [domains.md](./domains.md)).
 - `edge-key-delete`: Delete or Backspace on a selected edge deletes it with no confirm dialog.
-- `prerequisites-view` draws confirmed prerequisites as arrows, each prerequisite in a row above what builds on it, and learn-together pairs as dashed lines. It is read-only: lines cannot be selected, nodes cannot be dragged or deleted, and its layout is not saved. See [graph.md](./graph.md).
+- `prerequisites-view` draws confirmed prerequisites as arrows, each prerequisite in a row above what builds on it, and learn-together pairs as dashed lines. Nodes with no prerequisite or learn-together pair stack in a column beside the hierarchy. It is read-only: lines cannot be selected, nodes cannot be dragged, connected or deleted, and its layout is not saved. Nodes can still be selected. See [graph.md](./graph.md).
 
 ## How to get to it (user POV)
 
 - Add two concepts through `New concept`, then drag between their handles.
-- Click an existing edge to open it in the `Selection` tab.
+- Desktop: click an existing edge. The edge panel replaces the node panel under the graph: `<source> → <target>`, a `Defined` / `Not defined yet` chip, `Reverse direction`, `Delete edge`, the description textarea and `Save`.
+- Phone: tap an edge, then `Define connection` in the `Selection` toolbar under the graph. See [phone.md](./phone.md).
 
 ## Driving it with Playwright
 
@@ -39,6 +40,6 @@ Driven end to end by `journeys/edges.mjs`. `journeys/graph-desktop.mjs` drives e
 - The handle selectors are React Flow's and are kept in `scripts/graph.mjs`. If a drag does not create an edge, check them against an ARIA snapshot and a screenshot. A handle under the toolbar panel at the top left cannot be grabbed, which is why `connect` pans first.
 - `journeys/edges.mjs` adds its nodes through the UI with fixed terms, so it needs a fresh database.
 - `Delete edge` (and `Dismiss this suggestion` for Wikipedia edges) opens a `window.confirm` dialog. Playwright auto-dismisses confirm dialogs unless a `dialog` handler accepts them.
-- Match the graph view tab with `{ name: 'Prerequisites', exact: true }` so it does not collide with the node panel's `Prerequisites N` tab when a node is selected.
+- Match the graph view tab with `{ name: 'Prerequisites', exact: true }`.
 - Saving an edge description automatically triggers `POST /api/edges/:id/judge` (calling Claude on linked nodes, or returning HTTP `502` with `No source article to check against` on article-less `Qzxv` nodes). Clicking `Check` also calls Claude.
-- `Find prerequisites` in the `Prerequisites` / `Leads to` node tabs calls no Claude. It fetches Wikipedia articles for nodes that have them and scores link counts (`server/prerequisiteHeuristic.ts`). On `Qzxv` nodes it makes no request. It only writes `verdict: 'prerequisite'` rows; learn-together rows (`verdict: 'mutual'`, `status: 'rejected'`) come only from older data or a direct SQL insert. No API route creates a prerequisite row.
+- No button starts prerequisite suggestions. When a node with a new article joins the graph, the UI calls `POST /api/prerequisites/suggest`, which fetches the Wikipedia articles, scores link counts (`server/prerequisiteHeuristic.ts`, no Claude) and writes `verdict: 'prerequisite'` rows. `PATCH /api/prerequisites/:id` dismisses or flips a row. On `Qzxv` nodes nothing is suggested. Learn-together rows (`verdict: 'mutual'`, `status: 'rejected'`) come only from older data or a direct SQL insert, which is how `journeys/graph-prerequisites.mjs` arranges them.
