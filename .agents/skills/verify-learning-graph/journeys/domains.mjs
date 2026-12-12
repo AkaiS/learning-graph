@@ -24,19 +24,24 @@ try {
   for (const n of beta.slice(1)) { await s.arrange('POST', '/edges', { sourceId: beta[0].id, targetId: n.id }) }
 
   await page.goto(run.WEB_URL)
-  const select = page.locator('header select')
-  await select.waitFor()
+  const switcher = page.getByRole('button', { name: /^Domain: / })
+  await switcher.waitFor()
+  const choose = async (row) => {
+    await switcher.click()
+    await page.getByRole('dialog').getByRole('button', { name: row, exact: true }).click()
+  }
 
-  step('choose the Alpha domain in the Domain select')
-  await select.selectOption({ label: 'Qzxv Alpha (3)' })
+  step('choose the Alpha domain in the Domain switcher')
+  await choose('Qzxv Alpha 3')
   await g.waitNode({ term: 'Qzxv Alpha one' })
   await page.waitForTimeout(800)
   await s.capture('alpha-domain')
 
-  step('switch to the Beta domain in the Domain select')
-  await select.selectOption({ label: 'Qzxv Beta (5)' })
+  step('switch to the Beta domain in the Domain switcher')
+  await choose('Qzxv Beta 5')
   await g.waitNode({ term: 'Qzxv Beta four' }, 'attached')
   await page.waitForTimeout(1200)
+  expect((await switcher.getAttribute('aria-label')) === 'Domain: Qzxv Beta', 'the switcher names the Beta domain')
   await s.capture('beta-domain')
 
   const pane = await g.paneBox()

@@ -1,27 +1,35 @@
 # Domains
 
-The `Domain` select in the header shows one Domain's members in the graph. Choosing a Domain there runs Tidy once its nodes are drawn: the nodes are saved in rings around the Domain's center and the graph fits them in view.
+The Domain switcher shows one Domain's members in the graph. Choosing a Domain there runs Tidy once its nodes are drawn: the nodes are saved in rings around the Domain's center and the graph fits them in view. On desktop the switcher is the first item in the graph toolbar; on phone it is in the top bar on the Graph and Practice screens and in the bottom drawer on the Read screen.
 
 ## Sub-features
 
-- Switching Domain tidies the graph around the Domain's center. Every path that chooses a Domain tidies: the `Domain` select, `Manage domains` → `Show`, `Make “…” a domain`, `Remove` of the shown Domain when another is left, and the reader's `In graph` when it switches Domain. Choosing `All nodes` does not tidy, and neither does the Domain restored on page load.
+- Switching Domain tidies the graph around the Domain's center. Every path that chooses a Domain tidies: a row in the switcher, `Show` in the `Domains` dialog, `Make “…” a domain`, `Remove` of the shown Domain when another is left, and the reader's `In graph` when it switches Domain. Choosing `All nodes` does not tidy, and neither does the Domain restored on page load.
+- `restore`: the chosen Domain is stored in localStorage (`learning-graph.domain`). After a reload with no stored Domain (or after `All nodes`), the app falls back to the first Domain when any exist.
 - `domain-center`: the center node is drawn bold with a thicker border.
 - `boundary`: a member whose cached article's sidebar names another series shows `↔ <series>` under its term.
+- `manage`: `Manage domains…` opens the `Domains` dialog. Each row reads `<name> (<count>)`, with `Show` (when it is not the shown Domain) and `Remove` (behind `window.confirm`). `Make “<term>” a domain` shows when a node is selected and is not already a center.
 - A switch made in the `Prerequisites` view tidies when the user returns to `My edges`.
 
 ## How to get to it (user POV)
 
-Pick a Domain in the `Domain` select at the top left of the header. The select appears once at least one Domain exists.
+- Desktop: the button `Domain: <name>` at the top left of the graph, before `New concept`. It appears once at least one Domain exists. It opens a popover (`role="dialog"`) whose rows are buttons named `<name> <count>`, then `All nodes <count>`, then `Manage domains…`.
+- Phone, Graph and Practice screens: the button `Domain: <name>` in the top bar opens a `Domains` panel. Rows read `<name>` / `<n> concepts`.
+- Phone, Read screen: the drawer `region` named `Domain` at the bottom; its button reads `Domain: <name>. Show domains` (or `Hide domains`).
 
 ## Driving it with Playwright
 
-Journey: `journeys/domains.mjs`. The journey arranges its precondition through the API: two Domains (`Qzxv Alpha`, `Qzxv Beta`) created with `POST /api/domains`, members added with `PUT /api/domains/:id/members/:nodeId`, and Beta's nodes stored far from Alpha's. It then switches the select to Alpha and to Beta, checks that every Beta node's box is inside the graph pane, and reads `GET /api/graph` to check that the Beta nodes' stored positions changed and that the four members sit on one ring around the center (`radialLayout` puts one-hop members at least `RING_GAP` = 190 out).
+Journey: `journeys/domains.mjs`. The journey arranges its precondition through the API: two Domains (`Qzxv Alpha`, `Qzxv Beta`) created with `POST /api/domains`, members added with `PUT /api/domains/:id/members/:nodeId`, and Beta's nodes stored far from Alpha's. It then picks Alpha and Beta in the desktop switcher (`getByRole('button', { name: /^Domain: / })`, then the row `getByRole('dialog').getByRole('button', { name: 'Qzxv Beta 5', exact: true })`), checks that every Beta node's box is inside the graph pane, and reads `GET /api/graph` to check that the Beta nodes' stored positions changed and that the four members sit on one ring around the center (`radialLayout` puts one-hop members at least `RING_GAP` = 190 out).
 
 `journeys/graph-styles.mjs` checks `domain-center` and `boundary`. It arranges the boundary by inserting a fake cached `articles` row into the run's SQLite file.
 
+The phone switchers are not driven by a journey yet.
+
 ## Gotchas
 
-- Locate the select with `header select`. `getByLabel('Domain')` also matches the `Manage domains` button, and `getByRole('combobox')` also matches `Search Wikipedia`.
-- Each option's label includes the member count, for example `Qzxv Beta (5)`.
+- There is no `<select>` and no desktop `<header>`. Locate the switcher by the button name `Domain: <name>`; the popover is `role="dialog"`.
+- Desktop row names have a bare count (`Qzxv Beta 5`); only the `Domains` dialog uses `(5)`.
+- On first load with Domains and no stored choice, the first Domain is shown, not `All nodes`. A journey that arranges a Domain sees only that Domain's members after a reload.
 - Each fixture run needs a fresh database: the journey creates fixed terms, and `POST /api/domains` refuses a node that is already a Domain's center.
+- `Remove` opens a `window.confirm`; accept it with a `dialog` handler.
 - `Tidy` is disabled when fewer than 2 nodes are shown.
