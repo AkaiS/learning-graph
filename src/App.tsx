@@ -5,6 +5,7 @@ import type { Domain, GraphNode, PracticeItem } from '@/api'
 import { DomainMembership } from '@/components/Domains'
 import { AppBrand } from '@/components/AppBrand'
 import { DomainDrawer } from '@/components/DomainDrawer'
+import { DomainHeaderPanel } from '@/components/DomainHeaderPanel'
 import { DomainPicker } from '@/components/DomainPicker'
 import { TitleSearch } from '@/components/TitleSearch'
 import { GraphPane } from '@/components/GraphPane'
@@ -475,7 +476,6 @@ function Workspace() {
         phone={
           phone
             ? {
-                actionSlot: screen === 'graph' ? drawerSlot : null,
                 onDefineEdge: () => setDefiningEdgeId(selectedEdgeId),
                 sheetOpen: defineSheetOpen,
                 connectFrom,
@@ -495,7 +495,7 @@ function Workspace() {
     />
   )
 
-  // What sits on top of the domain drawer on the phone Graph screen.
+  // What sits above the tab bar on the phone Graph screen.
   const graphSheet =
     conceptSheetOpen && selected ? (
       <ConceptSheet
@@ -590,17 +590,29 @@ function Workspace() {
       }
     >
       {showPhoneHeader && (
-        <header className="shrink-0 border-b bg-background">
+        <header className="relative z-30 shrink-0 border-b bg-background">
           <div className="@container flex h-12 items-center gap-1 px-2">
             <AppBrand />
-            <TitleSearch
-              pill
-              currentTitle={readerTitle ?? ''}
-              onOpen={(t) => {
-                if (!t.trim()) { return }
-                navigate({ article: t.trim(), screen: 'reader' })
-              }}
-            />
+            {domains.length > 0 ? (
+              <DomainHeaderPanel
+                domains={domains}
+                activeDomainId={domain?.id ?? null}
+                nodeCount={nodes.length}
+                selected={selected}
+                onSelectDomain={chooseDomain}
+                onMakeDomain={makeDomain}
+                onRemoveDomain={removeDomain}
+              />
+            ) : (
+              <TitleSearch
+                pill
+                currentTitle={readerTitle ?? ''}
+                onOpen={(t) => {
+                  if (!t.trim()) { return }
+                  navigate({ article: t.trim(), screen: 'reader' })
+                }}
+              />
+            )}
           </div>
           {graph.error && <p className="border-t bg-destructive/10 px-3 py-1 text-xs text-destructive">{graph.error}</p>}
         </header>
@@ -617,7 +629,7 @@ function Workspace() {
           aboveNav={
             <>
               {screen === 'graph' && graphSheet}
-              {!keyboardOpen && !effectiveQuickNoteOpen && (
+              {screen === 'reader' && !keyboardOpen && !effectiveQuickNoteOpen && (
                 <DomainDrawer
                   domains={domains}
                   activeDomainId={domain?.id ?? null}
@@ -627,7 +639,6 @@ function Workspace() {
                   onMakeDomain={makeDomain}
                   onRemoveDomain={removeDomain}
                   actionSlotRef={setDrawerSlot}
-                  attached={screen === 'graph' && graphSheet !== null}
                 />
               )}
             </>

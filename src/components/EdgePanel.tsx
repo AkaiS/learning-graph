@@ -168,7 +168,7 @@ function EdgeActions({
   )
 }
 
-// The phone domain drawer's action while an edge is selected on the Graph screen.
+// The phone Graph screen's Define/Edit button in the selection toolbar while an edge is selected.
 export function EdgeDefineButton({ edgeId, defined, onClick }: { edgeId: string; defined: boolean; onClick: () => void }) {
   const hasDraft = !!loadDraft(`edge:${edgeId}`)
   return (
