@@ -2,7 +2,6 @@ import { Background, Controls, MarkerType, Panel, ReactFlow, useReactFlow, useVi
 import type { Connection, Edge, Node } from '@xyflow/react'
 import { PlusIcon, SparklesIcon } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { EdgeChangeset, NodeChangeset } from '@xyflow/react'
 import type { Domain, GraphEdge, GraphNode, Mastery, NodeStatus, Prerequisite } from '@/api'
 import { EdgeDefineButton } from '@/components/EdgePanel'
@@ -40,10 +39,8 @@ interface Props {
   view: GraphView
   onViewChange: (view: GraphView) => void
   phone?: {
-    // The domain drawer's action slot while the Graph screen is showing; null otherwise.
-    actionSlot: HTMLElement | null
     onDefineEdge: () => void
-    // True while App shows EdgeDefineSheet in the drawer's place; the edge bar hides.
+    // True while App shows EdgeDefineSheet above the tab bar; the edge bar hides.
     sheetOpen: boolean
     // The node an edge is being drawn from. App owns it so ConceptSheet can start drawing.
     connectFrom: string | null
@@ -512,6 +509,7 @@ export function GraphPane(props: Props) {
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         {termOf(selectedEdge.sourceId)} → {termOf(selectedEdge.targetId)}
       </span>
+      <EdgeDefineButton edgeId={selectedEdge.id} defined={!!selectedEdge.description} onClick={phone.onDefineEdge} />
     </>
   ) : null
 
@@ -535,11 +533,6 @@ export function GraphPane(props: Props) {
           {bar}
         </div>
       )}
-      {selectedEdge && !connectFrom && !phone.sheetOpen && phone.actionSlot &&
-        createPortal(
-          <EdgeDefineButton edgeId={selectedEdge.id} defined={!!selectedEdge.description} onClick={phone.onDefineEdge} />,
-          phone.actionSlot,
-        )}
     </div>
   )
 }

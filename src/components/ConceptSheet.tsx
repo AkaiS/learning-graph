@@ -48,8 +48,8 @@ interface Props {
   onClose: () => void
 }
 
-// The phone drawer for the selected concept on the Graph screen. It sits above the domain
-// drawer's peek row and replaces the old Selection screen. It opens on an overview (article,
+// The phone drawer for the selected concept on the Graph screen. It sits above the tab bar
+// and replaces the old Selection screen. It opens on an overview (article,
 // note and question counts, understanding check); prerequisites are in the graph's
 // Prerequisites view. "Write a note" / "Ask a question" switch it to writing, with Notes /
 // Questions tabs above the text box. Writing opens half-height with the latest entry;
