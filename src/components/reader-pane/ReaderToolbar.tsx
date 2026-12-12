@@ -10,6 +10,8 @@ interface Props {
   phone: boolean
   // The app brand, shown before the search field (mark only when the row is narrow).
   brand: React.ReactNode
+  // Extra controls at the end of the desktop search row.
+  topBarExtra: React.ReactNode
   adding: boolean
   onOpenArticle: (title: string) => void
   onSelectNode: (id: string) => void
@@ -22,6 +24,7 @@ export function ReaderToolbar({
   loadingTitle,
   phone,
   brand,
+  topBarExtra,
   adding,
   onOpenArticle,
   onSelectNode,
@@ -75,6 +78,7 @@ export function ReaderToolbar({
           </a>
         </Button>
       )}
+      {topBarExtra}
     </div>
   )
 }

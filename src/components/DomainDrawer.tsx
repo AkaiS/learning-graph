@@ -8,6 +8,7 @@ const SWIPE_PX = 24
 
 // Phone bottom drawer. The peek row shows the active domain and an action
 // slot the reader fills with its Add/Note pill. Tapping or swiping up the peek row opens the domain list.
+// It shows on the Read screen only; Graph and Practice put the domain in the top bar (DomainHeaderPanel).
 export function DomainDrawer({
   domains,
   activeDomainId,

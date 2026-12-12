@@ -14,6 +14,9 @@ interface Props {
   onLinkArticle: (id: string, title: string) => void
   onRequestDelete: (id: string) => void
   domainRow: ReactNode
+  // Phone ConceptSheet: show the name as a heading and rename from the settings menu, so a
+  // tap on the name doesn't open the keyboard.
+  nameInMenu?: boolean
 }
 
 export function NodeHeader({
@@ -24,6 +27,7 @@ export function NodeHeader({
   onLinkArticle,
   onRequestDelete,
   domainRow,
+  nameInMenu = false,
 }: Props) {
   const [name, setName] = useState(node.term)
 
@@ -32,16 +36,24 @@ export function NodeHeader({
     else { setName(node.term) }
   }
 
+  const nameInput = (className: string) => (
+    <Input
+      className={className}
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={commitName}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      aria-label="Concept name"
+    />
+  )
+
   return (
     <div className="flex items-center gap-1">
-      <Input
-        className="h-8 min-w-0 flex-1 border-none px-1 text-base font-semibold shadow-none"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={commitName}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        aria-label="Concept name"
-      />
+      {nameInMenu ? (
+        <h2 className="min-w-0 flex-1 truncate px-1 text-base font-semibold">{node.term}</h2>
+      ) : (
+        nameInput('h-8 min-w-0 flex-1 border-none px-1 text-base font-semibold shadow-none')
+      )}
       <Button
         size="sm"
         variant="ghost"
@@ -53,6 +65,7 @@ export function NodeHeader({
         <span className="truncate">{node.articleTitle ?? 'Find Wikipedia article'}</span>
       </Button>
       <NodeMenu>
+        {nameInMenu && <MenuSection title="Name">{nameInput('h-8 text-base')}</MenuSection>}
         <MenuSection title="Article">
           {readerTitle && readerTitle !== node.articleTitle ? (
             <Button
@@ -91,7 +104,9 @@ function NodeMenu({ children }: { children: ReactNode }) {
         <Popover.Content
           align="end"
           sideOffset={4}
-          className="z-50 w-80 space-y-3 rounded-md border bg-background p-3 shadow-lg"
+          // Don't focus the Name field on open: on a phone that would raise the keyboard.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="z-50 w-80 max-w-[calc(100vw-1.5rem)] space-y-3 rounded-md border bg-background p-3 shadow-lg"
         >
           {children}
         </Popover.Content>

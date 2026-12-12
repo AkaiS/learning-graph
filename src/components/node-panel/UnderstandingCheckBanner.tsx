@@ -39,7 +39,8 @@ export function UnderstoodButton({
   return (
     <Button
       size="sm"
-      className="h-6 bg-green-600 px-2 text-xs text-white hover:bg-green-700"
+      variant="outline"
+      className="h-6 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
       disabled={!hasNotes || checking}
       onClick={onCheck}
       title={

@@ -48,6 +48,8 @@ interface Props {
   mobile?: MobileReaderConfig
   // The app brand, shown before the search field (mark only when the row is narrow).
   brand?: React.ReactNode
+  // Extra controls at the end of the desktop search row.
+  topBarExtra?: React.ReactNode
 }
 
 export function ReaderPane({
@@ -66,6 +68,7 @@ export function ReaderPane({
   phone,
   mobile,
   brand,
+  topBarExtra,
 }: Props) {
   const {
     scrollRef,
@@ -114,6 +117,7 @@ export function ReaderPane({
         loadingTitle={loadingTitle}
         phone={phone && !!mobile}
         brand={brand}
+        topBarExtra={topBarExtra}
         adding={adding}
         onOpenArticle={openArticle}
         onSelectNode={onSelectNode}

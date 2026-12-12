@@ -7,7 +7,7 @@ import type { IntroParagraph, IntroTarget } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
 import { db } from './db.ts'
 import { nodeDomains, shareDomain } from './domains.ts'
-import { candidateDirection } from './prerequisiteHeuristic.ts'
+import { candidateDirection, namesPart } from './prerequisiteHeuristic.ts'
 import { nodes, prerequisites } from './schema.ts'
 import { getArticle, resolveRedirects } from './wikipedia.ts'
 
@@ -27,6 +27,7 @@ interface ArticleFacts {
   leadSentences: Array<string>
   introText: string
   text: string
+  names: Array<string>
   terms: Array<string>
 }
 
@@ -35,6 +36,7 @@ interface PairSignals {
   b: ArticleFacts
   aId: string
   bId: string
+  nameParent: string | null
   refsBToA: number
   refsAToB: number
   introBToA: number
@@ -237,20 +239,31 @@ async function loadFacts(): Promise<Array<ArticleFacts>> {
         .map((p) => p.text)
         .join('\n')
         .toLowerCase(),
-      terms: mentionTerms(node, article.title),
+      ...nameTerms(node, article.title),
     })
   }
   return out
 }
 
-function mentionTerms(node: NodeRow, articleTitle: string): Array<string> {
-  const names = [node.term, displayTitle(articleTitle)].map((n) =>
-    n
-      .replaceAll(/\s*\([^)]*\)\s*/g, ' ')
-      .trim()
-      .toLowerCase(),
-  )
-  return [...new Set(names)].filter((n) => n.split(/\s+/).length >= 2)
+function nameTerms(node: NodeRow, articleTitle: string) {
+  const names = [
+    ...new Set(
+      [node.term, displayTitle(articleTitle)].map((n) =>
+        n
+          .replaceAll(/\s*\([^)]*\)\s*/g, ' ')
+          .trim()
+          .toLowerCase(),
+      ),
+    ),
+  ]
+  return { names, terms: names.filter((n) => n.split(/\s+/).length >= 2) }
+}
+
+function nameParent(a: ArticleFacts, b: ArticleFacts): string | null {
+  const within = (p: ArticleFacts, c: ArticleFacts) => p.names.some((w) => c.names.some((n) => namesPart(w, n)))
+  if (within(a, b)) { return a.node.id }
+  if (within(b, a)) { return b.node.id }
+  return null
 }
 
 function mentions(of: ArticleFacts, sourceText: string, all: Array<ArticleFacts>): number {
@@ -277,6 +290,7 @@ function signals(a: ArticleFacts, b: ArticleFacts, all: Array<ArticleFacts>): Pa
     b,
     aId: a.node.id,
     bId: b.node.id,
+    nameParent: nameParent(a, b),
     refsBToA: Math.max(b.links.get(a.title) ?? 0, mentions(a, b.text, all)),
     refsAToB: Math.max(a.links.get(b.title) ?? 0, mentions(b, a.text, all)),
     introBToA: Math.max(b.introLinks.get(a.title) ?? 0, mentions(a, b.introText, all)),
@@ -289,7 +303,14 @@ function signals(a: ArticleFacts, b: ArticleFacts, all: Array<ArticleFacts>): Pa
 function definition(of: ArticleFacts, in_: ArticleFacts): string | null {
   const linked = in_.leadLinks.get(of.title)
   if (linked) { return linked }
-  return in_.leadSentences.find((s) => of.terms.some((t) => phrase(t).test(s))) ?? null
+  return in_.leadSentences.find((s) => of.terms.some((t) => phrase(t).test(withoutOwnNames(s, in_, t)))) ?? null
+}
+
+// "Electric potential energy is ..." names its own article, not a definition through Electric potential.
+function withoutOwnNames(sentence: string, article: ArticleFacts, term: string): string {
+  return article.names
+    .filter((name) => name !== term && name.includes(term))
+    .reduce((text, name) => text.replace(phrase(name), ' '), sentence)
 }
 
 function introPassage(pre: ArticleFacts, dep: ArticleFacts): Array<SourcePassage> {
@@ -315,7 +336,7 @@ function directed(s: PairSignals, prerequisiteId: string) {
   const refsAToB = aFirst ? s.refsAToB : s.refsBToA
   const definitionQuote = aFirst ? s.defBToA : s.defAToB
   const asymmetry = refsBToA >= 2 && refsBToA >= 3 * refsAToB
-  const signal = definitionQuote ? (asymmetry ? 'both' : 'definition') : 'asymmetry'
+  const signal = s.nameParent === prerequisiteId ? 'name' : definitionQuote ? (asymmetry ? 'both' : 'definition') : 'asymmetry'
   return {
     prerequisiteId,
     dependentId: dep.node.id,
@@ -327,8 +348,8 @@ function directed(s: PairSignals, prerequisiteId: string) {
   }
 }
 
-function confidence(r: Pick<Row, 'definitionQuote' | 'refsBToA' | 'refsAToB'>): number {
-  return (r.definitionQuote ? 1000 : 0) + r.refsBToA / (r.refsAToB + 1)
+function confidence(r: Pick<Row, 'signal' | 'definitionQuote' | 'refsBToA' | 'refsAToB'>): number {
+  return (r.signal === 'name' ? 2000 : 0) + (r.definitionQuote ? 1000 : 0) + r.refsBToA / (r.refsAToB + 1)
 }
 
 function pairKey(x: string, y: string): string {
