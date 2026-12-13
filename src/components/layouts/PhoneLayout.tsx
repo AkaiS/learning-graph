@@ -1,9 +1,17 @@
 import { BookOpenIcon, GraduationCapIcon, LockIcon, NetworkIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { BottomTab, LayoutProps } from '@/components/layouts/types'
-import type { PhoneScreen } from '@/lib/router'
+import type { BottomTab, PhoneScreen } from '@/lib/router'
 import { cn } from '@/lib/utils'
+
+interface LayoutProps {
+  reader: ReactNode
+  graph: ReactNode
+  panel: ReactNode
+  challengeOpen: boolean
+  // To do and Practice items together.
+  practiceCount: number | null
+}
 
 const SCREENS: Array<PhoneScreen> = ['reader', 'graph', 'panel']
 

@@ -1,6 +1,6 @@
-import type { BottomTab } from '../components/layouts/types.ts'
 import type { EntryKind } from '../../shared/types.ts'
 
+export type BottomTab = 'selection' | 'todo' | 'practice'
 export type GraphView = 'edges' | 'prerequisites'
 export type PhoneScreen = 'reader' | 'graph' | 'panel'
 export type NavKind = 'init' | 'push' | 'replace' | 'pop'

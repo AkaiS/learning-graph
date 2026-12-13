@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { analyzeSource } from './arch/analyze.ts'
+import { compareWithRatchet, evaluateFitness } from './arch/rules.ts'
+import type { RatchetData } from './arch/rules.ts'
+
+const ROOT = '/repo'
+
+void test('flags hard boundary violations without allowing ratcheting', () => {
+  const files = [
+    analyzeSource(ROOT, 'server/bad.ts', `import Anthropic from '@anthropic-ai/sdk'\nexport const x = Anthropic`),
+    analyzeSource(ROOT, 'shared/bad.ts', `import { foo } from '../server/foo'\nexport const y = foo`),
+    analyzeSource(ROOT, 'src/lib/bad.ts', `import { Button } from '@/components/ui/button'\nexport const z = Button`),
+    analyzeSource(ROOT, 'src/bad.ts', `import { db } from '../server/db'\nexport const w = db`),
+  ]
+
+  const violations = evaluateFitness(files)
+  const rules = new Set(violations.map((v) => v.rule))
+  assert.ok(rules.has('no-anthropic-sdk'))
+  assert.ok(rules.has('shared-is-leaf'))
+  assert.ok(rules.has('lib-is-pure'))
+  assert.ok(rules.has('client-server-boundary'))
+
+  const emptyRatchet: RatchetData = { maxComponentStatefulHooks: 10, entries: {} }
+  const result = compareWithRatchet(violations, emptyRatchet)
+  assert.equal(result.hardViolations.length, 4)
+})
+
+void test('catches God components by stateful hook entanglement while allowing long pure views', () => {
+  const pureViewLines = Array.from({ length: 250 }, (_, i) => `  <div key={${i}}>row {${i}}</div>`).join('\n')
+  const pureView = analyzeSource(
+    ROOT,
+    'src/components/LongPureView.tsx',
+    `export function LongPureView() {\n  return (\n    <div>\n${pureViewLines}\n    </div>\n  )\n}`,
+  )
+
+  const hooks = Array.from({ length: 12 }, (_, i) => `  const [s${i}] = useState(${i})`).join('\n')
+  const godComponent = analyzeSource(
+    ROOT,
+    'src/components/GodPane.tsx',
+    `import { useState } from 'react'\nexport function GodPane() {\n${hooks}\n  return <div />\n}`,
+  )
+
+  const violations = evaluateFitness([pureView, godComponent], 10)
+  assert.equal(violations.length, 1)
+  assert.equal(violations[0].rule, 'component-hook-entanglement')
+  assert.equal(violations[0].file, 'src/components/GodPane.tsx')
+  assert.equal(violations[0].value, 12)
+})
+
+void test('catches Goodhart shallow wrapper files inside feature directories', () => {
+  const shallow = analyzeSource(
+    ROOT,
+    'src/components/reader-pane/TinyWrapper.tsx',
+    `import { Button } from '@/components/ui/button'\nexport function TinyWrapper({ onClick }: { onClick: () => void }) {\n  return <Button onClick={onClick}>Go</Button>\n}`,
+  )
+
+  const violations = evaluateFitness([shallow])
+  assert.equal(violations.length, 1)
+  assert.equal(violations[0].rule, 'anti-shallow-module')
+})
+
+void test('allows own-feature internals and shared ui/layouts, but flags cross-feature internal imports', () => {
+  const ownShell = analyzeSource(
+    ROOT,
+    'src/components/NodePanel.tsx',
+    `import { NodeHeader } from '@/components/node-panel/NodeHeader'\nimport { Button } from '@/components/ui/button'\nexport function NodePanel() { return <><NodeHeader /><Button /></> }`,
+  )
+  const crossLeak = analyzeSource(
+    ROOT,
+    'src/components/GraphPane.tsx',
+    `import { NodeHeader } from '@/components/node-panel/NodeHeader'\nexport function GraphPane() { return <NodeHeader /> }`,
+  )
+
+  const violations = evaluateFitness([ownShell, crossLeak])
+  assert.equal(violations.length, 1)
+  assert.equal(violations[0].rule, 'no-cross-feature-internals')
+  assert.equal(violations[0].file, 'src/components/GraphPane.tsx')
+})
+
+void test('enforces ratchet ceilings, rejects regressions, and tightens on improvement', () => {
+  const baseline: RatchetData = {
+    maxComponentStatefulHooks: 10,
+    entries: {
+      'component-hook-entanglement:src/components/GodPane.tsx': 15,
+      'component-hook-entanglement:src/components/CleanedPane.tsx': 14,
+    },
+  }
+
+  const regressedHooks = Array.from({ length: 16 }, (_, i) => `  const [s${i}] = useState(${i})`).join('\n')
+  const regressed = analyzeSource(
+    ROOT,
+    'src/components/GodPane.tsx',
+    `import { useState } from 'react'\nexport function GodPane() {\n${regressedHooks}\n  return <div />\n}`,
+  )
+  const cleaned = analyzeSource(
+    ROOT,
+    'src/components/CleanedPane.tsx',
+    `export function CleanedPane() { return <div /> }`,
+  )
+  const brandNewHooks = Array.from({ length: 11 }, (_, i) => `  const [s${i}] = useState(${i})`).join('\n')
+  const brandNew = analyzeSource(
+    ROOT,
+    'src/components/NewHotspot.tsx',
+    `import { useState } from 'react'\nexport function NewHotspot() {\n${brandNewHooks}\n  return <div />\n}`,
+  )
+
+  const violations = evaluateFitness([regressed, cleaned, brandNew], 10)
+  const result = compareWithRatchet(violations, baseline)
+
+  assert.equal(result.regressions.length, 1)
+  assert.equal(result.regressions[0].violation.file, 'src/components/GodPane.tsx')
+  assert.equal(result.newViolations.length, 1)
+  assert.equal(result.newViolations[0].file, 'src/components/NewHotspot.tsx')
+  assert.equal(result.tightenable.length, 1)
+  assert.equal(result.tightenable[0].key, 'component-hook-entanglement:src/components/CleanedPane.tsx')
+  assert.equal(result.tightenable[0].current, null)
+  assert.equal(result.nextRatchet.entries['component-hook-entanglement:src/components/CleanedPane.tsx'], undefined)
+  assert.equal(result.nextRatchet.entries['component-hook-entanglement:src/components/GodPane.tsx'], 15)
+})

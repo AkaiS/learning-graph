@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { EntryKind, Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
-import { errorMessage } from '../../../shared/errorMessage'
+import { errorMessage } from '../../shared/errorMessage'
 
 export type Entries = Record<EntryKind, Array<NodeEntry>>
 type EntriesUpdate = (e: Entries) => Entries
