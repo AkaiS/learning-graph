@@ -491,6 +491,7 @@ function Workspace() {
       node={selected}
       domains={domains}
       onToggle={(domainId, member) => graph.toggleDomainMember(domainId, selected.id, member)}
+      phone={phone}
     />
   )
 
@@ -515,6 +516,9 @@ function Workspace() {
         onNotesChanged={refreshPractice}
         onConnect={graphView === 'edges' ? () => setConnectFrom(selected.id) : undefined}
         onClose={() => navigate({ selectedId: null })}
+        writing={route.writing}
+        entryId={route.entryId}
+        onWritingChange={(writing, entryId = null) => navigate({ writing, entryId })}
       />
     ) : defineSheetOpen && selectedEdge && edgeSource && edgeTarget ? (
       <EdgeDefineSheet
