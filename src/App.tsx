@@ -517,6 +517,8 @@ function Workspace() {
         onNotesChanged={refreshPractice}
         onConnect={graphView === 'edges' ? () => setConnectFrom(selected.id) : undefined}
         onClose={() => navigate({ selectedId: null })}
+        writing={route.writing}
+        onWritingChange={(writing) => navigate({ writing })}
       />
     ) : defineSheetOpen && selectedEdge && edgeSource && edgeTarget ? (
       <EdgeDefineSheet
