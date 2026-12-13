@@ -13,7 +13,7 @@ import {
   ScaleIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { EntryKind, GraphNode, NodeEntry, SourcePassage } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
@@ -33,7 +33,10 @@ type Entries = ReturnType<typeof useNodeEntries>
 
 interface Props {
   node: GraphNode
-  initialKind: EntryKind
+  // The composer's kind and the entry on screen, both kept in the URL by the caller.
+  kind: EntryKind
+  entryId: string | null
+  onPlaceChange: (kind: EntryKind, entryId: string | null) => void
   onBack: () => void
   onOpenPassage: (target: PassageTarget) => void
   nodeEntries: Entries
@@ -205,33 +208,28 @@ function EmptyState({ kind }: { kind: EntryKind }) {
 }
 
 // Which entry is showing, and the composer's kind.
-function useWritingState(initialKind: EntryKind, nodeEntries: Entries) {
+function pagerPlace({ kind, entryId, onPlaceChange, nodeEntries }: Props) {
   const items = allItems(nodeEntries.entries)
-  const [kind, setKind] = useState<EntryKind>(initialKind)
-  // null follows the newest entry of `kind`: on open, and after each save.
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-
+  // A null or unknown entryId (say, a deleted entry in an old link) shows the newest entry
+  // of `kind`.
   const latestOfKind = [...items].reverse().find((i) => i.kind === kind) ?? items.at(-1) ?? null
-  const selected = items.find((i) => i.entry.id === selectedId) ?? latestOfKind
+  const selected = items.find((i) => i.entry.id === entryId) ?? latestOfKind
 
   return {
     items,
     kind,
-    setKind,
+    setKind: (k: EntryKind) => onPlaceChange(k, entryId),
     selected,
-    select: (item: Item) => {
-      setSelectedId(item.entry.id)
-      setKind(item.kind)
-    },
-    onSaved: (k: EntryKind) => {
-      setKind(k)
-      setSelectedId(null)
-    },
+    // Paging keeps the composer's Note/Ask choice; only its own button changes it.
+    select: (item: Item) => onPlaceChange(kind, item.entry.id),
+    // After a save, follow the newest entry, which is the one just saved.
+    onSaved: (k: EntryKind) => onPlaceChange(k, null),
   }
 }
 
-export function EntryPager({ node, initialKind, onBack, onOpenPassage, nodeEntries }: Props) {
-  const s = useWritingState(initialKind, nodeEntries)
+export function EntryPager(props: Props) {
+  const { node, onBack, onOpenPassage, nodeEntries } = props
+  const s = pagerPlace(props)
   const track = useRef<HTMLDivElement>(null)
   const index = s.selected ? s.items.findIndex((i) => i.entry.id === s.selected?.entry.id) : -1
   // The page the user's own swipe last landed on. A selection that came from swiping must

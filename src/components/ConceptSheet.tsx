@@ -39,9 +39,11 @@ interface Props {
   // Present only in the My edges view, where drawing an edge is possible.
   onConnect?: () => void
   onClose: () => void
-  // Which pager is open, from the `write` URL param; null shows the overview.
+  // Which pager is open and which entry it shows, from the `write` and `entry` URL params.
+  // null writing shows the overview; null entryId follows the newest entry.
   writing: EntryKind | null
-  onWritingChange: (writing: EntryKind | null) => void
+  entryId: string | null
+  onWritingChange: (writing: EntryKind | null, entryId?: string | null) => void
 }
 
 // The phone drawer for the selected concept on the Graph screen. It sits above the tab bar
@@ -83,7 +85,9 @@ export function ConceptSheet(props: Props) {
       ) : (
         <EntryPager
           node={node}
-          initialKind={writing}
+          kind={writing}
+          entryId={props.entryId}
+          onPlaceChange={onWritingChange}
           onBack={() => onWritingChange(null)}
           onOpenPassage={props.onOpenPassage}
           nodeEntries={nodeEntries}

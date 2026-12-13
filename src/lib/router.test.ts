@@ -12,6 +12,7 @@ const emptyRoute: RouteState = {
   graphView: 'edges',
   challenge: null,
   writing: null,
+  entryId: null,
 }
 
 await test('parseRoute parses defaults from empty URL', () => {
@@ -28,6 +29,7 @@ await test('formatRouteUrl and parseRoute round-trip full mobile route state', (
     graphView: 'prerequisites',
     challenge: { targetKind: 'node', targetId: 'n1' },
     writing: 'questions',
+    entryId: 'q1',
   }
   const url = formatRouteUrl(state, true)
   assert.ok(url.endsWith('#panel'))
@@ -52,6 +54,7 @@ await test('mergeRoute clears challenge when leaving practice tab', () => {
     bottomTab: 'practice',
     challenge: { targetKind: 'node', targetId: 'n1' },
     writing: null,
+    entryId: null,
   }
   const next = mergeRoute(withChallenge, { bottomTab: 'todo' })
   assert.equal(next.challenge, null)
@@ -122,6 +125,7 @@ await test('desktop popstate restores only the popped article and keeps side-pan
     graphView: 'prerequisites',
     challenge: null,
     writing: null,
+    entryId: null,
   }
   const popped: RouteState = {
     screen: 'reader',
@@ -132,6 +136,7 @@ await test('desktop popstate restores only the popped article and keeps side-pan
     graphView: 'edges',
     challenge: null,
     writing: null,
+    entryId: null,
   }
   const resolved = resolvePopstate(current, popped, false)
   assert.equal(resolved.route.article, "Ohm's law")
@@ -151,6 +156,7 @@ await test('mobile popstate restores popped article, reveals reader, and preserv
     graphView: 'prerequisites',
     challenge: null,
     writing: null,
+    entryId: null,
   }
   const popped: RouteState = {
     screen: 'graph',
@@ -161,6 +167,7 @@ await test('mobile popstate restores popped article, reveals reader, and preserv
     graphView: 'edges',
     challenge: null,
     writing: null,
+    entryId: null,
   }
   const resolved = resolvePopstate(current, popped, true)
   assert.equal(resolved.route.article, "Ohm's law")
@@ -181,11 +188,13 @@ await test('mobile popstate closes an open challenge without changing screen or 
     graphView: 'edges',
     challenge: { targetKind: 'node', targetId: 'n1' },
     writing: null,
+    entryId: null,
   }
   const popped: RouteState = {
     ...current,
     challenge: null,
     writing: null,
+    entryId: null,
   }
   const resolved = resolvePopstate(current, popped, true)
   assert.equal(resolved.route.challenge, null)
@@ -204,6 +213,7 @@ await test('mobile popstate stepping forward into a challenge reveals the practi
     graphView: 'edges',
     challenge: null,
     writing: null,
+    entryId: null,
   }
   const popped: RouteState = {
     screen: 'panel',
@@ -214,6 +224,7 @@ await test('mobile popstate stepping forward into a challenge reveals the practi
     graphView: 'edges',
     challenge: { targetKind: 'node', targetId: 'n1' },
     writing: null,
+    entryId: null,
   }
   const resolved = resolvePopstate(current, popped, true)
   assert.deepEqual(resolved.route.challenge, { targetKind: 'node', targetId: 'n1' })
@@ -233,4 +244,16 @@ await test('parseRoute ignores write without a selected concept or with an unkno
   assert.equal(parseRoute('?write=notes', '#graph').writing, null)
   assert.equal(parseRoute('?node=n1&write=chat', '#graph').writing, null)
   assert.equal(parseRoute('?node=n1&write=notes', '#graph').writing, 'notes')
+})
+
+await test('parseRoute reads entry only while write is set', () => {
+  assert.equal(parseRoute('?node=n1&write=notes&entry=x1', '#graph').entryId, 'x1')
+  assert.equal(parseRoute('?node=n1&entry=x1', '#graph').entryId, null)
+})
+
+await test('mergeRoute clears entryId when the pager closes or the concept changes', () => {
+  const open = mergeRoute(emptyRoute, { selectedId: 'n1', writing: 'notes', entryId: 'x1' })
+  assert.equal(mergeRoute(open, { writing: null }).entryId, null)
+  assert.equal(mergeRoute(open, { selectedId: 'n2' }).entryId, null)
+  assert.equal(mergeRoute(open, { graphView: 'prerequisites' }).entryId, 'x1')
 })

@@ -21,6 +21,8 @@ export interface RouteState {
   challenge: ChallengeRef | null
   // Phone concept sheet open on its notes/questions pager (param `write`).
   writing: EntryKind | null
+  // The note or question open in that pager (param `entry`); null follows the newest.
+  entryId: string | null
 }
 
 const SCREEN_HASH: Record<PhoneScreen, string> = {
@@ -44,7 +46,8 @@ export function sameRoute(a: RouteState, b: RouteState): boolean {
     a.bottomTab === b.bottomTab &&
     a.graphView === b.graphView &&
     sameChallenge(a.challenge, b.challenge) &&
-    a.writing === b.writing
+    a.writing === b.writing &&
+    a.entryId === b.entryId
   )
 }
 
@@ -87,6 +90,7 @@ export function parseRoute(search: string, hash: string): RouteState {
     graphView,
     challenge,
     writing,
+    entryId: writing ? params.get('entry')?.trim() || null : null,
   }
 }
 
@@ -100,7 +104,10 @@ export function formatRouteUrl(route: RouteState, phone: boolean, pathname = '/'
   if (route.challenge && route.bottomTab === 'practice') {
     params.set('challenge', `${route.challenge.targetKind}:${route.challenge.targetId}`)
   }
-  if (route.writing && route.selectedId) { params.set('write', route.writing) }
+  if (route.writing && route.selectedId) {
+    params.set('write', route.writing)
+    if (route.entryId) { params.set('entry', route.entryId) }
+  }
   const qs = params.toString()
   const query = qs ? `?${qs}` : ''
   const hash = phone ? SCREEN_HASH[route.screen] : ''
@@ -114,6 +121,9 @@ export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteS
   }
   if (next.selectedId !== prev.selectedId && !('writing' in patch)) {
     next.writing = null
+  }
+  if (!next.writing) {
+    next.entryId = null
   }
   return next
 }
