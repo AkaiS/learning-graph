@@ -52,13 +52,14 @@ try {
   expect(!line('A', 'F'), 'the user edge is not drawn')
   await s.capture('prerequisites-view')
 
-  step('rows: each prerequisite is drawn above what builds on it; D and E share a row; F (no prerequisite) is in the bottom row')
+  step('rows: each prerequisite is drawn above what builds on it; D and E share a row; F (no pair) is in the column to the right')
   const box = {}
   for (const k of Object.keys(n)) { box[k] = await g.nodeBox(n[k].id) }
   expect(box.A.y + box.A.height < box.B.y, 'A is above B')
   expect(box.B.y + box.B.height < box.C.y, 'B is above C')
   expect(Math.abs(box.D.y - box.E.y) <= 1, 'D and E share a row')
-  expect(box.F.y >= box.C.y - 1, 'F is in the bottom row')
+  const right = Math.max(...['A', 'B', 'C', 'D', 'E'].map((k) => box[k].x + box[k].width))
+  expect(box.F.x > right, 'F is in the side column, right of the hierarchy')
 
   step('read-only: a click on a line selects nothing, a drag saves nothing, Delete deletes nothing')
   await g.clickEdge(line('A', 'B').id)
@@ -67,7 +68,7 @@ try {
   await g.drag(n.F.id, 60, -40)
   await page.waitForTimeout(400)
   await g.click(n.C.id)
-  await page.getByRole('textbox', { name: 'Concept name' }).waitFor()
+  await page.getByRole('heading', { name: n.C.term, level: 2 }).waitFor()
   let dialogs = 0
   const count = () => { dialogs++ }
   page.on('dialog', count)

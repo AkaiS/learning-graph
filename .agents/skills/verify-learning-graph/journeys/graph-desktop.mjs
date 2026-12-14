@@ -46,14 +46,14 @@ try {
   const nb = await g.nodeBox(added.id)
   step(`new node centre (${Math.round(nb.cx)}, ${Math.round(nb.cy)}), pane centre (${Math.round(pane.cx)}, ${Math.round(pane.cy)})`)
   expect(near(nb.cx, pane.cx, 12) && near(nb.cy, pane.cy, 12), 'new node is centred in the pane')
-  expect(await page.getByRole('textbox', { name: 'Concept name' }).inputValue() === 'Qzxv graph new', 'new node is selected')
+  expect(await page.getByRole('heading', { name: 'Qzxv graph new', level: 2 }).isVisible(), 'new node is selected')
   await s.capture('added-centred')
   await g.fitView()
   await settle()
 
   step('click node A: focus ring on A, its edges lit, the other edge faded without its label')
   await g.click(nodes.A.id)
-  await page.getByRole('textbox', { name: 'Concept name' }).waitFor()
+  await page.getByRole('heading', { name: nodes.A.term, level: 2 }).waitFor()
   expect(await g.focusedNodeId() === nodes.A.id, 'A has the focus ring')
   for (const e of [AB, AC]) {
     const look = await g.edgeLook(e.id)
@@ -145,7 +145,7 @@ try {
 
   step('Delete on a selected node: confirm, then the node and its edge are gone')
   await g.click(nodes.D.id)
-  await page.getByRole('textbox', { name: 'Concept name' }).waitFor()
+  await page.getByRole('heading', { name: nodes.D.term, level: 2 }).waitFor()
   let confirmText = null
   page.once('dialog', (d) => { confirmText = d.message(); void d.accept() })
   await g.node(nodes.D.id).focus()

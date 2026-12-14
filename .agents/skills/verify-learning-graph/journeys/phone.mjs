@@ -21,6 +21,13 @@ const nav = page.getByRole('navigation', { name: 'Screens' })
 const navItem = (name) => nav.getByRole('button', { name: new RegExp(`^${name}`) })
 const node = (term) => graph(page).node({ term })
 const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
+const sheet = (term) => page.getByRole('heading', { name: term, level: 2 })
+const blur = () => page.evaluate(() => document.activeElement?.blur())
+// The ConceptSheet sits outside the screen slots; close it before a check that reads the slot at the centre.
+async function closeSheet() {
+  const close = page.getByRole('button', { name: 'Close concept' })
+  if (await close.isVisible()) { await close.tap() }
+}
 
 async function checkScreen(expected, label) {
   const state = await page.evaluate(() => ({
@@ -64,12 +71,14 @@ try {
   await page.locator('article h1', { hasText: ARTICLE }).waitFor({ timeout: 15000 })
   await checkScreen('reader', 'reader-article')
 
-  step('tap + Node in the reader toolbar')
-  await page.getByRole('button', { name: 'Node', exact: true }).tap()
-  await page.getByRole('button', { name: 'In graph' }).waitFor()
+  step('tap the Add to graph pill in the Domain drawer')
+  await page.getByRole('button', { name: 'Add to graph' }).tap()
+  await page.getByRole('status').filter({ hasText: 'Added to' }).waitFor()
+  await page.getByRole('button', { name: 'Add note' }).waitFor()
   const g1 = await s.api('/graph')
   const articleNode = g1.nodes.find((n) => n.term === ARTICLE)
   expect(articleNode?.articleTitle === ARTICLE, `the "${ARTICLE}" node is stored with its article`)
+  await checkScreen('reader', 'article-added')
 
   step('switch to Graph and add two concepts with the + button')
   await navItem('Graph').tap()
@@ -79,17 +88,19 @@ try {
     await page.getByRole('button', { name: 'Add', exact: true }).tap()
     await node(term).waitFor()
   }
+  await page.getByRole('button', { name: 'Close concept' }).tap()
+  await blur()
   await page.getByRole('button', { name: 'Tidy', exact: true }).tap()
   await page.waitForTimeout(700)
   await checkScreen('graph', 'graph')
 
-  step(`tap the "${ARTICLE}" node: it is selected and the screen stays on Graph`)
+  step(`tap the "${ARTICLE}" node: its ConceptSheet opens and the screen stays on Graph`)
   await node(ARTICLE).tap()
-  await selectionBar.getByText(ARTICLE).waitFor()
+  await sheet(ARTICLE).waitFor()
   await checkScreen('graph', 'graph-node-selected')
 
-  step('selection bar Read opens the article')
-  await selectionBar.getByRole('button', { name: 'Read', exact: true }).tap()
+  step('the ConceptSheet article button opens the article')
+  await page.getByTitle(`Open “${ARTICLE}” in the reader`).tap()
   await page.locator('article h1', { hasText: ARTICLE }).waitFor()
   await checkScreen('reader', 'read-from-graph')
 
@@ -103,6 +114,7 @@ try {
   }, ARTICLE, { timeout: 15000 })
   const secondArticle = (await page.locator('article h1').textContent())?.trim()
   await navItem('Graph').tap()
+  await closeSheet()
   await checkScreen('graph', 'graph-after-second-article')
   await page.evaluate(() => history.back())
   await page.locator('article h1', { hasText: ARTICLE }).waitFor({ timeout: 15000 })
@@ -114,66 +126,65 @@ try {
 
   step('bottom bar Graph switches back to Graph')
   await navItem('Graph').tap()
+  await closeSheet()
   await checkScreen('graph', 'back-to-graph')
 
-  step(`tap "${SOURCE}", then Notes; write a two-line note with Enter and tap Save`)
+  step(`tap "${SOURCE}", then Write a note; Enter inserts a line break, Save note saves`)
   await node(SOURCE).tap()
-  await selectionBar.getByRole('button', { name: 'Notes', exact: true }).tap()
-  const composer = page.getByPlaceholder(`Write what you understand about ${SOURCE} in your own words…`)
+  await page.getByRole('button', { name: 'Write a note' }).tap()
+  const composer = page.getByPlaceholder(`Write what you understand about ${SOURCE}…`)
   await composer.waitFor()
   await composer.tap()
   await page.keyboard.type(NOTE_LINES[0])
   await page.keyboard.press('Enter')
   await page.keyboard.type(NOTE_LINES[1])
   expect((await composer.inputValue()) === NOTE_LINES.join('\n'), 'Enter inserted a line break instead of saving')
-  await checkScreen('panel', 'note-draft')
-  await page.getByRole('button', { name: 'Save', exact: true }).tap()
+  expect((await nav.count()) === 0 || !(await nav.isVisible()), 'the bottom bar is hidden while the note box has focus')
+  expect(await page.evaluate(() => location.hash) === '#graph', 'the note is written on the Graph screen')
+  await s.capture('note-draft')
+  await page.getByRole('button', { name: 'Save note' }).tap()
   await page.getByText(NOTE_LINES[1]).waitFor()
-  await checkScreen('panel', 'note-saved')
+  await s.capture('note-saved')
   const sourceNode = (await s.api('/graph')).nodes.find((n) => n.term === SOURCE)
   const notes = await s.api(`/nodes/${sourceNode.id}/notes`)
   expect(notes.length === 1 && notes[0].text === NOTE_LINES.join('\n'), 'the stored note keeps both lines')
 
-  step(`Graph: tap "${SOURCE}", Connect, then tap "${TARGET}"`)
-  await navItem('Graph').tap()
-  await node(SOURCE).tap()
-  await selectionBar.getByRole('button', { name: 'Connect', exact: true }).tap()
+  step(`Connect to another concept from the "${SOURCE}" sheet, then tap "${TARGET}"`)
+  await page.getByRole('button', { name: 'Back to concept' }).tap()
+  await blur()
+  await page.getByRole('button', { name: 'Connect to another concept' }).tap()
   await selectionBar.getByText(`Tap the node “${SOURCE}” points at`).waitFor()
   await s.capture('connect-banner')
   await node(TARGET).tap()
   await selectionBar.getByText(`${SOURCE} → ${TARGET}`).waitFor()
   await checkScreen('graph', 'edge-selected')
 
-  step('selection bar Define opens the edge; describe it and tap Save')
-  await selectionBar.getByRole('button', { name: 'Define', exact: true }).tap()
+  step('Define connection opens the define sheet; describe the edge and tap Save definition')
+  await selectionBar.getByRole('button', { name: 'Define connection' }).tap()
   const description = page.getByPlaceholder(`How does ${SOURCE} relate to ${TARGET}?`)
   await description.waitFor()
   await description.fill(DESCRIPTION)
-  await page.getByRole('button', { name: 'Save', exact: true }).tap()
-  await page.getByText('Defined', { exact: true }).waitFor()
-  await checkScreen('panel', 'edge-defined')
+  await page.getByRole('button', { name: 'Save definition' }).tap()
+  await page.getByText('Edit the connection').waitFor()
+  expect(await page.evaluate(() => location.hash) === '#graph', 'the edge is defined on the Graph screen')
+  await s.capture('edge-defined')
   const g2 = await s.api('/graph')
   const targetNode = g2.nodes.find((n) => n.term === TARGET)
   const edge = g2.edges.find((e) => e.sourceId === sourceNode.id && e.targetId === targetNode?.id)
   expect(edge?.description === DESCRIPTION, `the edge is stored with its description (got ${edge?.description})`)
-
-  step('bottom bar Graph returns from the edge panel to Graph')
-  await navItem('Graph').tap()
-  await page.waitForFunction(() => location.hash === '#graph')
+  await page.getByRole('button', { name: 'Hide define sheet' }).tap()
+  await blur()
+  await selectionBar.getByRole('button', { name: 'Edit definition' }).waitFor()
   await checkScreen('graph', 'back-from-edge')
 
-  step('To do and Practice are reachable from the bottom bar')
-  for (const [name, label] of [
-    ['To do', 'todo'],
-    ['Practice', 'practice'],
-  ]) {
-    await navItem(name).tap()
-    await page.waitForFunction((n) => {
-      const current = document.querySelector('nav[aria-label="Screens"] [aria-current="page"]')
-      return current?.textContent?.startsWith(n)
-    }, name)
-    await checkScreen('panel', label)
-  }
+  step('Practice is reachable from the bottom bar')
+  await navItem('Practice').tap()
+  await page.waitForFunction(() => {
+    const current = document.querySelector('nav[aria-label="Screens"] [aria-current="page"]')
+    return current?.textContent?.startsWith('Practice')
+  })
+  expect(new URL(page.url()).searchParams.get('tab') === 'practice', 'the URL has tab=practice')
+  await checkScreen('panel', 'practice')
 
   ok = true
 } catch (error) {

@@ -1,5 +1,5 @@
 // Journey: verifies URL article state, layout-aware Back/Forward routing (desktop = article-only,
-// mobile = views + articles), and resilience to soft refresh (page.reload) across both desktop
+// mobile = articles too; screen and tab changes use replaceState), and resilience to soft refresh (page.reload) across both desktop
 // and phone viewports (scroll position, selection, tabs, quick-note draft, node draft).
 // Usage: node .agents/skills/verify-learning-graph/journeys/reload-routing.mjs RUN_DIR
 import { expect, loadRun, session } from '../scripts/lib.mjs'
@@ -71,16 +71,18 @@ const run = loadRun(process.argv[2])
       `URL updated to second article "${secondTitle}" (got ${page.url()})`,
     )
 
-    step('desktop: select a node, type a draft, and switch bottom tab to To do (should replaceState, not push)')
+    step('desktop: select a node, type a draft, and open Practice (should replaceState, not push)')
     await g.node({ term: NODE_A }).click()
     const noteBox = page.getByPlaceholder(`Write what you understand about ${NODE_A} in your own words…`)
     await noteBox.waitFor()
     await noteBox.fill(DESKTOP_DRAFT)
-    await page.getByRole('button', { name: /^To do/ }).click()
-    expect(new URL(page.url()).searchParams.get('tab') === 'todo', `URL records tab=todo (${page.url()})`)
+    await page.getByRole('button', { name: /^Practice/ }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.keyboard.press('Escape')
+    expect(new URL(page.url()).searchParams.get('tab') === 'practice', `URL records tab=practice (${page.url()})`)
     expect(new URL(page.url()).searchParams.get('node') === nodeA.id, `URL records node=${nodeA.id} (${page.url()})`)
 
-    step('desktop: browser Back returns directly to Article 1 at saved scrollTop while keeping To do tab')
+    step('desktop: browser Back returns directly to Article 1 at saved scrollTop while keeping tab=practice and the node')
     await page.goBack()
     await h1.filter({ hasText: ARTICLE }).waitFor({ timeout: 10000 })
     await page.waitForTimeout(200)
@@ -92,7 +94,7 @@ const run = loadRun(process.argv[2])
       }
     })
     expect(afterBack.scrollTop >= 350, `Article 1 scroll restored after browser Back (got ${afterBack.scrollTop})`)
-    expect(new URL(afterBack.url).searchParams.get('tab') === 'todo', `Desktop kept To do tab on Back (${afterBack.url})`)
+    expect(new URL(afterBack.url).searchParams.get('tab') === 'practice', `Desktop kept tab=practice on Back (${afterBack.url})`)
     expect(new URL(afterBack.url).searchParams.get('node') === nodeA.id, `Desktop kept selected node on Back (${afterBack.url})`)
     await s.capture('desktop-after-back')
 
@@ -100,11 +102,11 @@ const run = loadRun(process.argv[2])
     await page.goForward()
     await h1.filter({ hasText: secondTitle }).waitFor({ timeout: 10000 })
 
-    step('desktop: reload restores Article 2, To do tab, selected node, and unsaved draft')
+    step('desktop: reload restores Article 2, tab=practice, selected node, and unsaved draft')
     await page.reload()
     await h1.filter({ hasText: secondTitle }).waitFor({ timeout: 15000 })
-    expect(new URL(page.url()).searchParams.get('tab') === 'todo', `To do tab persisted across reload (${page.url()})`)
-    await page.getByRole('button', { name: 'Selection', exact: true }).click()
+    expect(new URL(page.url()).searchParams.get('tab') === 'practice', `tab=practice persisted across reload (${page.url()})`)
+    await page.getByRole('heading', { name: NODE_A, level: 2 }).waitFor()
     const restoredDraft = await page.getByPlaceholder(`Write what you understand about ${NODE_A} in your own words…`).inputValue()
     expect(restoredDraft === DESKTOP_DRAFT, `Desktop note draft persisted across reload (got "${restoredDraft}")`)
     await s.capture('desktop-after-reload')
@@ -129,7 +131,6 @@ if (!process.exitCode) {
   const { page, step } = s
   const nav = page.getByRole('navigation', { name: 'Screens' })
   const navItem = (name) => nav.getByRole('button', { name: new RegExp(`^${name}`) })
-  const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
   let ok = false
 
   async function activeScreen() {
@@ -156,7 +157,9 @@ if (!process.exitCode) {
     const h1 = page.locator('article h1')
     await h1.filter({ hasText: ARTICLE }).waitFor({ timeout: 15000 })
 
-    step('mobile: scroll article down, open Quick Note composer, and type a draft')
+    step('mobile: Add to graph (the pill then reads Add note); scroll down, open the quick-note composer, type a draft')
+    await page.getByRole('button', { name: 'Add to graph' }).tap()
+    await page.getByRole('button', { name: 'Add note' }).waitFor()
     await page.evaluate(() => {
       const scroller = document.querySelector('article')?.closest('.overflow-y-auto')
       if (scroller) { scroller.scrollTop = 520 }
@@ -206,64 +209,50 @@ if (!process.exitCode) {
     const secondTitle = (await h1.textContent()).trim()
     step(`mobile: opened second article "${secondTitle}"`)
 
-    step('mobile: switch to Graph, tap node A, tap Notes, switch to Questions tab, type a draft')
+    step('mobile: switch to Graph, tap node A, Ask a question in its ConceptSheet, type a draft')
     await navItem('Graph').tap()
     await page.waitForFunction(() => location.hash === '#graph')
     await graph(page).node({ term: NODE_A }).tap()
-    await selectionBar.getByRole('button', { name: 'Notes', exact: true }).tap()
-    await page.waitForFunction(() => location.hash === '#panel')
-    await page.getByRole('tab', { name: /^Questions/ }).tap()
+    await page.getByRole('button', { name: 'Ask a question' }).tap()
     const qBox = page.getByPlaceholder(`Ask a question about ${NODE_A}…`)
     await qBox.waitFor()
     await qBox.fill(QUESTION_DRAFT)
+    expect(await page.evaluate(() => location.hash) === '#graph', 'the question is written on the Graph screen')
 
-    step('mobile: simulate soft refresh (page.reload) inside NodePanel Questions tab')
+    step('mobile: reload; the ConceptSheet comes back in its overview and Ask a question shows the kept draft')
     await page.reload()
-    await qBox.waitFor({ timeout: 15000 })
-    expect((await activeScreen()) === 'panel', `still on panel after reload (got ${await activeScreen()})`)
-    expect((await qBox.inputValue()) === QUESTION_DRAFT, `Questions draft restored after reload`)
-    await s.capture('mobile-after-panel-reload')
+    await page.getByRole('heading', { name: NODE_A, level: 2 }).waitFor({ timeout: 15000 })
+    expect((await activeScreen()) === 'graph', `still on graph after reload (got ${await activeScreen()})`)
+    await page.getByRole('button', { name: 'Ask a question' }).tap()
+    await qBox.waitFor()
+    expect((await qBox.inputValue()) === QUESTION_DRAFT, `Questions draft restored after reload (got "${await qBox.inputValue()}")`)
+    await s.capture('mobile-after-sheet-reload')
+    await page.getByRole('button', { name: 'Back to concept' }).tap()
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.getByRole('button', { name: 'Close concept' }).tap()
 
-    step('mobile: navigate to To do, then Practice')
-    await navItem('To do').tap()
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('tab') === 'todo')
+    step('mobile: Practice from the bottom bar (replaceState)')
     await navItem('Practice').tap()
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('tab') === 'practice')
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('tab') === 'practice' && location.hash === '#panel')
+    expect((await activeNavLabel()).startsWith('Practice'), `Practice is current (got ${await activeNavLabel()})`)
 
-    step('mobile: Back walks through Practice -> To do -> Selection -> Graph -> Article 2 -> Article 1')
-    await page.goBack()
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('tab') === 'todo')
-    expect((await activeNavLabel()).startsWith('To do'), `Back 1 -> To do (got ${await activeNavLabel()})`)
-
-    await page.goBack()
-    await page.waitForFunction(() => location.hash === '#panel' && !new URL(location.href).searchParams.get('tab'))
-    expect((await activeScreen()) === 'panel', `Back 2 -> Selection panel`)
-
-    await page.goBack()
-    await page.waitForFunction(() => location.hash === '#graph')
-    expect((await activeScreen()) === 'graph', `Back 3 -> Graph`)
-
-    await page.goBack()
-    await page.waitForFunction(() => location.hash === '#read')
-    await h1.filter({ hasText: secondTitle }).waitFor({ timeout: 10000 })
-    expect((await activeScreen()) === 'reader', `Back 4 -> Reader (${secondTitle})`)
-
+    step('mobile: one Back skips the screen changes and returns to Article 1 on Read, with its scroll')
     await page.goBack()
     await h1.filter({ hasText: ARTICLE }).waitFor({ timeout: 10000 })
+    await page.waitForFunction(() => location.hash === '#read')
+    expect((await activeScreen()) === 'reader', `Back -> Reader (got ${await activeScreen()})`)
     await page.waitForTimeout(250)
     const backScroll = await page.evaluate(() => {
       const scroller = document.querySelector('article')?.closest('.overflow-y-auto')
       return scroller ? scroller.scrollTop : -1
     })
-    expect(backScroll >= 400, `Back 5 -> Reader (${ARTICLE}) restored scrollTop (got ${backScroll})`)
-    await s.capture('mobile-after-full-back-chain')
+    expect(backScroll >= 400, `Back -> Reader (${ARTICLE}) restored scrollTop (got ${backScroll})`)
+    await s.capture('mobile-after-back')
 
-    step('mobile: Forward returns to Article 2, then Graph')
+    step('mobile: Forward returns to Article 2 on Read')
     await page.goForward()
     await h1.filter({ hasText: secondTitle }).waitFor({ timeout: 10000 })
-    await page.goForward()
-    await page.waitForFunction(() => location.hash === '#graph')
-    expect((await activeScreen()) === 'graph', `Forward -> Graph`)
+    expect((await activeScreen()) === 'reader', `Forward -> Reader (got ${await activeScreen()})`)
 
     ok = true
   } catch (error) {

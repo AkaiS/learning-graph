@@ -9,6 +9,8 @@ const settle = () => page.waitForTimeout(600)
 const near = (a, b, tol) => Math.abs(a - b) <= tol
 const nav = page.getByRole('navigation', { name: 'Screens' })
 const selectionBar = page.getByRole('toolbar', { name: 'Selection' })
+// A selected node opens the ConceptSheet, whose heading is the term.
+const sheet = (term) => page.getByRole('heading', { name: term, level: 2 })
 const storedNode = async (id) => (await s.api('/graph')).nodes.find((n) => n.id === id)
 const beside = async (edgeId, off) => {
   const { start, end, mid } = await g.edgeLine(edgeId)
@@ -31,9 +33,13 @@ try {
   step('add a concept: it lands at the centre of the graph pane; a second one takes a free spot, clear of every node')
   const added = []
   for (const term of ['Qzxv phone new', 'Qzxv phone new2']) {
+    // addNode centres on the pane as it was before the New concept row opened. Blur the field before
+    // tapping Add so the bottom bar (hidden while a field has focus) is shown, as it was for pane0.
     const pane0 = await g.paneBox()
     await page.getByRole('button', { name: 'Add a concept' }).tap()
     await page.getByPlaceholder('New concept').fill(term)
+    await page.evaluate(() => document.activeElement.blur())
+    await page.waitForTimeout(200)
     await page.getByRole('button', { name: 'Add', exact: true }).tap()
     await g.waitNode({ term })
     await settle()
@@ -42,7 +48,7 @@ try {
     const b = await g.nodeBox(added.at(-1).id)
     step(`"${term}" centre (${Math.round(b.cx)}, ${Math.round(b.cy)}); pane centre before the add (${Math.round(pane0.cx)}, ${Math.round(pane0.cy)}), after (${Math.round(pane.cx)}, ${Math.round(pane.cy)})`)
     expect(near(b.cx, pane0.cx, 12) && near(b.cy, pane0.cy, 12), `"${term}" is centred on the graph pane as it was before the add`)
-    expect(await selectionBar.getByText(term).count() > 0, `"${term}" is selected`)
+    expect(await sheet(term).isVisible(), `"${term}" is selected: its ConceptSheet is open`)
   }
   const all = (await s.api('/graph')).nodes
   for (const a of added) {
@@ -55,7 +61,7 @@ try {
 
   step('tap A: selected, screen stays on Graph, A→B lit and C→B faded')
   await g.tap(n.A.id)
-  await selectionBar.getByText('Qzxv phone A').waitFor()
+  await sheet('Qzxv phone A').waitFor()
   expect(await page.evaluate(() => location.hash) === '#graph', 'the screen stays on Graph')
   expect((await g.edgeLook(AB.id)).opacity === 1 && (await g.edgeLook(CB.id)).opacity < 0.5, 'A→B lit, C→B faded')
   await s.capture('node-tapped')
@@ -65,13 +71,13 @@ try {
   await page.touchscreen.tap(lit8.x, lit8.y)
   await selectionBar.getByText('Qzxv phone A → Qzxv phone B').waitFor()
   await g.tap(n.A.id)
-  await selectionBar.getByText('Qzxv phone A').waitFor()
+  await sheet('Qzxv phone A').waitFor()
   const faded8 = await beside(CB.id, 8)
   await page.touchscreen.tap(faded8.x, faded8.y)
   await page.waitForTimeout(400)
   expect((await selectionBar.getByText('Qzxv phone C → Qzxv phone B').count()) === 0, 'a tap 8 px beside the faded edge does not select it')
   await g.tap(n.A.id)
-  await selectionBar.getByText('Qzxv phone A').waitFor()
+  await sheet('Qzxv phone A').waitFor()
   const lit14 = await beside(AB.id, 14)
   await page.touchscreen.tap(lit14.x, lit14.y)
   await page.waitForTimeout(400)
@@ -80,7 +86,7 @@ try {
 
   step('one-finger pan moves the view by the finger and saves nothing')
   await g.tap(n.A.id)
-  await selectionBar.getByText('Qzxv phone A').waitFor()
+  await sheet('Qzxv phone A').waitFor()
   const a0 = await g.nodeBox(n.A.id)
   const storedA0 = await storedNode(n.A.id)
   const p = await g.emptyPoint()
@@ -116,13 +122,13 @@ try {
   const storedC = await storedNode(n.C.id)
   expect(storedC.x === n.C.x && storedC.y === n.C.y, 'C keeps its saved position')
 
-  step('tap the empty pane: the selection bar closes')
+  step('tap the empty pane: the ConceptSheet closes')
   await g.tap(n.A.id)
-  await selectionBar.getByText('Qzxv phone A').waitFor()
+  await sheet('Qzxv phone A').waitFor()
   const e = await g.emptyPoint()
   await page.touchscreen.tap(e.x, e.y)
   await page.waitForTimeout(400)
-  expect((await selectionBar.count()) === 0, 'no selection bar after a pane tap')
+  expect((await sheet('Qzxv phone A').count()) === 0 && (await selectionBar.count()) === 0, 'no ConceptSheet and no selection bar after a pane tap')
   await s.capture('deselected')
   ok = true
 } catch (err) {

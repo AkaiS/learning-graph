@@ -13,16 +13,22 @@ const look = (id) => g.node(id).evaluate((el) => {
   const cs = getComputedStyle(el)
   return { borderStyle: cs.borderTopStyle, borderColor: cs.borderTopColor, borderWidth: cs.borderTopWidth, background: cs.backgroundColor, fontWeight: Number(cs.fontWeight), text: el.innerText }
 })
-const swatch = (hint) => page.getByTitle(hint, { exact: true }).locator('span').first().evaluate((el) => {
-  const cs = getComputedStyle(el)
-  return { borderStyle: cs.borderTopStyle, borderColor: cs.borderTopColor, background: cs.backgroundColor }
-})
-const HINT = {
-  unexplained: 'You haven’t written a note yet',
-  explained: 'You’ve written notes. Click “Check understanding” when you’re ready',
-  needs_work: 'Your last understanding check found uncovered parts. Fill them in or mark understood anyway',
-  understood: 'You marked this understood. Practice tests your understanding',
+// The legend is gone, so render a probe element with each STATUS swatch class string (src/components/GraphPane.tsx)
+// and compare the node's computed colours with it.
+const SWATCH = {
+  unexplained: 'border-dashed border-muted-foreground/60',
+  understood: 'border-green-600 bg-green-100',
+  needs_work: 'border-amber-500 bg-amber-100',
 }
+const swatch = (cls) => page.evaluate((c) => {
+  const el = document.createElement('span')
+  el.className = `inline-block size-2.5 rounded-sm border ${c}`
+  document.body.append(el)
+  const cs = getComputedStyle(el)
+  const out = { borderStyle: cs.borderTopStyle, borderColor: cs.borderTopColor, background: cs.backgroundColor }
+  el.remove()
+  return out
+}, cls)
 let ok = false
 try {
   step('arrange: one node per NodeStatus (notes, understood flag, a stored check with a gap) and a Recalled mastery card')
@@ -44,17 +50,17 @@ try {
   for (const k of Object.keys(n)) { await g.waitNode(n[k].id) }
   await page.waitForTimeout(500)
 
-  step('NodeStatus colours: each node is drawn like its legend swatch')
+  step('NodeStatus colours: each node is drawn like its STATUS swatch class')
   const L = {}
   for (const k of Object.keys(n)) { L[k] = await look(n[k].id) }
   const W = {}
-  for (const [k, st] of [['none', 'unexplained'], ['notes', 'explained'], ['understood', 'understood'], ['gaps', 'needs_work']]) { W[k] = await swatch(HINT[st]) }
+  for (const [k, st] of [['none', 'unexplained'], ['understood', 'understood'], ['gaps', 'needs_work']]) { W[k] = await swatch(SWATCH[st]) }
   step(`nodes ${JSON.stringify(L)}`)
   step(`swatches ${JSON.stringify(W)}`)
   expect(L.none.borderStyle === 'dashed' && W.none.borderStyle === 'dashed', 'No notes: dashed border, like its swatch')
   expect(L.notes.borderStyle === 'solid', 'Has notes: solid border')
   for (const k of ['understood', 'gaps']) {
-    expect(L[k].borderColor === W[k].borderColor && L[k].background === W[k].background, `${k}: border and fill match the legend swatch`)
+    expect(L[k].borderColor === W[k].borderColor && L[k].background === W[k].background, `${k}: border and fill match the STATUS swatch`)
   }
   expect(L.understood.borderColor !== L.gaps.borderColor && L.notes.borderColor !== L.understood.borderColor, 'the four statuses are told apart')
 
@@ -102,7 +108,7 @@ try {
   step(`focused node: ${JSON.stringify(focused)} (an empty name means a screen reader hears no term)`)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
-  step(`after Enter: focus ring on ${await g.focusedNodeId()}, Concept name field shown: ${(await page.getByRole('textbox', { name: 'Concept name' }).count()) > 0}`)
+  step(`after Enter: focus ring on ${await g.focusedNodeId()}, node panel heading shown: ${(await page.getByRole('heading', { level: 2 }).count()) > 0}`)
   const kb0 = await g.nodeBox(focused.id)
   const kbStored0 = (await s.api('/graph')).nodes.find((x) => x.id === focused.id)
   for (let i = 0; i < 4; i++) { await page.keyboard.press('ArrowRight') }
