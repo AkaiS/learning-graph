@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite } from '@/api'
+import { emitNotesChanged } from '@/lib/notesSignal'
 import { errorMessage } from '../../shared/errorMessage'
 
 function articleKeys(ns: Array<GraphNode>) {
@@ -80,9 +81,10 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     articleTitle: string | null,
     domainId: string | null,
     onCreated?: (node: GraphNode) => void,
+    autoResolveWikipedia = true,
   ): Promise<GraphNode | null> {
     try {
-      const node = await api.createNode(term.trim(), position.x, position.y, articleTitle, domainId)
+      const node = await api.createNode(term.trim(), position.x, position.y, articleTitle, domainId, autoResolveWikipedia)
       setNodes((ns) => [...ns, node])
       if (domainId) {
         setDomains((ds) => ds.map((d) => (d.id === domainId ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
@@ -129,6 +131,7 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
       setUnderstandingCheckErrors((errs) => Object.fromEntries(Object.entries(errs).filter(([id]) => !ids.includes(id))))
       onDeleted()
+      emitNotesChanged()
       setPrerequisites(await api.listPrerequisites())
       setDomains((await api.getGraph()).domains)
     })

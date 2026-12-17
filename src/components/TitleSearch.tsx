@@ -1,10 +1,12 @@
-import { Loader2Icon } from 'lucide-react'
+import { BookOpenIcon, GlobeIcon, Loader2Icon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { TitleSuggestion } from '@/api'
 import { Input } from '@/components/ui/input'
+import { useSourceSuggestions } from '@/hooks/useSourceSuggestions'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
+import { extractWikipediaTitle } from '../../shared/webUrl'
 
 interface Props {
   currentTitle: string
@@ -12,7 +14,20 @@ interface Props {
   // Mobile Chrome-style pill appearance with 16px text to prevent iOS zoom on focus.
   pill?: boolean
   onOpen: (title: string) => void
+  onPreviewUrl?: (url: string) => void
+  onOpenWebSource?: (id: string) => void
 }
+
+type OptionAction = { kind: 'article'; title: string } | { kind: 'preview'; url: string } | { kind: 'source'; id: string }
+
+interface Option {
+  key: string
+  label: string
+  description: string | null
+  action: OptionAction
+}
+
+const isHttpUrl = (q: string) => /^https?:\/\/\S+$/i.test(q)
 
 type Status = { kind: 'idle' } | { kind: 'searching' } | { kind: 'no-match' } | { kind: 'failed'; message: string }
 
@@ -23,7 +38,7 @@ function isAbortError(error: unknown) {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
 }
 
-export function TitleSearch({ currentTitle, loading = false, pill = false, onOpen }: Props) {
+export function TitleSearch({ currentTitle, loading = false, pill = false, onOpen, onPreviewUrl, onOpenWebSource }: Props) {
   const [query, setQuery] = useState(currentTitle)
   const [editing, setEditing] = useState(false)
   const [typed, setTyped] = useState(false)
@@ -89,13 +104,13 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
     resetSearch()
     const q = value.trim()
     const cached = resultCache.get(cacheKey(q))
-    if (!q) { clearSuggestions() }
+    if (!q || isHttpUrl(q)) { clearSuggestions() }
     else if (cached) { show(q, cached) }
   }
 
   useEffect(() => {
     const q = query.trim()
-    if (!editing || !typed || !q || resultCache.has(cacheKey(q))) { return }
+    if (!editing || !typed || !q || isHttpUrl(q) || resultCache.has(cacheKey(q))) { return }
     const timer = setTimeout(() => void search(q), 150)
     return () => {
       clearTimeout(timer)
@@ -122,12 +137,20 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
     inputRef.current?.blur()
   }
 
+  function choose({ action }: Option) {
+    if (action.kind === 'article') { return open(action.title) }
+    if (action.kind === 'preview') { onPreviewUrl?.(action.url) }
+    else { onOpenWebSource?.(action.id) }
+    close()
+  }
+
   function enter() {
     const q = query.trim()
+    const highlighted = options[highlight]
+    if (highlighted) { return choose(highlighted) }
     if (!q) { return }
     if (!typed) { return close() }
-    const highlighted = suggestions[highlight]
-    if (highlighted) { return open(highlighted.title) }
+    if (urlOption) { return choose(urlOption) }
     if (suggestionsFor === q) {
       if (suggestions[0]) { open(suggestions[0].title) }
       else { setStatus({ kind: 'no-match' }) }
@@ -148,12 +171,12 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown' && suggestions.length) {
+    if (e.key === 'ArrowDown' && options.length) {
       e.preventDefault()
-      setHighlight((h) => (h + 1) % suggestions.length)
-    } else if (e.key === 'ArrowUp' && suggestions.length) {
+      setHighlight((h) => (h + 1) % options.length)
+    } else if (e.key === 'ArrowUp' && options.length) {
       e.preventDefault()
-      setHighlight((h) => (h <= 0 ? suggestions.length - 1 : h - 1))
+      setHighlight((h) => (h <= 0 ? options.length - 1 : h - 1))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       enter()
@@ -161,6 +184,26 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
       close()
     }
   }
+
+  const q = query.trim()
+  const urlQuery = typed && isHttpUrl(q) ? q : null
+  const wikipediaFromUrl = urlQuery ? extractWikipediaTitle(urlQuery) : null
+  const urlOption: Option | null = !urlQuery
+    ? null
+    : wikipediaFromUrl
+      ? { key: 'url', label: `Open “${wikipediaFromUrl}”`, description: 'Wikipedia article', action: { kind: 'article', title: wikipediaFromUrl } }
+      : onPreviewUrl
+        ? { key: 'url', label: 'Preview web article', description: urlQuery, action: { kind: 'preview', url: urlQuery } }
+        : null
+  const savedSources = useSourceSuggestions(typed ? query : '', editing && !!onOpenWebSource)
+  const options: Array<Option> = [
+    ...(urlOption ? [urlOption] : []),
+    ...(status.kind === 'no-match' || urlQuery
+      ? []
+      : suggestions.map((s): Option => ({ key: `w:${s.title}`, label: s.title, description: s.description, action: { kind: 'article', title: s.title } }))),
+    ...savedSources.map((s): Option => ({ key: `s:${s.id}`, label: s.title, description: s.siteName ?? s.url, action: { kind: 'source', id: s.id } })),
+  ]
+  const firstSaved = options.findIndex((o) => o.action.kind === 'source')
 
   const statusText =
     status.kind === 'searching'
@@ -170,7 +213,7 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
         : status.kind === 'failed'
           ? `${status.message} Press Enter to open “${query.trim()}” as a title.`
           : null
-  const showList = editing && (suggestions.length > 0 || statusText !== null)
+  const showList = editing && (options.length > 0 || statusText !== null)
 
   return (
     <div className="relative flex-1">
@@ -184,7 +227,7 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
         }}
         onBlur={stopEditing}
         onKeyDown={onKeyDown}
-        placeholder="Search Wikipedia"
+        placeholder={onPreviewUrl ? 'Search Wikipedia or paste a link' : 'Search Wikipedia'}
         role="combobox"
         aria-expanded={showList}
         aria-autocomplete="list"
@@ -213,24 +256,33 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
               {statusText}
             </li>
           )}
-          {status.kind !== 'no-match' &&
-            suggestions.map((s, i) => (
-              <li
-                key={s.title}
-                role="option"
-                aria-selected={i === highlight}
-                className={cn('cursor-pointer px-3 py-1.5 text-sm', i === highlight && 'bg-accent')}
-                onMouseEnter={() => setHighlight(i)}
-                // pointerdown, not click: the input's blur would close the list first.
-                onPointerDown={(e) => {
-                  e.preventDefault()
-                  open(s.title)
-                }}
-              >
-                <div>{s.title}</div>
-                {s.description && <div className="text-xs text-muted-foreground">{s.description}</div>}
+          {options.map((o, i) => [
+            i === firstSaved && (
+              <li key="saved-heading" role="presentation" className="border-t px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
+                Saved pages
               </li>
-            ))}
+            ),
+            <li
+              key={o.key}
+              role="option"
+              aria-selected={i === highlight}
+              className={cn('flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm', i === highlight && 'bg-accent')}
+              onMouseEnter={() => setHighlight(i)}
+              // pointerdown, not click: the input's blur would close the list first.
+              onPointerDown={(e) => {
+                e.preventDefault()
+                choose(o)
+              }}
+            >
+              {o.key === 'url' &&
+                (o.action.kind === 'preview' ? <GlobeIcon className="mt-0.5 size-4 shrink-0" /> : <BookOpenIcon className="mt-0.5 size-4 shrink-0" />)}
+              {o.action.kind === 'source' && <GlobeIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+              <div className="min-w-0">
+                <div className="truncate">{o.label}</div>
+                {o.description && <div className="truncate text-xs text-muted-foreground">{o.description}</div>}
+              </div>
+            </li>,
+          ])}
         </ul>
       )}
     </div>

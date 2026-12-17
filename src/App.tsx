@@ -2,7 +2,8 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { MessageSquareIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Domain, GraphNode, PracticeItem } from '@/api'
+import type { Domain, MatchingArticle, PracticeItem } from '@/api'
+import { WebSourcesPage } from '@/components/WebSourcesPage'
 import { DomainMembership } from '@/components/Domains'
 import { AppBrand } from '@/components/AppBrand'
 import { DomainDrawer } from '@/components/DomainDrawer'
@@ -21,17 +22,21 @@ import { ReaderPane } from '@/components/ReaderPane'
 import { TutorWorkspace } from '@/components/TutorWorkspace'
 import { Button } from '@/components/ui/button'
 import type { ReaderScrollTarget } from '@/components/ReaderPane'
+import { SourceNotesPanel } from '@/components/SourceNotesPanel'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
 import { PhoneLayout } from '@/components/layouts/PhoneLayout'
 import { useAppRouter } from '@/hooks/useAppRouter'
+import { ConceptCatalogContext } from '@/hooks/useConceptCatalog'
 import { useGraphData } from '@/hooks/useGraphData'
+import { noteSourceOf } from '@/hooks/useSourceNotes'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
 import { loadQuickNoteOpen, loadStoredDomain, saveQuickNoteOpen, saveStoredDomain } from '@/lib/persistence'
-import { mergeRoute } from '@/lib/router'
+import { mergeRoute, readerSourceOf } from '@/lib/router'
 import type { BottomTab, ChallengeRef, HistoryMode, PhoneScreen } from '@/lib/router'
 import { confirmNodeDelete } from '@/lib/utils'
+import { freeSpotNear } from '../shared/graphPlacement'
 
 export default function App() {
   return (
@@ -41,31 +46,14 @@ export default function App() {
   )
 }
 
-// Default React Flow nodes are 150x40; leave a gap around each.
-const NODE_W = 190
-const NODE_H = 70
-
-function freeSpotNear(center: { x: number; y: number }, nodes: Array<GraphNode>) {
-  const origin = { x: center.x - 75, y: center.y - 20 }
-  const free = (x: number, y: number) => nodes.every((n) => Math.abs(n.x - x) >= NODE_W || Math.abs(n.y - y) >= NODE_H)
-  for (let ring = 0; ring < 20; ring++) {
-    for (let dx = -ring; dx <= ring; dx++) {
-      for (let dy = -ring; dy <= ring; dy++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) { continue }
-        const x = origin.x + dx * NODE_W
-        const y = origin.y + dy * NODE_H
-        if (free(x, y)) { return { x, y } }
-      }
-    }
-  }
-  return origin
-}
-
 function Workspace() {
   const phone = usePhoneLayout()
   const { route, navKind, navigate, stepHistory } = useAppRouter(phone)
   const screen: PhoneScreen = phone ? route.screen : 'reader'
   const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
+  const readerSource = readerSourceOf(route)
+  const noteSource = noteSourceOf(readerSource)
+  const sourceNotesOpen = route.sourceNotes && noteSource !== null
 
   const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
   // The phone domain drawer's action slot; ReaderPane portals its Add/Note pill into it.
@@ -163,7 +151,7 @@ function Workspace() {
     [edges, navigate],
   )
 
-  function addNode(term: string, select: boolean, articleTitle: string | null = null) {
+  function addNode(term: string, select: boolean, articleTitle: string | null = null, autoResolveWikipedia = true) {
     const rect = graphRef.current?.getBoundingClientRect()
     const center = rect
       ? screenToFlowPosition({
@@ -171,10 +159,17 @@ function Workspace() {
           y: rect.top + rect.height / 2,
         })
       : { x: 0, y: 0 }
-    return graph.addNode(term, freeSpotNear(center, nodes), articleTitle, domain?.id ?? null, (node) => {
-      setCenterRequest({ id: node.id, nonce: Date.now() })
-      if (select) { selectNode(node.id) }
-    })
+    return graph.addNode(
+      term,
+      freeSpotNear(center, nodes),
+      articleTitle,
+      domain?.id ?? null,
+      (node) => {
+        setCenterRequest({ id: node.id, nonce: Date.now() })
+        if (select) { selectNode(node.id) }
+      },
+      autoResolveWikipedia,
+    )
   }
 
   const navigateArticle = useCallback(
@@ -195,8 +190,29 @@ function Workspace() {
   )
 
   const openPassage = (target: PassageTarget) => {
-    setScrollTarget({ nonce: Date.now(), title: target.articleTitle, highlight: target })
-    navigate({ article: target.articleTitle, screen: 'reader' })
+    setScrollTarget({ nonce: Date.now(), title: target.articleTitle, highlight: target, webSourceId: target.webSourceId })
+    navigate(target.webSourceId ? { webSource: target.webSourceId, screen: 'reader' } : { article: target.articleTitle, screen: 'reader' })
+  }
+
+  function openWebSource(id: string, mode: HistoryMode = 'auto') {
+    navigate({ webSource: id, screen: 'reader' }, mode)
+  }
+
+  function previewUrl(url: string) {
+    navigate({ preview: url, screen: 'reader' })
+  }
+
+  function openMatchingArticle(nodeId: string, a: MatchingArticle) {
+    const passage = a.firstVerifiedPassage
+    const verified = a.verifiedNoteCount > 0 ? nodeId : null
+    if (passage) {
+      setScrollTarget({ nonce: Date.now(), title: a.title, highlight: passage, webSourceId: a.webSourceId ?? undefined })
+    }
+    navigate(
+      a.kind === 'web' && a.webSourceId
+        ? { webSource: a.webSourceId, verified, screen: 'reader' }
+        : { article: a.title, verified, screen: 'reader' },
+    )
   }
 
   function openNodeArticle(id: string) {
@@ -227,7 +243,7 @@ function Workspace() {
       return
     }
     const node = id ? nodes.find((n) => n.id === id) : null
-    if (node?.articleTitle && node.articleTitle !== readerTitle) {
+    if (node?.articleTitle && node.articleTitle !== readerTitle && !noteSource) {
       navigate({
         selectedId: id,
         selectedEdgeId: null,
@@ -400,7 +416,7 @@ function Workspace() {
         </div>
       )}
       <ReaderPane
-        articleTitle={readerTitle}
+        source={readerSource}
         navKind={navKind}
         scrollTarget={scrollTarget}
         nodes={nodes}
@@ -412,6 +428,13 @@ function Workspace() {
         onSelectNode={showNode}
         onNavigateArticle={navigateArticle}
         onCanonicalArticle={handleCanonicalArticle}
+        onOpenWebSource={openWebSource}
+        onOpenSourcesList={() => navigate({ sourcesList: true, screen: 'reader' })}
+        onPreviewUrl={previewUrl}
+        verified={route.verified}
+        onVerifiedChange={(verified) => navigate({ verified }, 'replace')}
+        sourceNotesOpen={sourceNotesOpen}
+        onToggleSourceNotes={() => navigate({ sourceNotes: !sourceNotesOpen })}
         phone={phone}
         brand={<AppBrand />}
         topBarExtra={readerActions}
@@ -432,7 +455,32 @@ function Workspace() {
             : undefined
         }
       />
+      {route.sourcesList && (
+        <WebSourcesPage
+          domains={domains}
+          nodes={nodes}
+          onOpen={(id) => openWebSource(id)}
+          onDeleted={(id) => {
+            if (route.webSource === id) { navigate({ webSource: null, sourceNotes: false }, 'replace') }
+            refreshPractice()
+          }}
+          onClose={() => navigate({ sourcesList: false })}
+        />
+      )}
     </div>
+  )
+
+  const sourceNotesPanel = sourceNotesOpen && noteSource && (
+    <SourceNotesPanel
+      key={noteSource.kind === 'web' ? noteSource.id : noteSource.key}
+      source={noteSource}
+      activeDomainId={domain?.id ?? null}
+      phone={phone}
+      onNotesChanged={refreshPractice}
+      onOpenPassage={openPassage}
+      onSaved={(id) => navigate({ webSource: id, sourceNotes: true }, 'replace')}
+      onClose={() => navigate({ sourceNotes: false })}
+    />
   )
 
   const domainPicker = domains.length > 0 && (
@@ -514,6 +562,8 @@ function Workspace() {
         onMarkUnderstood={graph.markUnderstood}
         onOpenPassage={openPassage}
         onNotesChanged={refreshPractice}
+        onOpenWebSource={openWebSource}
+        onOpenMatchingArticle={openMatchingArticle}
         onConnect={graphView === 'edges' ? () => setConnectFrom(selected.id) : undefined}
         onClose={() => navigate({ selectedId: null })}
         writing={route.writing}
@@ -541,6 +591,8 @@ function Workspace() {
         onSelectNode={showNode}
         onSelectEdge={defineEdgeOnPhone}
       />
+    ) : sourceNotesPanel ? (
+      sourceNotesPanel
     ) : selectedEdge && edgeSource && edgeTarget ? (
       <EdgePanel
         edge={selectedEdge}
@@ -569,6 +621,9 @@ function Workspace() {
         onLinkArticle={(id, title) => void graph.linkArticle(id, title)}
         onRequestDelete={confirmDeleteNode}
         domainRow={domainRow}
+        openWebSourceId={route.webSource}
+        onOpenWebSource={openWebSource}
+        onOpenMatchingArticle={openMatchingArticle}
       />
     )
 
@@ -583,7 +638,14 @@ function Workspace() {
   // Desktop has no app header: the brand sits in the reader's search row and the domain on the map.
   const showPhoneHeader = phone && screen !== 'reader'
 
+  const conceptCatalog = {
+    nodes,
+    activeDomainMemberIds: members ?? new Set<string>(),
+    createConcept: (term: string) => addNode(term, false, null, false),
+  }
+
   return (
+    <ConceptCatalogContext value={conceptCatalog}>
     <div
       className="flex h-dvh flex-col bg-background text-foreground"
       style={
@@ -614,6 +676,8 @@ function Workspace() {
                   if (!t.trim()) { return }
                   navigate({ article: t.trim(), screen: 'reader' })
                 }}
+                onPreviewUrl={previewUrl}
+                onOpenWebSource={openWebSource}
               />
             )}
           </div>
@@ -632,7 +696,8 @@ function Workspace() {
           aboveNav={
             <>
               {screen === 'graph' && graphSheet}
-              {screen === 'reader' && !keyboardOpen && !effectiveQuickNoteOpen && (
+              {screen === 'reader' && !effectiveQuickNoteOpen && sourceNotesPanel}
+              {screen === 'reader' && !sourceNotesPanel && !keyboardOpen && !effectiveQuickNoteOpen && (
                 <DomainDrawer
                   domains={domains}
                   activeDomainId={domain?.id ?? null}
@@ -660,5 +725,6 @@ function Workspace() {
         <DesktopLayout {...layout} />
       )}
     </div>
+    </ConceptCatalogContext>
   )
 }

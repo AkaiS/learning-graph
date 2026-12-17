@@ -10,6 +10,7 @@ export interface PassageTarget {
   articleTitle: string
   quote: string
   paragraphId?: string
+  webSourceId?: string
 }
 
 export const VERDICTS: Record<Verdict, { label: string; className: string }> = {

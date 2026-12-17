@@ -24,6 +24,7 @@ export async function session(run, feature, pageOptions = {}) {
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`))
   let n = 0
   const step = (msg) => { log.push(msg); console.log(msg) }
+  const authHeaders = run.LG_CAPTURE_TOKEN ? { authorization: `Bearer ${run.LG_CAPTURE_TOKEN}` } : {}
   return {
     page,
     step,
@@ -34,13 +35,13 @@ export async function session(run, feature, pageOptions = {}) {
       step(`captured ${path.relative(run.evidence, base)}.{png,aria.yml}`)
     },
     async api(route) {
-      const res = await fetch(`${run.API_URL}${route}`)
+      const res = await fetch(`${run.API_URL}${route}`, { headers: authHeaders })
       const body = await res.json()
       fs.writeFileSync(path.join(dir, `api${route.replaceAll('/', '_')}.json`), JSON.stringify(body, null, 2))
       return body
     },
     async arrange(method, route, body) {
-      const res = await fetch(`${run.API_URL}${route}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+      const res = await fetch(`${run.API_URL}${route}`, { method, headers: { ...authHeaders, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
       if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }
       return res.status === 204 ? null : res.json()
     },

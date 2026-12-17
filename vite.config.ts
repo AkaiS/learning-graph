@@ -13,6 +13,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     allowedHosts: ['.ts.net'],
-    proxy: { '/api': `http://127.0.0.1:${process.env.API_PORT ?? 3001}` },
+    // Keep the browser's Host: server/requestGuard.ts allows a write when Origin matches Host.
+    // The string shorthand would set changeOrigin and rewrite Host to the API's address.
+    proxy: { '/api': { target: `http://127.0.0.1:${process.env.API_PORT ?? 3001}`, changeOrigin: false } },
   },
 })

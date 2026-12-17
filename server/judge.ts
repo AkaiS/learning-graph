@@ -9,6 +9,7 @@ import { agentLimiter, createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
 import { articleParagraphs, normalize } from './articleText.ts'
 import type { Paragraph } from './articleText.ts'
+import type { JudgedSource } from './schema.ts'
 import { getArticle } from './wikipedia.ts'
 
 export const JUDGE_MODEL = 'claude-opus-5-5'
@@ -16,7 +17,7 @@ export const FAST_MODEL = 'sonnet'
 
 const MAX_ARTICLE_CHARS = 60_000
 
-const SYSTEM_PROMPT = `You check a learner's statement against source articles.
+export const SYSTEM_PROMPT = `You check a learner's statement against source articles.
 
 Decide using only the article text you are given, not your own knowledge. The learner will judge for themselves from the passages you pick, so the passages are the whole of your answer: do not explain your verdict anywhere.
 
@@ -43,26 +44,35 @@ export interface Source {
   title: string
   revision: number | null
   paragraphs: Array<Paragraph>
+  webSourceId?: string
+  contentHash?: string
 }
 
 export interface JudgeResult {
   verdict: Verdict
   sourcePassages: Array<SourcePassage>
-  sources: Array<{ title: string; revision: number | null }>
+  sources: Array<JudgedSource>
   model: string
 }
 
 export async function judge(statement: string, context: string, articleTitles: Array<string>): Promise<JudgeResult> {
-  const sources = await loadSources(articleTitles)
-  if (sources.length === 0) { throw new Error('No source article to check against') }
+  return judgeAgainst(statement, context, await loadSources(articleTitles))
+}
 
-  const prompt = `${context}
+export function judgePrompt(statement: string, context: string, sources: Array<Source>): string {
+  return `${context}
 
 <statement>
 ${statement}
 </statement>
 
 ${sources.map(renderSource).join('\n\n')}`
+}
+
+export async function judgeAgainst(statement: string, context: string, sources: Array<Source>): Promise<JudgeResult> {
+  if (sources.length === 0) { throw new Error('No source article to check against') }
+
+  const prompt = judgePrompt(statement, context, sources)
 
   let feedback = ''
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -72,7 +82,7 @@ ${sources.map(renderSource).join('\n\n')}`
       return {
         verdict: raw.verdict,
         sourcePassages: valid,
-        sources: sources.map(({ title, revision }) => ({ title, revision })),
+        sources: sources.map(judgedSource),
         model: JUDGE_MODEL,
       }
     }
@@ -81,6 +91,10 @@ ${sources.map(renderSource).join('\n\n')}`
       .join('\n')}\nCopy the text exactly from one paragraph.`
   }
   throw new Error('The judge did not return a passage that matches the article text')
+}
+
+function judgedSource({ title, revision, webSourceId, contentHash }: Source): JudgedSource {
+  return webSourceId ? { title, revision, webSourceId, contentHash } : { title, revision }
 }
 
 export async function loadSources(titles: Array<string>): Promise<Array<Source>> {
@@ -327,9 +341,10 @@ export function locatePassage(paragraphId: string, rawQuote: string, sources: Ar
       if (any) { hit = { source, paragraph: any } }
     }
   }
-  return hit
-    ? { articleTitle: hit.source.title, sectionTitle: hit.paragraph.section, paragraphId: hit.paragraph.id, quote }
-    : null
+  if (!hit) { return null }
+  const passage: SourcePassage = { articleTitle: hit.source.title, sectionTitle: hit.paragraph.section, paragraphId: hit.paragraph.id, quote }
+  if (hit.source.webSourceId) { passage.webSourceId = hit.source.webSourceId }
+  return passage
 }
 
 function checkPassages(passages: RawJudgment['passages'], sources: Array<Source>) {

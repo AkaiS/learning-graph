@@ -44,6 +44,8 @@ The script:
 4. Waits up to 60 s for readiness. Readiness means `GET /api/graph` answers on the API port, answers again through the web proxy, and the web port serves `index.html`. The migrations in `server/db.ts` run before the API listens, so the first `/api/graph` response means the schema is ready.
 5. Prints the run directory on its last line. Pass it to every later command as `RUN_DIR`.
 
+For the Web Source journeys, launch with `LG_ALLOW_LOCAL_FETCH=1 $S/scripts/launch.sh <RUN_ID>`. The API then fetches pages on 127.0.0.1, so `scripts/webFixture.mjs` can serve the article; `instance.env` records the value. Leave it unset for every other run, and never set it on an instance other people can reach.
+
 A fresh database has 0 nodes, 0 edges and 0 domains. There is no seed data and no login. Each journey creates its own fixtures.
 
 ## Doctor
@@ -93,12 +95,14 @@ Do not create state through `POST /api/...` and then claim that a UI journey wor
 
 ## External calls a journey can trigger
 
-- **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article.
+- **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article and was not created with `autoResolveWikipedia: false`.
 - **Claude Agent SDK (the user's subscription).** These actions start Claude calls:
   - creating or linking a node with an `articleTitle` (`prefetchSourceClaims`), which includes the desktop reader `Node` button and the phone `Add to graph` pill
   - saving a Note (`prefetchGapCheck` + automatic `judge`), saving an Edge description (automatic `judge`), or saving a Question (automatic `answer`) on a node that has or matches a Wikipedia article
   - saving a Note through `POST /api/nodes/:id/notes` on a node with an article starts a background understanding check (`prefetchUnderstandingCheck`)
   - `Check`, `Check understanding`, `Answer` / `Re-answer`, and Practice grading
+
+  The Web Source journeys route `POST /api/notes/*/judge` to `stubNoteJudge` in `scripts/webFixture.mjs`, which writes a `correct` `judgments` row instead of calling Claude.
 
   Use concept terms with no Wikipedia match (the journeys use terms that start with `Qzxv`). With such a term, the node keeps `articleTitle: null` and no Claude call starts (automatic `judge`/`answer` calls return HTTP `502` with no source article). Run a journey that calls Claude only when the task is about that feature.
 
@@ -133,5 +137,9 @@ ls "$RUN_DIR/evidence"
 | `journeys/graph-prerequisites.mjs RUN_DIR` | inserts prerequisite rows with `sqlite3` | yes |
 | `journeys/graph-styles.mjs RUN_DIR` | writes the run's SQLite file with `sqlite3` | yes |
 | `journeys/graph-phone.mjs RUN_DIR` | touch viewport; CDP multi-touch | yes |
+| `scripts/webFixture.mjs` | imported by the Web Source journeys: `startFixture(run)`, `stubNoteJudge(context, run, step)`, `sqliteRows` | yes |
+| `journeys/web-sources-desktop.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; judge stubbed | yes |
+| `journeys/web-sources-regressions.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; arranges nodes, a Domain and an edge through the API; judge stubbed; fails on any console error | yes |
+| `journeys/web-sources-phone.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; touch viewport; judge stubbed | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

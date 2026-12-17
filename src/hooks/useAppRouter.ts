@@ -6,6 +6,7 @@ import {
   forLayout,
   mergeRoute,
   parseRoute,
+  readerSourceOf,
   resolvePopstate,
   sameRoute,
 } from '@/lib/router'
@@ -23,7 +24,7 @@ export interface RouterSnapshot {
 
 function createInitialSnapshot(phone: boolean): RouterSnapshot {
   const parsed = parseRoute(window.location.search, window.location.hash)
-  const last = parsed.article ? null : loadLastArticle()
+  const last = readerSourceOf(parsed) ? null : loadLastArticle()
   const route = forLayout(last ? { ...parsed, article: last } : parsed, phone)
 
   if (route !== parsed) {

@@ -18,6 +18,11 @@ export interface RouteState {
   mode: AppMode
   screen: PhoneScreen
   article: string | null
+  webSource: string | null
+  preview: string | null
+  sourceNotes: boolean
+  verified: string | null
+  sourcesList: boolean
   selectedId: string | null
   selectedEdgeId: string | null
   bottomTab: BottomTab
@@ -29,10 +34,31 @@ export interface RouteState {
   entryId: string | null
 }
 
+export type ReaderSource =
+  | { kind: 'wikipedia'; title: string }
+  | { kind: 'web'; id: string }
+  | { kind: 'preview'; url: string }
+
+const SOURCE_KEYS = ['preview', 'webSource', 'article'] as const
+type SourceKey = (typeof SOURCE_KEYS)[number]
+
 const SCREEN_HASH: Record<PhoneScreen, string> = {
   reader: '#read',
   graph: '#graph',
   panel: '#panel',
+}
+
+export function readerSourceOf(route: Pick<RouteState, 'article' | 'webSource' | 'preview'>): ReaderSource | null {
+  if (route.webSource) { return { kind: 'web', id: route.webSource } }
+  if (route.preview) { return { kind: 'preview', url: route.preview } }
+  if (route.article) { return { kind: 'wikipedia', title: route.article } }
+  return null
+}
+
+function readerKey(route: RouteState): string | null {
+  const source = readerSourceOf(route)
+  if (!source) { return null }
+  return source.kind === 'wikipedia' ? `w:${source.title}` : source.kind === 'web' ? `s:${source.id}` : `p:${source.url}`
 }
 
 export function sameChallenge(a: ChallengeRef | null, b: ChallengeRef | null): boolean {
@@ -46,6 +72,11 @@ export function sameRoute(a: RouteState, b: RouteState): boolean {
     a.mode === b.mode &&
     a.screen === b.screen &&
     a.article === b.article &&
+    a.webSource === b.webSource &&
+    a.preview === b.preview &&
+    a.sourceNotes === b.sourceNotes &&
+    a.verified === b.verified &&
+    a.sourcesList === b.sourcesList &&
     a.selectedId === b.selectedId &&
     a.selectedEdgeId === b.selectedEdgeId &&
     a.bottomTab === b.bottomTab &&
@@ -66,10 +97,23 @@ function parseChallenge(raw: string | null): ChallengeRef | null {
   return { targetKind: kind, targetId: id }
 }
 
+function exclusiveSources(sources: Record<SourceKey, string | null>): Record<SourceKey, string | null> {
+  const winner = SOURCE_KEYS.find((key) => sources[key] !== null)
+  return {
+    preview: winner === 'preview' ? sources.preview : null,
+    webSource: winner === 'webSource' ? sources.webSource : null,
+    article: winner === 'article' ? sources.article : null,
+  }
+}
+
 export function parseRoute(search: string, hash: string): RouteState {
   const params = new URLSearchParams(search)
   const screen: PhoneScreen = hash === '#graph' ? 'graph' : hash === '#panel' ? 'panel' : 'reader'
-  const article = params.get('article')?.trim() || null
+  const sources = exclusiveSources({
+    preview: params.get('preview')?.trim() || null,
+    webSource: params.get('src')?.trim() || null,
+    article: params.get('article')?.trim() || null,
+  })
   const selectedId = params.get('node')?.trim() || null
   const selectedEdgeId = params.get('edge')?.trim() || null
   const mode: AppMode = params.get('mode') === 'tutor' ? 'tutor' : 'workspace'
@@ -87,10 +131,15 @@ export function parseRoute(search: string, hash: string): RouteState {
   const rawWrite = params.get('write')
   const writing: EntryKind | null =
     selectedId && (rawWrite === 'notes' || rawWrite === 'questions') ? rawWrite : null
+  const notesSource = sources.webSource !== null || sources.preview !== null
+  const readable = notesSource || sources.article !== null
   return {
     mode,
     screen,
-    article,
+    ...sources,
+    sourceNotes: notesSource && params.get('notes') === '1',
+    verified: readable ? params.get('verified')?.trim() || null : null,
+    sourcesList: params.get('sources') === '1',
     selectedId,
     selectedEdgeId,
     bottomTab,
@@ -105,6 +154,11 @@ export function formatRouteUrl(route: RouteState, phone: boolean, pathname = '/'
   const params = new URLSearchParams()
   if (route.mode === 'tutor' && !phone) { params.set('mode', 'tutor') }
   if (route.article) { params.set('article', route.article) }
+  if (route.webSource) { params.set('src', route.webSource) }
+  if (route.preview) { params.set('preview', route.preview) }
+  if (route.sourceNotes && (route.webSource || route.preview)) { params.set('notes', '1') }
+  if (route.verified && readerSourceOf(route)) { params.set('verified', route.verified) }
+  if (route.sourcesList) { params.set('sources', '1') }
   if (route.selectedId) { params.set('node', route.selectedId) }
   if (route.selectedEdgeId) { params.set('edge', route.selectedEdgeId) }
   if (route.bottomTab !== 'selection') { params.set('tab', route.bottomTab) }
@@ -129,6 +183,27 @@ export function forLayout(route: RouteState, phone: boolean): RouteState {
 
 export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteState {
   const next: RouteState = { ...prev, ...patch }
+  const opened = SOURCE_KEYS.find((key) => key in patch && patch[key])
+  for (const key of SOURCE_KEYS) {
+    if (opened && key !== opened) { next[key] = null }
+  }
+  if (opened && !('sourcesList' in patch)) {
+    next.sourcesList = false
+  }
+  if (readerKey(next) !== readerKey(prev) && !('verified' in patch)) {
+    next.verified = null
+  }
+  if (!readerSourceOf(next)) {
+    next.verified = null
+  }
+  if (!next.webSource && !next.preview) {
+    next.sourceNotes = false
+  } else if (
+    !('sourceNotes' in patch) &&
+    ((next.selectedId && next.selectedId !== prev.selectedId) || (next.selectedEdgeId && next.selectedEdgeId !== prev.selectedEdgeId))
+  ) {
+    next.sourceNotes = false
+  }
   // Practice opens in the workspace, so the tutor never carries it.
   if (next.mode === 'tutor') {
     next.bottomTab = 'selection'
@@ -156,12 +231,17 @@ export function decideHistoryMode(
   if (sameRoute(prev, next)) { return 'replace' }
   if (!phone && prev.mode !== next.mode) { return 'push' }
 
-  const articleSwitched = prev.article !== null && next.article !== null && prev.article !== next.article
-  if (articleSwitched) { return 'push' }
+  const prevKey = readerKey(prev)
+  const nextKey = readerKey(next)
+  if (prevKey !== null && nextKey !== null && prevKey !== nextKey) { return 'push' }
+
+  if (!prev.sourcesList && next.sourcesList) { return 'push' }
 
   if (phone && prev.challenge === null && next.challenge !== null) {
     return 'push'
   }
+
+  if (phone && !prev.sourceNotes && next.sourceNotes) { return 'push' }
 
   return 'replace'
 }
@@ -176,6 +256,15 @@ export function resolvePopstate(
   popped: RouteState,
   phone: boolean,
 ): PopstateResolution {
+  const restored: RouteState = {
+    ...current,
+    article: popped.article,
+    webSource: popped.webSource,
+    preview: popped.preview,
+    verified: popped.verified,
+    sourcesList: popped.sourcesList,
+    sourceNotes: popped.sourceNotes,
+  }
   if (!phone) {
     // The desktop Practice popover is open exactly when the route says `practice`, so it
     // follows the popped entry; the other tabs are side-panel state and stay as they are.
@@ -183,6 +272,11 @@ export function resolvePopstate(
     const merged = mergeRoute(current, {
       mode: popped.mode,
       article: popped.article,
+      webSource: popped.webSource,
+      preview: popped.preview,
+      verified: popped.verified,
+      sourcesList: popped.sourcesList,
+      sourceNotes: popped.sourceNotes,
       bottomTab: practiceChanged ? popped.bottomTab : current.bottomTab,
       challenge: popped.challenge,
     })
@@ -192,18 +286,17 @@ export function resolvePopstate(
     }
   }
 
-  const articleChanged = popped.article !== current.article
+  const readerChanged = readerKey(popped) !== readerKey(current)
   const challengeChanged = !sameChallenge(current.challenge, popped.challenge)
   const merged: RouteState = {
-    ...current,
+    ...restored,
     mode: 'workspace',
-    article: popped.article,
     challenge: popped.challenge,
   }
   if (challengeChanged && popped.challenge !== null) {
     merged.screen = 'panel'
     merged.bottomTab = 'practice'
-  } else if (articleChanged && popped.challenge === null) {
+  } else if ((readerChanged || (popped.sourceNotes && !current.sourceNotes)) && popped.challenge === null) {
     merged.screen = 'reader'
   }
   return {

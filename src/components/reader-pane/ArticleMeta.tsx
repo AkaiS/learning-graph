@@ -1,0 +1,108 @@
+import { ExternalLinkIcon, Loader2Icon, MessageSquareTextIcon, RefreshCwIcon, SaveIcon } from 'lucide-react'
+import type { Article } from '@/api'
+import { VerifiedToggle } from '@/components/VerifiedToggle'
+import type { VerifiedState } from '@/components/VerifiedToggle'
+import type { ReaderSource } from '@/lib/router'
+import { cn } from '@/lib/utils'
+
+function formatSaved(iso: string): string {
+  const d = new Date(iso)
+  return d.toDateString() === new Date().toDateString()
+    ? `today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+
+const linkButton = 'flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50'
+
+export function ArticleMeta({
+  article,
+  source,
+  phone,
+  verified,
+  refreshing,
+  refreshNote,
+  onRefresh,
+  saving,
+  onSave,
+  notesOpen,
+  onToggleNotes,
+}: {
+  article: Article
+  source: ReaderSource
+  phone: boolean
+  verified: VerifiedState
+  refreshing: boolean
+  refreshNote: string | null
+  onRefresh: () => void
+  saving: boolean
+  onSave: () => void
+  notesOpen: boolean
+  onToggleNotes: () => void
+}) {
+  const web = source.kind !== 'wikipedia'
+  return (
+    <div className="not-prose mb-6 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {source.kind === 'wikipedia' && (
+        <>
+          <span
+            title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
+              article.revision ? `, revision ${article.revision}` : ''
+            }. The reader shows this saved copy until you refresh it.`}
+          >
+            Saved copy · {formatSaved(article.fetchedAt)}
+          </span>
+          <button type="button" className={linkButton} onClick={onRefresh} disabled={refreshing} title="Fetch the current version from Wikipedia">
+            <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </>
+      )}
+      {source.kind === 'web' && (
+        <span title={`Saved ${new Date(article.fetchedAt).toLocaleString()} from ${article.canonicalUrl}`}>
+          Captured from {article.siteName || hostOf(article.canonicalUrl)} · {formatSaved(article.fetchedAt)}
+        </span>
+      )}
+      {source.kind === 'preview' && (
+        <>
+          <span>Not saved</span>
+          <button type="button" className={cn(linkButton, 'font-medium text-foreground')} onClick={onSave} disabled={saving} title="Save this page as a Web Source">
+            {saving ? <Loader2Icon className="size-3 animate-spin" /> : <SaveIcon className="size-3" />}
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </>
+      )}
+      {web && (
+        <a className={linkButton} href={article.canonicalUrl} target="_blank" rel="noopener">
+          <ExternalLinkIcon className="size-3" /> Open original
+        </a>
+      )}
+      {refreshNote && <span>· {refreshNote}</span>}
+      {phone && (
+        <span className="flex w-full items-center gap-1.5 pt-1 empty:hidden">
+          <VerifiedToggle verified={verified} phone />
+          {web && (
+            <button
+              type="button"
+              aria-pressed={notesOpen}
+              onClick={onToggleNotes}
+              className={cn(
+                'inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-medium',
+                notesOpen ? 'bg-secondary text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              <MessageSquareTextIcon className="size-3.5" /> Notes on this page
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  )
+}

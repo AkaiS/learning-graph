@@ -11,7 +11,7 @@ try {
   step(`arrange through the API: a node named "${QUERY}" with no article`)
   const ohm = await s.arrange('POST', '/nodes', { term: QUERY, x: 0, y: 0 })
   await page.goto(run.WEB_URL)
-  const emptyMsg = page.getByText('Search for a Wikipedia article to start reading.')
+  const emptyMsg = page.getByText('Search for a Wikipedia article or paste a link to start reading.')
   await emptyMsg.waitFor()
   await s.capture('reader-empty')
 

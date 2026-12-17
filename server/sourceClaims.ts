@@ -12,7 +12,7 @@ import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './sourceClaimPromp
 import { db } from './db.ts'
 import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
 import type { Source } from './judge.ts'
-import { nodes, notes, sourceClaims } from './schema.ts'
+import { noteNodes, nodes, notes, sourceClaims } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 import { getArticle } from './wikipedia.ts'
 
@@ -451,9 +451,10 @@ export async function checkNodeUnderstanding(
   if (!node) { throw new Error('Node not found') }
 
   const own = db
-    .select()
-    .from(notes)
-    .where(eq(notes.nodeId, nodeId))
+    .select({ id: notes.id, text: notes.text })
+    .from(noteNodes)
+    .innerJoin(notes, eq(notes.id, noteNodes.noteId))
+    .where(eq(noteNodes.nodeId, nodeId))
     .orderBy(asc(notes.createdAt))
     .all()
   if (own.length === 0) { throw new Error('Write a note before checking understanding') }

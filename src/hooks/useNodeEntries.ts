@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { EntryKind, Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
+import { relinkNote } from '@/hooks/useSourceNotes'
+import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import { errorMessage } from '../../shared/errorMessage'
 
 export type Entries = Record<EntryKind, Array<NodeEntry>>
@@ -27,6 +29,7 @@ function triggerCheckNote(
         ...e,
         notes: e.notes.map((y) => (y.id === entryId ? { ...y, judgment } : y)),
       }))
+      emitNotesChanged()
       onNotesChanged()
       onJudged?.(judgment)
     },
@@ -49,6 +52,7 @@ export async function saveQuickNote({
   const created = await api.createEntry('notes', nodeId, text, activeDomainId)
   updateShown(nodeId, (e) => ({ ...e, notes: [...e.notes, created] }))
   triggerCheckNote(nodeId, created.id, onNotesChanged, onJudged)
+  emitNotesChanged()
   onNotesChanged()
   return created
 }
@@ -101,6 +105,24 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     }
   }, [nodeId])
 
+  const listNotes = useEffectEvent((id: string) => api.listEntries('notes', id, activeDomainId))
+
+  useEffect(() => {
+    let seq = 0
+    const unsubscribe = subscribeNotesChanged(() => {
+      const mine = ++seq
+      listNotes(nodeId)
+        .then((notes) => {
+          if (mine === seq) { setEntries((e) => ({ ...e, notes })) }
+        })
+        .catch(() => {})
+    })
+    return () => {
+      seq++
+      unsubscribe()
+    }
+  }, [nodeId])
+
   function checkNote(id: string) {
     triggerCheckNote(nodeId, id, onNotesChanged)
   }
@@ -117,18 +139,17 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     )
   }
 
-  async function save(kind: EntryKind, text: string) {
+  async function save(kind: EntryKind, text: string, webSourceId: string | null = null) {
     try {
-      const created = await api.createEntry(
-        kind,
-        nodeId,
-        text,
-        kind === 'notes' ? activeDomainId : null,
-      )
+      const created =
+        kind === 'notes' && webSourceId
+          ? await api.createNote(text, webSourceId, [nodeId], activeDomainId)
+          : await api.createEntry(kind, nodeId, text, kind === 'notes' ? activeDomainId : null)
       setEntries((e) => ({ ...e, [kind]: [...e[kind], created] }))
       savedId.current = created.id
       if (kind === 'notes') {
         checkNote(created.id)
+        emitNotesChanged()
         onNotesChanged()
       }
       else { answerQuestion(created.id) }
@@ -144,8 +165,26 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     if (!window.confirm(`Delete this ${kind === 'questions' ? 'question' : 'note'}?`)) { return }
     await api.deleteEntry(kind, id)
     updateShown(nodeId, (e) => ({ ...e, [kind]: e[kind].filter((x) => x.id !== id) }))
-    if (kind === 'notes') { onNotesChanged() }
+    if (kind === 'notes') {
+      emitNotesChanged()
+      onNotesChanged()
+    }
   }
 
-  return { entries, error, listRef, checks, save, remove, checkNote, answerQuestion }
+  async function relink(noteId: string, nodeIds: Array<string>) {
+    try {
+      const updated = await relinkNote(noteId, nodeIds, onNotesChanged)
+      updateShown(nodeId, (e) => ({
+        ...e,
+        notes: updated.nodeIds.includes(nodeId)
+          ? e.notes.map((y) => (y.id === noteId ? updated : y))
+          : e.notes.filter((y) => y.id !== noteId),
+      }))
+      setError(null)
+    } catch (error_) {
+      setError(errorMessage(error_))
+    }
+  }
+
+  return { entries, error, listRef, checks, save, remove, checkNote, answerQuestion, relink }
 }
