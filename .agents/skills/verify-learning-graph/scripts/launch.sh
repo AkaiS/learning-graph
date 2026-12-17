@@ -16,7 +16,9 @@ done
 mkdir -p "$state" "$evidence"
 
 cd "$repo"
-export LG_DB_PATH="$state/learning-graph.db" API_PORT="$api_port" LOGFIRE_ENVIRONMENT=verify
+# requestGuard rejects writes without a same-origin browser Origin; journeys call the API with this bearer token.
+# LG_ALLOW_LOCAL_FETCH=1 (inherited) lets the API fetch a fixture page on 127.0.0.1; the web-sources journeys need it.
+export LG_DB_PATH="$state/learning-graph.db" API_PORT="$api_port" LOGFIRE_ENVIRONMENT=verify LG_CAPTURE_TOKEN=verify
 nohup npx tsx --experimental-loader=@opentelemetry/instrumentation/hook.mjs \
   --import ./server/instrumentation.ts server/index.ts >"$state/api.log" 2>&1 &
 echo $! >"$state/api.pid"
@@ -26,6 +28,8 @@ cat >"$state/instance.env" <<ENV
 RUN_ID=$run_id
 RUN_DIR=$run_dir
 LG_DB_PATH=$LG_DB_PATH
+LG_CAPTURE_TOKEN=$LG_CAPTURE_TOKEN
+LG_ALLOW_LOCAL_FETCH=${LG_ALLOW_LOCAL_FETCH:-0}
 API_PORT=$api_port
 WEB_PORT=$web_port
 WEB_URL=http://localhost:$web_port

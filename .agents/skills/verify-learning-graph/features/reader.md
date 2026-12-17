@@ -27,7 +27,7 @@ Preconditions:
 Steps:
 
 - **Search.** Fill a known title into `getByRole('combobox', { name: 'Search Wikipedia' })`, then wait for `getByRole('option', { name: /<Title>/ })`.
-- **Open.** Click the option. The article heading renders, and the empty-state text `Search for a Wikipedia article to start reading.` is gone. `GET /api/articles/<encodeURIComponent(Title)>` returns the cached article.
+- **Open.** Click the option. The article heading renders, and the empty-state text `Search for a Wikipedia article or paste a link to start reading.` is gone. `GET /api/articles/<encodeURIComponent(Title)>` returns the cached article.
 - **In graph.** Arrange an article-less node whose term is the title through `POST /api/nodes` before the page load. Pan it out of view, click `getByRole('button', { name: 'In graph', exact: true })`, and check that the node's box centre is within 12 px of the graph pane's centre and the node panel shows `getByRole('heading', { name: <term>, level: 2 })`.
 - **History.** Open a second article by clicking an internal `./` link in the first. Browser `page.goBack()` returns to the first article, and `page.goForward()` returns to the second.
 - **Refresh.** Click `getByRole('button', { name: 'Refresh' })` and wait for `Already the latest revision` or `Updated to the latest revision`.
