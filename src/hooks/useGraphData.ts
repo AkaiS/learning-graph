@@ -81,7 +81,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
     articleTitle: string | null,
     domainId: string | null,
     onCreated?: (node: GraphNode) => void,
-    // false for a learner-named Concept Node that should not look up a Wikipedia article.
     autoResolveWikipedia = true,
   ): Promise<GraphNode | null> {
     try {
@@ -132,7 +131,6 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
       setUnderstandingCheckErrors((errs) => Object.fromEntries(Object.entries(errs).filter(([id]) => !ids.includes(id))))
       onDeleted()
-      // Notes linked to a deleted Concept Node may now have no link; Web Source lists recount them.
       emitNotesChanged()
       setPrerequisites(await api.listPrerequisites())
       setDomains((await api.getGraph()).domains)

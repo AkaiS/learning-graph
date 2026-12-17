@@ -3,9 +3,6 @@ import type { MatchingArticle } from '@/api'
 import { useNodeArticles } from '@/hooks/useNodeArticles'
 import { cn } from '@/lib/utils'
 
-// "Articles (N)": the Wikipedia articles and Web Sources a Concept Node's Notes were
-// written on. Open by default once a Web Source is among them. Opening one shows the
-// sections that this concept's correct Notes cite.
 export function MatchingArticles({
   nodeId,
   phone = false,
@@ -19,7 +16,6 @@ export function MatchingArticles({
   if (!articles || articles.length === 0) { return null }
   const hasWeb = articles.some((a) => a.kind === 'web')
   return (
-    // Keyed so a Web Source arriving later opens the list instead of keeping the first state.
     <details key={hasWeb ? 'web' : 'wiki'} open={hasWeb} className="group px-1 text-xs">
       <summary
         className={cn(

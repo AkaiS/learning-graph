@@ -3,8 +3,6 @@ import type { NodeEntry } from '@/api'
 import { ConceptCombobox } from '@/components/ConceptCombobox'
 import { cn } from '@/lib/utils'
 
-// Under a Note written on a Web Source: the page it was written on, and the Concept Nodes
-// it is linked to. Renders nothing for Notes written on Wikipedia.
 export function NoteLinks({
   entry,
   onOpenWebSource,

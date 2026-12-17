@@ -24,7 +24,6 @@ export async function session(run, feature, pageOptions = {}) {
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`))
   let n = 0
   const step = (msg) => { log.push(msg); console.log(msg) }
-  // Node fetch sends no Origin header, so server/requestGuard.ts needs the instance's bearer token.
   const authHeaders = run.LG_CAPTURE_TOKEN ? { authorization: `Bearer ${run.LG_CAPTURE_TOKEN}` } : {}
   return {
     page,

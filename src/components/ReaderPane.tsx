@@ -18,7 +18,6 @@ export interface ReaderScrollTarget {
   title: string
   fragment?: string
   highlight?: { quote: string; paragraphId?: string }
-  // Set when the target is a Web Source: `title` is then only a label.
   webSourceId?: string
 }
 
@@ -52,7 +51,6 @@ interface Props {
   onOpenWebSource: (id: string, mode?: HistoryMode) => void
   onOpenSourcesList: () => void
   onPreviewUrl: (url: string) => void
-  // The `verified` URL param: 'all', a Concept Node id, or null.
   verified: string | null
   onVerifiedChange: (verified: string | null) => void
   sourceNotesOpen: boolean

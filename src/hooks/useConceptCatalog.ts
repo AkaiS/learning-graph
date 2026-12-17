@@ -9,7 +9,6 @@ import type { GraphNode } from '@/api'
 export interface ConceptCatalog {
   nodes: Array<GraphNode>
   activeDomainMemberIds: ReadonlySet<string>
-  // Creates a Concept Node named `term` with no Wikipedia article (autoResolveWikipedia false).
   createConcept: (term: string) => Promise<GraphNode | null>
 }
 

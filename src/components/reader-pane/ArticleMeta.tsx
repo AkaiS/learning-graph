@@ -22,8 +22,6 @@ function hostOf(url: string): string {
 
 const linkButton = 'flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50'
 
-// The line under the article title: where the copy came from, and what can be done with it.
-// The phone has no reader toolbar buttons, so it also carries the Verified and Notes toggles here.
 export function ArticleMeta({
   article,
   source,

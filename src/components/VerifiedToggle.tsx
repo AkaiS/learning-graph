@@ -8,7 +8,6 @@ export interface VerifiedState {
   toggle: () => void
 }
 
-// "Verified · N": paints the sections that correct Notes cite. Hidden with nothing verified.
 export function VerifiedToggle({ verified, phone, className }: { verified: VerifiedState; phone: boolean; className?: string }) {
   if (verified.count === 0) { return null }
   return (

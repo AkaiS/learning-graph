@@ -6,8 +6,6 @@ import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import type { ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../shared/errorMessage'
 
-// Where a Note is anchored: a saved Web Source, or an unsaved reader preview saved together
-// with its first Note in one request.
 export type NoteSource = { kind: 'web'; id: string } | { kind: 'unsaved'; key: string; previewUrl: string }
 
 export function noteSourceOf(source: ReaderSource | null): NoteSource | null {
@@ -16,8 +14,6 @@ export function noteSourceOf(source: ReaderSource | null): NoteSource | null {
   return null
 }
 
-// The `previewId` of the edition the reader shows for each previewed URL. Saving sends it, so
-// the server saves that edition or answers 409, never a newer fetch of the same URL.
 const shownPreviewIds = new Map<string, string>()
 
 export function rememberShownPreview(url: string, previewId: string): void {
@@ -99,9 +95,7 @@ export function useSourceNotes({ webSourceId, onNotesChanged }: { webSourceId: s
   const [loaded, setLoaded] = useState<{ id: string; notes: Array<NodeEntry> } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const checks = useChecks()
-  // Concept Node ids picked for a Note but not yet confirmed by the server, by Note id.
   const [pendingLinks, setPendingLinks] = useState<Record<string, Array<string>>>({})
-  // One request per Note at a time; `latest` is what the next request sends.
   const linkSyncs = useRef(new Map<string, { latest: Array<string> }>())
 
   useEffect(() => {
@@ -135,8 +129,6 @@ export function useSourceNotes({ webSourceId, onNotesChanged }: { webSourceId: s
     setPendingLinks(({ [id]: _dropped, ...rest }) => rest)
   }
 
-  // Sends the newest pick after each request settles, so two quick picks both persist and an
-  // older response never replaces a newer pick.
   async function syncLinks(id: string, sync: { latest: Array<string> }) {
     try {
       for (;;) {

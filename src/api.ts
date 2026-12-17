@@ -172,8 +172,6 @@ export const api = {
   listWebSourceNotes: (id: string) => request(z.array(NodeEntry), `/web-sources/${id}/notes`),
   createNote: (text: string, webSourceId: string | null, nodeIds: Array<string>, domainId?: string | null) =>
     request(NodeEntry, '/notes', json('POST', { text, webSourceId, nodeIds, domainId })),
-  // Saves the previewed page and writes the first Note on it in one request. A stale `previewId`
-  // fails with 409 instead of saving a different edition.
   captureNote: (input: { url: string; previewId?: string; text: string; nodeIds: Array<string>; domainId?: string | null }) =>
     request(z.object({ source: WebSourceSummary, note: NodeEntry }), '/web-sources/capture-note', json('POST', input)),
   setNoteNodes: (noteId: string, nodeIds: Array<string>) =>

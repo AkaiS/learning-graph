@@ -18,7 +18,6 @@ interface Props {
   phone: boolean
   onNotesChanged: () => void
   onOpenPassage: (target: PassageTarget) => void
-  // An unsaved page became a saved Web Source because a Note was written on it.
   onSaved: (webSourceId: string) => void
   onClose: () => void
 }

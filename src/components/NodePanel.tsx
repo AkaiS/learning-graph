@@ -42,7 +42,6 @@ interface Props {
   onLinkArticle: (id: string, title: string) => void
   onRequestDelete: (id: string) => void
   domainRow: ReactNode
-  // The Web Source open in the reader. New Notes are checked against it until dismissed.
   openWebSourceId: string | null
   onOpenWebSource: (id: string) => void
   onOpenMatchingArticle: (nodeId: string, article: MatchingArticle) => void
@@ -120,7 +119,6 @@ function SelectedNodePanel({
     ids: new Set(),
   })
   const revealedHints = hints.forCheck === node.lastUnderstandingCheck ? hints.ids : new Set<string>()
-  // The Web Source whose "Checked against" chip was dismissed.
   const [dismissedSourceId, setDismissedSourceId] = useState<string | null>(null)
   const openWebSource = useWebSourceRef(openWebSourceId)
   const checkedAgainst = openWebSource && openWebSource.id !== dismissedSourceId ? openWebSource : null

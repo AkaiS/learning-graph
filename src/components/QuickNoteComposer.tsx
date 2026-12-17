@@ -51,8 +51,6 @@ interface ComposerProps {
   error: string | null
   onDismiss: () => void
   onSave: (target: QuickNoteTarget, text: string) => Promise<void>
-  // Set while a Web Source or preview is open: the Note is written on the page and linked
-  // to the Concept Nodes picked here (none by default) instead of the Wikipedia target.
   onSaveToSource?: (nodeIds: Array<string>, text: string) => Promise<void>
 }
 

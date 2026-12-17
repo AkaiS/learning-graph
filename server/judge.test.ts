@@ -9,9 +9,6 @@ import type { Source } from './judge.ts'
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-judge-')), 'test.db')
 const { JUDGE_MODEL, SYSTEM_PROMPT, judgePrompt, locatePassage } = await import('./judge.ts')
 
-// Prompt or model changes are eval-gated (evals/source-claims/EVAL.md). These snapshots fail when
-// the Wikipedia judge prompt drifts by a byte, so a refactor cannot change it by accident.
-
 const raft: Source = {
   title: 'Raft (algorithm)',
   revision: 42,

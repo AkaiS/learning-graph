@@ -14,7 +14,6 @@ export interface WebArticle {
 
 export class NoArticleError extends Error {}
 
-// Wrapper elements are unwrapped after sanitizing, so only their blocks reach the output.
 const WRAPPERS = new Set(['DIV', 'SECTION', 'ARTICLE', 'MAIN', 'HEADER', 'FOOTER'])
 const BLOCKS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'DL', 'BLOCKQUOTE', 'PRE', 'TABLE', 'FIGURE', 'HR'])
 const ALLOWED_TAGS = [
@@ -105,7 +104,6 @@ function renamed(el: Element, tag: string, doc: Document): Element {
 
 const isElement = (n: Node): n is Element => n.nodeType === 1
 
-// Flattens wrapper elements into a list of blocks. Inline runs between blocks become paragraphs.
 function blocksOf(container: ParentNode, doc: Document): Array<Element> {
   const out: Array<Element> = []
   let run: Array<Node> = []

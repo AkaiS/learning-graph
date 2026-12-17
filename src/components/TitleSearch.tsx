@@ -14,14 +14,10 @@ interface Props {
   // Mobile Chrome-style pill appearance with 16px text to prevent iOS zoom on focus.
   pill?: boolean
   onOpen: (title: string) => void
-  // A pasted non-Wikipedia http(s) URL opens as an unsaved preview.
   onPreviewUrl?: (url: string) => void
-  // A saved Web Source picked from the list.
   onOpenWebSource?: (id: string) => void
 }
 
-// One row of the list: a Wikipedia title (typed, or from a pasted Wikipedia URL), a pasted
-// web URL to preview, or a saved Web Source.
 type OptionAction = { kind: 'article'; title: string } | { kind: 'preview'; url: string } | { kind: 'source'; id: string }
 
 interface Option {

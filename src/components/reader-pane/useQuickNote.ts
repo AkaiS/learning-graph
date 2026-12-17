@@ -16,7 +16,6 @@ export function useQuickNote(
   mobile: MobileReaderConfig | undefined,
   composerOpen: boolean,
   activeDomainId: string | null,
-  // Set while a Web Source or preview is open; Notes are then written on it.
   noteSource: NoteSource | null,
   onSourceSaved: (webSourceId: string) => void,
 ) {

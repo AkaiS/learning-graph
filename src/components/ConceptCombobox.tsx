@@ -16,14 +16,11 @@ import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 
-// The list item that creates a Concept Node from the typed text. Never a real node id.
 const CREATE = '\0create'
 
 interface Props {
-  // The linked Concept Node ids.
   value: Array<string>
   onChange: (next: Array<string>) => void
-  // The input placeholder with nothing linked.
   emptyLabel?: string
   disabled?: boolean
   className?: string
@@ -86,7 +83,6 @@ export function ConceptCombobox({ value, onChange, emptyLabel = 'No concept yet'
       }}
       open={open}
       onOpenChange={(next, details) => {
-        // Stay open after a pick, so one filter can link several Concept Nodes.
         if (!next && details.reason === 'item-press') { return }
         setOpen(next)
         if (!next) { setError(null) }

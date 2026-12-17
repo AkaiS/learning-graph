@@ -135,15 +135,12 @@ function summaryOf(row: Omit<WebSourceRow, 'html'>): WebSourceSummary {
   return toSummaries([row])[0]
 }
 
-// Previews are fetched pages nobody saved yet. They stay in memory only, so reading never writes SQLite.
 const PREVIEW_TTL_MS = 30 * 60 * 1000
 const PREVIEW_MAX = 20
 interface CachedPreview {
   previewId: string
-  /** The URL key the reader asked for, before redirects. */
-  requestKey: string
-  /** The URL key of the page after redirects. */
-  urlKey: string
+  requestedUrlKey: string
+  finalUrlKey: string
   url: SafeWebUrl
   article: WebArticle
   fetchedAt: string
@@ -185,7 +182,6 @@ interface FetchedArticle {
   article: WebArticle
 }
 
-/** Fetches the page and keys it by where it landed, so a redirect to Wikipedia is refused and a redirect to a saved page dedupes. */
 async function fetchArticle(url: string, deps: WebSourceDeps): Promise<FetchedArticle> {
   const page = await deps.fetchPage(url)
   const urlKey = urlKeyOf(page.url)
@@ -193,16 +189,16 @@ async function fetchArticle(url: string, deps: WebSourceDeps): Promise<FetchedAr
 }
 
 export async function previewWebSource(url: string, deps: WebSourceDeps = defaultDeps): Promise<WebSourcePreview> {
-  const requestKey = urlKeyOf(url)
-  const hit = cachedPreview((p) => p.requestKey === requestKey || p.urlKey === requestKey)
+  const requestedUrlKey = urlKeyOf(url)
+  const hit = cachedPreview((p) => p.requestedUrlKey === requestedUrlKey || p.finalUrlKey === requestedUrlKey)
   const preview =
     hit ??
     (await (async () => {
       const fetched = await fetchArticle(url, deps)
       const p: CachedPreview = {
         previewId: randomUUID(),
-        requestKey,
-        urlKey: fetched.urlKey,
+        requestedUrlKey,
+        finalUrlKey: fetched.urlKey,
         url: fetched.url,
         article: fetched.article,
         fetchedAt: new Date().toISOString(),
@@ -229,40 +225,42 @@ export interface CaptureInput {
 
 type SummaryRow = Omit<WebSourceRow, 'html'>
 
-/** What a capture will write, worked out before any write: the page is fetched and the preview checked here. */
 interface CapturePlan {
   urlKey: string
   url: SafeWebUrl
   captured: { article: WebArticle; method: WebCaptureMethod } | null
 }
 
-const savedSource = (urlKey: string): SummaryRow | undefined =>
-  db.select(summaryColumns).from(webSources).where(eq(webSources.urlKey, urlKey)).get()
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+const savedSource = (urlKey: string, conn: Pick<typeof db, 'select'> = db): SummaryRow | undefined =>
+  conn.select(summaryColumns).from(webSources).where(eq(webSources.urlKey, urlKey)).get()
 
 async function planCapture(input: CaptureInput, deps: WebSourceDeps): Promise<CapturePlan> {
-  const requestKey = urlKeyOf(input.url)
+  const requestedUrlKey = urlKeyOf(input.url)
   if (input.html) {
     const url = toSafeWebUrl(input.url)
-    return { urlKey: requestKey, url, captured: { article: extractWebArticle(input.html, url, input.title), method: 'browser_dom' } }
+    return { urlKey: requestedUrlKey, url, captured: { article: extractWebArticle(input.html, url, input.title), method: 'browser_dom' } }
   }
   if (input.previewId) {
-    const preview = cachedPreview((p) => p.previewId === input.previewId && (p.requestKey === requestKey || p.urlKey === requestKey))
+    const preview = cachedPreview(
+      (p) => p.previewId === input.previewId && (p.requestedUrlKey === requestedUrlKey || p.finalUrlKey === requestedUrlKey),
+    )
     if (!preview) { throw new WebSourceConflictError('Preview expired. Reload the page before saving.') }
-    return { urlKey: preview.urlKey, url: preview.url, captured: { article: preview.article, method: 'server_fetch' } }
+    return { urlKey: preview.finalUrlKey, url: preview.url, captured: { article: preview.article, method: 'server_fetch' } }
   }
-  if (savedSource(requestKey)) { return { urlKey: requestKey, url: toSafeWebUrl(input.url), captured: null } }
+  if (savedSource(requestedUrlKey)) { return { urlKey: requestedUrlKey, url: toSafeWebUrl(input.url), captured: null } }
   const fetched = await fetchArticle(input.url, deps)
   return { urlKey: fetched.urlKey, url: fetched.url, captured: { article: fetched.article, method: 'server_fetch' } }
 }
 
-/** Writes the plan. Call inside a transaction; it reads and writes SQLite only. */
-function commitCapture({ urlKey, url, captured }: CapturePlan): WebSourceCapture {
-  const existing = savedSource(urlKey)
+function commitCapture(tx: DbTx, { urlKey, url, captured }: CapturePlan): WebSourceCapture {
+  const existing = savedSource(urlKey, tx)
   if (existing) {
     const pageChanged = !!captured && captured.article.contentHash !== existing.contentHash
-    const hasNotes = !!db.select({ id: notes.id }).from(notes).where(eq(notes.webSourceId, existing.id)).get()
+    const hasNotes = !!tx.select({ id: notes.id }).from(notes).where(eq(notes.webSourceId, existing.id)).get()
     if (captured && pageChanged && !hasNotes) {
-      const row = db
+      const row = tx
         .update(webSources)
         .set({ ...articleColumns(captured.article), captureMethod: captured.method, capturedAt: new Date().toISOString() })
         .where(eq(webSources.id, existing.id))
@@ -273,7 +271,7 @@ function commitCapture({ urlKey, url, captured }: CapturePlan): WebSourceCapture
     return { source: summaryOf(existing), created: false, pageChanged }
   }
   if (!captured) { throw new Error('Nothing to capture') }
-  const row = db
+  const row = tx
     .insert(webSources)
     .values({
       id: randomUUID(),
@@ -294,7 +292,7 @@ function commitCapture({ urlKey, url, captured }: CapturePlan): WebSourceCapture
  */
 export async function captureWebSource(input: CaptureInput, deps: WebSourceDeps = defaultDeps): Promise<WebSourceCapture> {
   const plan = await planCapture(input, deps)
-  return db.transaction(() => commitCapture(plan))
+  return db.transaction((tx) => commitCapture(tx, plan))
 }
 
 export interface CaptureNoteInput {
@@ -323,9 +321,9 @@ export async function captureWebSourceNote(
   const nodeIds = [...new Set(input.nodeIds)]
   assertNodesExist(nodeIds)
   const plan = await planCapture({ url: input.url, previewId: input.previewId }, deps)
-  return db.transaction(() => {
+  return db.transaction((tx) => {
     assertNodesExist(nodeIds)
-    const { source } = commitCapture(plan)
+    const { source } = commitCapture(tx, plan)
     const at = new Date().toISOString()
     const note = db.insert(notes).values({ id: randomUUID(), webSourceId: source.id, text, createdAt: at }).returning().get()
     for (const nodeId of nodeIds) { db.insert(noteNodes).values({ noteId: note.id, nodeId, linkedAt: at }).run() }

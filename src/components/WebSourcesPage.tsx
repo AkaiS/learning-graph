@@ -21,8 +21,6 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-// Elevate articles that have Notes but no linked Concept Nodes first, then articles with
-// some unlinked Notes, then everything else (newest first within each group).
 function priorityOf(s: WebSourceSummary): number {
   if (s.noteCount > 0 && s.linkedNodeIds.length === 0) { return 0 }
   if (s.unlinkedNoteCount > 0) { return 1 }
@@ -48,7 +46,6 @@ export function WebSourcesPage({
   domains: Array<Domain>
   nodes: Array<GraphNode>
   onOpen: (id: string) => void
-  // A Web Source was deleted; a reader or notes panel showing it must close.
   onDeleted?: (id: string) => void
   onClose: () => void
 }) {
@@ -85,7 +82,6 @@ export function WebSourcesPage({
     try {
       await api.deleteWebSource(source.id, source.noteCount > 0)
       evictWebSourceRef(source.id)
-      // Reloads this list and every Note list or count that showed the deleted Notes.
       emitNotesChanged()
       onDeleted?.(source.id)
     } catch (error_) {

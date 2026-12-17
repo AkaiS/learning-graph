@@ -40,7 +40,6 @@ async function urlOf(c: Context): Promise<string> {
   return url
 }
 
-// URLs travel in POST bodies so they stay out of request spans and server logs.
 webSourceRoutes.post('/web-sources/lookup', async (c) => {
   try {
     return c.json({ source: lookupWebSource(await urlOf(c)) })
@@ -73,7 +72,6 @@ webSourceRoutes.post('/web-sources', bodyLimit({ maxSize: 12 * 1024 * 1024 }), a
   }
 })
 
-// Saves the Web Source and the Note on it together, so a refused Note never leaves a saved Web Source behind.
 webSourceRoutes.post('/web-sources/capture-note', async (c) => {
   const body = await c.req.json<{ url?: unknown; previewId?: unknown; text?: unknown; nodeIds?: unknown; domainId?: unknown }>()
   if (typeof body.url !== 'string' || !body.url.trim()) { return c.json({ error: 'url is required' }, 400) }

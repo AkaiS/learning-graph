@@ -13,7 +13,6 @@ function paragraph(root: HTMLElement, paragraphId: string | undefined): HTMLElem
   return paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
 }
 
-// The quote's range, looked up in its paragraph first, then anywhere in the article.
 function locate(root: HTMLElement, quote: string, para: HTMLElement | null): Range | null {
   for (const scope of para ? [para, root] : [root]) {
     const range = findTextRange(scope, quote, () => document.createRange())
@@ -28,7 +27,6 @@ export function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: 
   if (range) {
     if (hasHighlights()) {
       const highlight = new Highlight(range)
-      // Above lg-verified, so the passage the learner jumped to stays visible.
       highlight.priority = 1
       CSS.highlights.set('lg-passage', highlight)
     }

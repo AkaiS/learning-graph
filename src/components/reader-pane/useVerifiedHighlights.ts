@@ -7,12 +7,10 @@ import { subscribeNotesChanged } from '@/lib/notesSignal'
 import { loadVerifiedHighlights, saveVerifiedHighlights } from '@/lib/persistence'
 
 interface Options {
-  // The article on screen; a preview has no Notes, so it has no verified sections.
   article: Article | null
   isPreview: boolean
   contentRef: RefObject<HTMLDivElement | null>
   html: string
-  // The `verified` URL param: 'all', a Concept Node id, or null to follow the saved preference.
   verified: string | null
   onVerifiedChange: (verified: string | null) => void
 }
@@ -33,7 +31,6 @@ export function useVerifiedHighlights({ article, isPreview, contentRef, html, ve
   const [loaded, setLoaded] = useState<{ key: string; rows: Array<VerifiedPassage> } | null>(null)
   const on = verified !== null || preferred
   const nodeId = verified && verified !== 'all' ? verified : undefined
-  // A preview has no Notes. A Web Source is matched by id, a Wikipedia article by title.
   const webSourceId = !article || isPreview ? null : (article.webSourceId ?? null)
   const articleTitle = !article || isPreview || webSourceId ? null : article.title
   const scopeKey = webSourceId || articleTitle ? `${webSourceId ?? ''}\u0000${articleTitle ?? ''}\u0000${nodeId ?? ''}` : null

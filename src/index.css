@@ -164,8 +164,6 @@
   background-color: oklch(0.45 0.1 95);
 }
 
-/* Verified sections: the passages correct Notes cite. A green tint on the quoted text, and a
-   green bar beside its paragraph. lg-passage (priority 1) paints over it. */
 ::highlight(lg-verified) {
   background-color: oklch(0.93 0.07 150);
   color: inherit;

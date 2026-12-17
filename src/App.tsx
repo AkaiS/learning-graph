@@ -49,7 +49,6 @@ function Workspace() {
   const screen: PhoneScreen = phone ? route.screen : 'reader'
   const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
   const readerSource = readerSourceOf(route)
-  // Where Notes written in the reader go: the open Web Source or preview.
   const noteSource = noteSourceOf(readerSource)
   const sourceNotesOpen = route.sourceNotes && noteSource !== null
 
@@ -199,11 +198,8 @@ function Workspace() {
     navigate({ preview: url, screen: 'reader' })
   }
 
-  // From a concept's "Articles" list: open the article with that concept's verified
-  // sections painted, scrolled to the first one.
   function openMatchingArticle(nodeId: string, a: MatchingArticle) {
     const passage = a.firstVerifiedPassage
-    // An article with no verified Note has nothing to paint; `verified` would only hide `Verified · N`.
     const verified = a.verifiedNoteCount > 0 ? nodeId : null
     if (passage) {
       setScrollTarget({ nonce: Date.now(), title: a.title, highlight: passage, webSourceId: a.webSourceId ?? undefined })
@@ -243,7 +239,6 @@ function Workspace() {
       return
     }
     const node = id ? nodes.find((n) => n.id === id) : null
-    // A Web Source or preview in the reader stays open: the learner is linking concepts to it.
     if (node?.articleTitle && node.articleTitle !== readerTitle && !noteSource) {
       navigate({
         selectedId: id,
@@ -646,7 +641,6 @@ function Workspace() {
   const conceptCatalog = {
     nodes,
     activeDomainMemberIds: members ?? new Set<string>(),
-    // A learner-named Concept Node: never prefilled, no Wikipedia lookup.
     createConcept: (term: string) => addNode(term, false, null, false),
   }
 

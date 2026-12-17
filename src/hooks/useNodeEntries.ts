@@ -107,7 +107,6 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
 
   const listNotes = useEffectEvent((id: string) => api.listEntries('notes', id, activeDomainId))
 
-  // A Note linked or unlinked elsewhere (say, in SourceNotesPanel) joins or leaves this list.
   useEffect(() => {
     let seq = 0
     const unsubscribe = subscribeNotesChanged(() => {
@@ -140,7 +139,6 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     )
   }
 
-  // A Note with `webSourceId` is written on that Web Source and judged against it.
   async function save(kind: EntryKind, text: string, webSourceId: string | null = null) {
     try {
       const created =
@@ -173,7 +171,6 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     }
   }
 
-  // Unlinking this Concept Node drops the Note from this list.
   async function relink(noteId: string, nodeIds: Array<string>) {
     try {
       const updated = await relinkNote(noteId, nodeIds, onNotesChanged)

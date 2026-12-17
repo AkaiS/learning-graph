@@ -21,8 +21,6 @@ import { prefetchSourceClaims } from './sourceClaims.ts'
 import { nodeArticle } from './sources.ts'
 import { loadWebSource } from './webSources.ts'
 
-// Every Note keeps a Web Source or at least one linked Concept Node. These routes and
-// deleteNode() are the only writers of notes and note_nodes, and each one holds that rule.
 export const noteRoutes = new Hono()
 
 type NoteRow = typeof notes.$inferSelect

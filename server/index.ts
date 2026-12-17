@@ -113,7 +113,6 @@ app.patch('/nodes/:id', async (c) => {
   if (body.articleTitle !== undefined) {
     set.articleTitle = body.articleTitle?.trim() || null
     set.lastUnderstandingCheck = null
-    // Choosing an article by hand turns Wikipedia lookup back on for a learner-named concept.
     if (set.articleTitle) { set.autoResolveWikipedia = true }
   }
   if (typeof body.x === 'number') { set.x = body.x }

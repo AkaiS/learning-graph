@@ -5,9 +5,6 @@ import { searchTitles } from './wikipedia.ts'
 
 type NodeRow = typeof nodes.$inferSelect
 
-// A learner-named Concept Node (autoResolveWikipedia false) is never bound to a Wikipedia
-// article by search. Only choosing an article by hand gives it one.
-
 export async function nodeArticle(node: NodeRow): Promise<string | null> {
   if (node.articleTitle) { return node.articleTitle }
   if (!node.autoResolveWikipedia) { return null }

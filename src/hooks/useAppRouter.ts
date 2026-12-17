@@ -17,7 +17,6 @@ function createInitialSnapshot(phone: boolean): RouterSnapshot {
   const parsed = parseRoute(window.location.search, window.location.hash)
   let route = parsed
 
-  // A Web Source or preview is the page itself; only an empty reader reopens the last article.
   const last = readerSourceOf(parsed) ? null : loadLastArticle()
   if (last) {
     route = { ...parsed, article: last }

@@ -16,8 +16,6 @@ done
 mkdir -p "$state" "$evidence"
 
 cd "$repo"
-# requestGuard rejects writes without a same-origin browser Origin; journeys call the API with this bearer token.
-# LG_ALLOW_LOCAL_FETCH=1 (inherited) lets the API fetch a fixture page on 127.0.0.1; the web-sources journeys need it.
 export LG_DB_PATH="$state/learning-graph.db" API_PORT="$api_port" LOGFIRE_ENVIRONMENT=verify LG_CAPTURE_TOKEN=verify
 nohup npx tsx --experimental-loader=@opentelemetry/instrumentation/hook.mjs \
   --import ./server/instrumentation.ts server/index.ts >"$state/api.log" 2>&1 &

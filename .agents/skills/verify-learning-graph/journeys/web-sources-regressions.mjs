@@ -1,6 +1,3 @@
-// Regression journey for the Web Source fixes: Saved articles order and filters, rapid concept linking,
-// Notes over a selected edge, an unverified Matching Article row, and node and Web Source deletes
-// while Saved articles is open.
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 import { ARTICLE_TITLE, SECOND_ARTICLE_TITLE, startFixture, stubNoteJudge } from '../scripts/webFixture.mjs'
@@ -72,7 +69,6 @@ async function fitAndClick(id) {
   await g.click(id)
 }
 
-/** Pastes `url`, previews it, and writes `text` as the first Note, which saves the page. Returns the Web Source id. */
 async function saveFirstNote(url, title, text) {
   await page.getByPlaceholder('Search Wikipedia or paste a link').fill(url)
   const preview = page.getByRole('option', { name: /Preview web article/ })
@@ -88,7 +84,6 @@ async function saveFirstNote(url, title, text) {
   return param('src')
 }
 
-/** Picks each term in the Note card's ConceptCombobox without closing it between picks. */
 async function link(card, terms) {
   await card.getByRole('combobox', { name: 'Search or create concept' }).click()
   const filter = page.getByRole('combobox', { name: 'Search or create concept', expanded: true })

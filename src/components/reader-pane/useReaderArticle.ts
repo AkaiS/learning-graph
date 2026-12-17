@@ -33,7 +33,6 @@ function sameSource(a: ReaderSource, b: ReaderSource): boolean {
 function matchesLoadState(source: ReaderSource | null, state: LoadState): boolean {
   if (!source || state.status === 'idle') { return false }
   if (sameSource(source, state.requested)) { return true }
-  // A redirected Wikipedia title settles on the canonical one.
   return (
     source.kind === 'wikipedia' &&
     state.status === 'loaded' &&
@@ -42,7 +41,6 @@ function matchesLoadState(source: ReaderSource | null, state: LoadState): boolea
   )
 }
 
-// The key a reader position is saved under: the Wikipedia title, or the Web Source or preview.
 function scrollKey(source: ReaderSource, article: Article): string {
   if (source.kind === 'web') { return `web:${source.id}` }
   if (source.kind === 'preview') { return `preview:${source.url}` }
@@ -68,7 +66,6 @@ export function loadingLabel(source: ReaderSource): string {
 async function fetchArticle(source: ReaderSource): Promise<(Article & { previewId?: string }) | { savedAs: string }> {
   if (source.kind === 'wikipedia') { return api.getArticle(source.title) }
   if (source.kind === 'web') { return api.getWebSource(source.id) }
-  // A URL that is already saved opens its Web Source instead of a fresh preview.
   const { source: saved } = await api.lookupWebSource(source.url)
   if (saved) { return { savedAs: saved.id } }
   const p = await api.previewWebSource(source.url)
@@ -114,11 +111,9 @@ export function useReaderArticle({
 
   const shownKeyRef = useRef<string | null>(null)
   const loadStateRef = useRef(loadState)
-  const sourceRef = useRef(source)
   useLayoutEffect(() => {
     shownKeyRef.current = source && article ? scrollKey(source, article) : null
     loadStateRef.current = loadState
-    sourceRef.current = source
   })
 
   const flushScroll = useCallback(() => {
@@ -152,10 +147,17 @@ export function useReaderArticle({
     }
   }, [phone, flushScroll])
 
-  const sourceKey = source ? JSON.stringify(source) : null
+  const sourceKind = source?.kind ?? null
+  const sourceValue = source ? (source.kind === 'wikipedia' ? source.title : source.kind === 'web' ? source.id : source.url) : null
+  const stableSource = useMemo<ReaderSource | null>(() => {
+    if (!sourceKind || sourceValue === null) { return null }
+    if (sourceKind === 'wikipedia') { return { kind: 'wikipedia', title: sourceValue } }
+    if (sourceKind === 'web') { return { kind: 'web', id: sourceValue } }
+    return { kind: 'preview', url: sourceValue }
+  }, [sourceKind, sourceValue])
 
   useEffect(() => {
-    const current = sourceRef.current
+    const current = stableSource
     const freshTarget =
       scrollTarget && scrollTarget.nonce !== appliedTargetNonce.current && current && targetMatches(scrollTarget, current)
         ? scrollTarget
@@ -216,8 +218,7 @@ export function useReaderArticle({
         setLoadState({ status: 'error', requested: current, error: errorMessage(error_) })
       }
     })()
-    // sourceKey stands for source: a new object with the same contents is the same source.
-  }, [sourceKey, navKind, scrollTarget, flushScroll, onCanonicalArticle, onOpenWebSource])
+  }, [stableSource, navKind, scrollTarget, flushScroll, onCanonicalArticle, onOpenWebSource])
 
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
@@ -251,7 +252,6 @@ export function useReaderArticle({
     }
   }
 
-  // Saves the previewed page as a Web Source and reopens it from the saved copy.
   async function save() {
     if (source?.kind !== 'preview' || saving) { return }
     setSaving(true)
@@ -292,7 +292,6 @@ export function useReaderArticle({
     } else if (target?.kind === 'anchor') {
       document.getElementById(target.id)?.scrollIntoView({ behavior: 'smooth' })
     } else if (target?.kind === 'external') {
-      // A Web Source's link to a Wikipedia article opens in the Wikipedia reader.
       const wikipediaTitle = extractWikipediaTitle(target.url)
       if (wikipediaTitle) { openArticle(wikipediaTitle) }
       else { window.open(target.url, '_blank', 'noopener') }

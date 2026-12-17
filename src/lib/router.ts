@@ -13,17 +13,11 @@ export interface ChallengeRef {
 
 export interface RouteState {
   screen: PhoneScreen
-  // What the reader shows. At most one of article, webSource and preview is set.
   article: string | null
-  // A saved Web Source's id (param `src`).
   webSource: string | null
-  // A URL read without saving it (param `preview`); nothing is written until Save or a Note.
   preview: string | null
-  // SourceNotesPanel is open for the Web Source or preview (param `notes=1`).
   sourceNotes: boolean
-  // Verified-section highlights: 'all', or only one Concept Node's Notes (param `verified`).
   verified: string | null
-  // WebSourcesPage is open (param `sources=1`).
   sourcesList: boolean
   selectedId: string | null
   selectedEdgeId: string | null
@@ -98,7 +92,6 @@ function parseChallenge(raw: string | null): ChallengeRef | null {
   return { targetKind: kind, targetId: id }
 }
 
-// Keeps only the highest-priority reader source of those given.
 function exclusiveSources(sources: Record<SourceKey, string | null>): Record<SourceKey, string | null> {
   const winner = SOURCE_KEYS.find((key) => sources[key] !== null)
   return {
@@ -177,7 +170,6 @@ export function formatRouteUrl(route: RouteState, phone: boolean, pathname = '/'
 
 export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteState {
   const next: RouteState = { ...prev, ...patch }
-  // Opening one reader source closes the others; the patch's own highest-priority source wins.
   const opened = SOURCE_KEYS.find((key) => key in patch && patch[key])
   for (const key of SOURCE_KEYS) {
     if (opened && key !== opened) { next[key] = null }
@@ -197,7 +189,6 @@ export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteS
     !('sourceNotes' in patch) &&
     ((next.selectedId && next.selectedId !== prev.selectedId) || (next.selectedEdgeId && next.selectedEdgeId !== prev.selectedEdgeId))
   ) {
-    // Selecting a concept or edge shows it in the panel SourceNotesPanel was using.
     next.sourceNotes = false
   }
   if (next.bottomTab !== 'practice') {
@@ -231,7 +222,6 @@ export function decideHistoryMode(
     return 'push'
   }
 
-  // Back closes the phone's SourceNotesPanel sheet.
   if (phone && !prev.sourceNotes && next.sourceNotes) { return 'push' }
 
   return 'replace'

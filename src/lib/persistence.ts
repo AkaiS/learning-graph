@@ -135,7 +135,6 @@ export function saveQuickNoteTarget(choice: 'article' | 'selected'): void {
   writeLocal(QUICK_NOTE_TARGET_KEY, choice === 'selected' ? 'selected' : null)
 }
 
-// Whether the reader paints verified sections when the URL has no `verified` param.
 export function loadVerifiedHighlights(): boolean {
   return readLocal(VERIFIED_HIGHLIGHTS_KEY) === '1'
 }

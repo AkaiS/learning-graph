@@ -65,8 +65,6 @@ function isLoopbackAddress(address: string): boolean {
   return family !== 0 && LOOPBACK.check(address, family === 4 ? 'ipv4' : 'ipv6')
 }
 
-// LG_ALLOW_LOCAL_FETCH=1 also allows loopback, so verification journeys can capture a page
-// from a fixture server on 127.0.0.1. Never set it on an instance other people can reach.
 function defaultAllowAddress(): (address: string) => boolean {
   return process.env.LG_ALLOW_LOCAL_FETCH === '1' ? (a) => isPublicAddress(a) || isLoopbackAddress(a) : isPublicAddress
 }

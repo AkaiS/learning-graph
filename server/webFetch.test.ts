@@ -55,7 +55,6 @@ const port = () => {
   return address.port
 }
 
-// The test server stands in for a public site: public.test resolves to it, and only its address is allowed.
 const resolve = async (hostname: string) => {
   if (hostname === 'public.test') { return [{ address: '127.0.0.1', family: 4 }] }
   if (hostname === 'internal.test') { return [{ address: '10.0.0.7', family: 4 }] }

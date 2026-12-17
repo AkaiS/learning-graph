@@ -1,5 +1,3 @@
-// Web Source journeys: a fixture blog article on 127.0.0.1, and a stand-in for the note judge.
-// The API only fetches the fixture when the instance runs with LG_ALLOW_LOCAL_FETCH=1.
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
@@ -7,11 +5,9 @@ import path from 'node:path'
 
 export const ARTICLE_TITLE = 'Harness Engineering'
 export const ARTICLE_PATH = '/posts/harness-engineering'
-// A second article with the same body under another title and path, for journeys that need two Web Sources.
 export const SECOND_ARTICLE_TITLE = 'Golden Set Upkeep'
 export const SECOND_ARTICLE_PATH = '/posts/golden-set-upkeep'
 
-// Each quote is one sentence of one paragraph below. The judge stub cites them verbatim.
 export const QUOTES = [
   'A harness is the code that runs the model, feeds it context, and checks what it produced.',
   'Every failure the harness catches early is a failure the user never has to report.',
@@ -85,9 +81,7 @@ export function sqliteRows(run, query) {
 const sq = (value) => `'${String(value).replaceAll("'", "''")}'`
 const textOf = (html) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
 
-/** The `lgp-<n>` paragraph of the captured copy that contains `quote`, and its section heading. */
 function locate(html, quote) {
-  // As server/articleText.ts sectionTitle: the nearest h2–h6, else 'Introduction'.
   let section = 'Introduction'
   for (const m of html.matchAll(/<h[2-6][^>]*>([\s\S]*?)<\/h[2-6]>|<(p|li)\b[^>]*\bid="(lgp-\d+)"[^>]*>([\s\S]*?)<\/\2>/g)) {
     if (m[1] !== undefined) { section = textOf(m[1]); continue }
@@ -108,7 +102,6 @@ export async function stubNoteJudge(context, run, step) {
     const noteId = new URL(route.request().url()).pathname.split('/').at(-2)
     const [note] = sqliteRows(run, `select text, web_source_id from notes where id = ${sq(noteId)}`)
     if (!note) { return route.fulfill({ status: 404, json: { error: 'stub: note not found' } }) }
-    // A Note on a Concept Node with no Web Source and no article: the real judge has nothing to cite and answers 502.
     const [source] = note.web_source_id
       ? sqliteRows(run, `select title, html, content_hash from web_sources where id = ${sq(note.web_source_id)}`)
       : []
