@@ -118,3 +118,57 @@ void test('enforces ratchet ceilings, rejects regressions, and tightens on impro
   assert.equal(result.nextRatchet.entries['component-hook-entanglement:src/components/CleanedPane.tsx'], undefined)
   assert.equal(result.nextRatchet.entries['component-hook-entanglement:src/components/GodPane.tsx'], 15)
 })
+
+void test('flags dynamic #id selectors as hard violations and allows getElementById, CSS.escape and static ids', () => {
+  const unsafe = [
+    analyzeSource(ROOT, 'src/components/a.ts', 'export const a = (id: string) => document.querySelector(`#${id}`)'),
+    analyzeSource(ROOT, 'src/components/b.ts', "export const b = (id: string) => root.querySelectorAll<HTMLElement>('#' + id)"),
+    analyzeSource(ROOT, 'src/components/c.ts', 'export const c = (id: string) => document.querySelector(`#tab-${CSS.escape(id)}-${id}`)'),
+  ]
+  const violations = evaluateFitness(unsafe)
+  assert.deepEqual(violations.map((v) => [v.rule, v.file]), [
+    ['no-unsafe-hash-selector', 'src/components/a.ts'],
+    ['no-unsafe-hash-selector', 'src/components/b.ts'],
+    ['no-unsafe-hash-selector', 'src/components/c.ts'],
+  ])
+  const result = compareWithRatchet(violations, {
+    maxComponentStatefulHooks: 10,
+    entries: Object.fromEntries(violations.map((v) => [v.key, 1])),
+  })
+  assert.equal(result.hardViolations.length, 3)
+  assert.equal(result.newViolations.length, 0)
+
+  const safe = analyzeSource(
+    ROOT,
+    'src/components/safe.ts',
+    [
+      "export const root = document.querySelector('#root')",
+      'export const fixed = document.querySelector(`#root`)',
+      'export const byId = (id: string) => document.getElementById(id)',
+      'export const escaped = (id: string) => document.querySelector(`#${CSS.escape(id)}`)',
+      "export const concat = (id: string) => document.querySelectorAll('#' + CSS.escape(id))",
+      '// document.querySelector(`#${id}`) in a comment',
+    ].join('\n'),
+  )
+  assert.deepEqual(evaluateFitness([safe]), [])
+})
+
+const mutateBodyClass = (op: string) => `export function f() { document.body.classList.${op}('lg-resizing-x') }`
+
+void test('flags document.body.classList mutations outside src/hooks/ as hard violations', () => {
+  const leaks = ['add', 'remove', 'toggle'].map((op) => analyzeSource(ROOT, `src/components/${op}.ts`, mutateBodyClass(op)))
+  const violations = evaluateFitness(leaks)
+  assert.deepEqual(violations.map((v) => v.rule), Array(3).fill('no-direct-body-class-mutation'))
+  const result = compareWithRatchet(violations, {
+    maxComponentStatefulHooks: 10,
+    entries: Object.fromEntries(violations.map((v) => [v.key, 1])),
+  })
+  assert.equal(result.hardViolations.length, 3)
+
+  const allowed = [
+    analyzeSource(ROOT, 'src/hooks/useDrag.ts', mutateBodyClass('add')),
+    analyzeSource(ROOT, 'server/notClient.ts', mutateBodyClass('add')),
+    analyzeSource(ROOT, 'src/components/reads.ts', "export const busy = () => document.body.classList.contains('lg-resizing-x')"),
+  ]
+  assert.deepEqual(evaluateFitness(allowed), [])
+})

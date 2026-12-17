@@ -6,6 +6,8 @@ export type HardRuleId =
   | 'shared-is-leaf'
   | 'client-server-boundary'
   | 'lib-is-pure'
+  | 'no-unsafe-hash-selector'
+  | 'no-direct-body-class-mutation'
 
 export type RatchetRuleId =
   | 'component-hook-entanglement'
@@ -151,6 +153,26 @@ export function evaluateFitness(
           })
         }
       }
+    }
+
+    if (file.path.startsWith('src/') && file.unsafeHashSelectors > 0) {
+      violations.push({
+        rule: 'no-unsafe-hash-selector',
+        hard: true,
+        file: file.path,
+        key: `no-unsafe-hash-selector:${file.path}`,
+        detail: `${file.unsafeHashSelectors} querySelector call(s) build \`#\${id}\` from an unescaped id: use getElementById(id) or CSS.escape(id)`,
+      })
+    }
+
+    if (file.path.startsWith('src/') && !file.path.startsWith('src/hooks/') && file.bodyClassMutations > 0) {
+      violations.push({
+        rule: 'no-direct-body-class-mutation',
+        hard: true,
+        file: file.path,
+        key: `no-direct-body-class-mutation:${file.path}`,
+        detail: `${file.bodyClassMutations} document.body.classList mutation(s) outside src/hooks/: use a shared hook (e.g. useDrag) that removes the class on unmount`,
+      })
     }
 
     if (file.isComponent && file.statefulHooks > maxComponentStatefulHooks) {
