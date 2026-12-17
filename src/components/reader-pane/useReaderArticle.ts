@@ -4,14 +4,16 @@ import { api } from '@/api'
 import type { Article } from '@/api'
 import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { clearPassageHighlight, isElement, showPassage } from '@/components/reader-pane/passageHighlight'
+import { rememberShownPreview, savePreview } from '@/hooks/useSourceNotes'
 import { parseArticleLink } from '@/lib/articleLinks'
 import { cleanArticle } from '@/lib/cleanArticle'
 import { loadArticleScroll, saveArticleScroll, saveLastArticle, subscribePageHide } from '@/lib/persistence'
-import type { HistoryMode, NavKind } from '@/lib/router'
+import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../../shared/errorMessage'
+import { extractWikipediaTitle } from '../../../shared/webUrl'
 
 interface PendingScroll {
-  title: string
+  key: string
   restoreTop: number
   fragment?: string
   highlight?: { quote: string; paragraphId?: string }
@@ -19,67 +21,113 @@ interface PendingScroll {
 
 type LoadState =
   | { status: 'idle' }
-  | { status: 'loaded'; requestedTitle: string; article: Article }
-  | { status: 'error'; requestedTitle: string; error: string }
+  | { status: 'loaded'; requested: ReaderSource; article: Article }
+  | { status: 'error'; requested: ReaderSource; error: string }
 
-function matchesLoadState(title: string | null, state: LoadState): boolean {
-  if (!title || state.status === 'idle') { return false }
-  const needle = title.toLowerCase()
-  if (state.requestedTitle.toLowerCase() === needle) { return true }
-  return state.status === 'loaded' && state.article.title.toLowerCase() === needle
+function sameSource(a: ReaderSource, b: ReaderSource): boolean {
+  if (a.kind === 'wikipedia' && b.kind === 'wikipedia') { return a.title.toLowerCase() === b.title.toLowerCase() }
+  if (a.kind === 'web' && b.kind === 'web') { return a.id === b.id }
+  return a.kind === 'preview' && b.kind === 'preview' && a.url === b.url
+}
+
+function matchesLoadState(source: ReaderSource | null, state: LoadState): boolean {
+  if (!source || state.status === 'idle') { return false }
+  if (sameSource(source, state.requested)) { return true }
+  // A redirected Wikipedia title settles on the canonical one.
+  return (
+    source.kind === 'wikipedia' &&
+    state.status === 'loaded' &&
+    !state.article.webSourceId &&
+    state.article.title.toLowerCase() === source.title.toLowerCase()
+  )
+}
+
+// The key a reader position is saved under: the Wikipedia title, or the Web Source or preview.
+function scrollKey(source: ReaderSource, article: Article): string {
+  if (source.kind === 'web') { return `web:${source.id}` }
+  if (source.kind === 'preview') { return `preview:${source.url}` }
+  return article.title
+}
+
+function targetMatches(target: ReaderScrollTarget, source: ReaderSource): boolean {
+  if (target.webSourceId) { return source.kind === 'web' && source.id === target.webSourceId }
+  return source.kind === 'wikipedia' && target.title.toLowerCase() === source.title.toLowerCase()
+}
+
+export function loadingLabel(source: ReaderSource): string {
+  if (source.kind === 'wikipedia') { return source.title }
+  if (source.kind === 'web') { return 'Saved page' }
+  try {
+    const url = new URL(source.url)
+    return `${url.host}${url.pathname === '/' ? '' : url.pathname}`
+  } catch {
+    return source.url
+  }
+}
+
+async function fetchArticle(source: ReaderSource): Promise<(Article & { previewId?: string }) | { savedAs: string }> {
+  if (source.kind === 'wikipedia') { return api.getArticle(source.title) }
+  if (source.kind === 'web') { return api.getWebSource(source.id) }
+  // A URL that is already saved opens its Web Source instead of a fresh preview.
+  const { source: saved } = await api.lookupWebSource(source.url)
+  if (saved) { return { savedAs: saved.id } }
+  const p = await api.previewWebSource(source.url)
+  return { previewId: p.previewId, title: p.title, html: p.html, canonicalUrl: p.url, fetchedAt: p.fetchedAt, revision: null, siteName: p.siteName }
 }
 
 interface Options {
-  articleTitle: string | null
+  source: ReaderSource | null
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
+  onOpenWebSource: (id: string, mode?: HistoryMode) => void
   phone: boolean
 }
 
 export function useReaderArticle({
-  articleTitle,
+  source,
   navKind,
   scrollTarget,
   onNavigateArticle,
   onCanonicalArticle,
+  onOpenWebSource,
   phone,
 }: Options) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [refreshing, setRefreshing] = useState(false)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  const settled = matchesLoadState(articleTitle, loadState)
+  const settled = matchesLoadState(source, loadState)
   const article = settled && loadState.status === 'loaded' ? loadState.article : null
   const error = settled && loadState.status === 'error' ? loadState.error : null
-  const loadingTitle = articleTitle && !settled ? articleTitle : null
+  const loadingTitle = source && !settled ? loadingLabel(source) : null
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const pendingScrollRef = useRef<PendingScroll | null>(null)
-  const lastKnownScrollRef = useRef<{ title: string; top: number } | null>(null)
+  const lastKnownScrollRef = useRef<{ key: string; top: number } | null>(null)
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const appliedTargetNonce = useRef<number>(-1)
   const fetchSeqRef = useRef(0)
 
-  const articleRef = useRef(article)
+  const shownKeyRef = useRef<string | null>(null)
   const loadStateRef = useRef(loadState)
+  const sourceRef = useRef(source)
   useLayoutEffect(() => {
-    articleRef.current = article
+    shownKeyRef.current = source && article ? scrollKey(source, article) : null
     loadStateRef.current = loadState
+    sourceRef.current = source
   })
 
   const flushScroll = useCallback(() => {
     clearTimeout(scrollSaveTimer.current)
-    const currentArticle = articleRef.current
+    const key = shownKeyRef.current
     const scroller = scrollRef.current
-    const snapshot =
-      currentArticle && scroller
-        ? { title: currentArticle.title, top: scroller.scrollTop }
-        : lastKnownScrollRef.current
+    const snapshot = key && scroller ? { key, top: scroller.scrollTop } : lastKnownScrollRef.current
     if (!snapshot) { return }
-    saveArticleScroll(snapshot.title, snapshot.top)
+    saveArticleScroll(snapshot.key, snapshot.top)
   }, [])
 
   useEffect(() => () => clearTimeout(scrollSaveTimer.current), [])
@@ -91,8 +139,8 @@ export function useReaderArticle({
     if (!scroller) { return }
     const onScroll = () => {
       const top = scroller.scrollTop
-      if (articleRef.current) {
-        lastKnownScrollRef.current = { title: articleRef.current.title, top }
+      if (shownKeyRef.current) {
+        lastKnownScrollRef.current = { key: shownKeyRef.current, top }
       }
       clearTimeout(scrollSaveTimer.current)
       scrollSaveTimer.current = setTimeout(flushScroll, 150)
@@ -104,16 +152,16 @@ export function useReaderArticle({
     }
   }, [phone, flushScroll])
 
+  const sourceKey = source ? JSON.stringify(source) : null
+
   useEffect(() => {
+    const current = sourceRef.current
     const freshTarget =
-      scrollTarget &&
-      scrollTarget.nonce !== appliedTargetNonce.current &&
-      articleTitle &&
-      scrollTarget.title.toLowerCase() === articleTitle.toLowerCase()
+      scrollTarget && scrollTarget.nonce !== appliedTargetNonce.current && current && targetMatches(scrollTarget, current)
         ? scrollTarget
         : null
 
-    if (!articleTitle) {
+    if (!current) {
       flushScroll()
       fetchSeqRef.current++
       clearPassageHighlight()
@@ -121,7 +169,7 @@ export function useReaderArticle({
     }
 
     const currentLoad = loadStateRef.current
-    if (currentLoad.status === 'loaded' && matchesLoadState(articleTitle, currentLoad)) {
+    if (currentLoad.status === 'loaded' && matchesLoadState(current, currentLoad)) {
       if (freshTarget) {
         appliedTargetNonce.current = freshTarget.nonce
         clearPassageHighlight()
@@ -144,27 +192,36 @@ export function useReaderArticle({
 
     void (async () => {
       try {
-        const a = await api.getArticle(articleTitle)
+        const a = await fetchArticle(current)
         if (fetchSeqRef.current !== seq) { return }
-        saveLastArticle(a.title)
-        if (a.title !== articleTitle) {
-          onCanonicalArticle(a.title)
+        if ('savedAs' in a) {
+          onOpenWebSource(a.savedAs, 'replace')
+          return
+        }
+        if (current.kind === 'preview' && a.previewId) { rememberShownPreview(current.url, a.previewId) }
+        if (current.kind === 'wikipedia') {
+          saveLastArticle(a.title)
+          if (a.title !== current.title) {
+            onCanonicalArticle(a.title)
+          }
         }
 
-        const restoreTop = navKind === 'pop' || navKind === 'init' ? loadArticleScroll(a.title) : 0
-        pendingScrollRef.current = { title: a.title, restoreTop, fragment, highlight }
-        lastKnownScrollRef.current = { title: a.title, top: restoreTop }
-        setLoadState({ status: 'loaded', requestedTitle: articleTitle, article: a })
+        const key = scrollKey(current, a)
+        const restoreTop = navKind === 'pop' || navKind === 'init' ? loadArticleScroll(key) : 0
+        pendingScrollRef.current = { key, restoreTop, fragment, highlight }
+        lastKnownScrollRef.current = { key, top: restoreTop }
+        setLoadState({ status: 'loaded', requested: current, article: a })
       } catch (error_) {
         if (fetchSeqRef.current !== seq) { return }
-        setLoadState({ status: 'error', requestedTitle: articleTitle, error: errorMessage(error_) })
+        setLoadState({ status: 'error', requested: current, error: errorMessage(error_) })
       }
     })()
-  }, [articleTitle, navKind, scrollTarget, flushScroll, onCanonicalArticle])
+    // sourceKey stands for source: a new object with the same contents is the same source.
+  }, [sourceKey, navKind, scrollTarget, flushScroll, onCanonicalArticle, onOpenWebSource])
 
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
-    if (!pending || loadingTitle || !article || article.title !== pending.title) { return }
+    if (!pending || loadingTitle || !article || !source || scrollKey(source, article) !== pending.key) { return }
     pendingScrollRef.current = null
     if (pending.highlight && contentRef.current && showPassage(contentRef.current, pending.highlight)) { return }
     const target = pending.fragment ? document.getElementById(pending.fragment) : null
@@ -172,17 +229,17 @@ export function useReaderArticle({
     else {
       scrollRef.current?.scrollTo(0, pending.restoreTop)
     }
-  }, [loadingTitle, article])
+  }, [loadingTitle, article, source])
 
   async function refresh() {
-    if (!article) { return }
+    if (!article || source?.kind !== 'wikipedia') { return }
     const before = article.revision
     setRefreshing(true)
     setRefreshNote(null)
     try {
       const a = await api.getArticle(article.title, true)
       const top = scrollRef.current?.scrollTop ?? 0
-      setLoadState({ status: 'loaded', requestedTitle: a.title, article: a })
+      setLoadState({ status: 'loaded', requested: { kind: 'wikipedia', title: a.title }, article: a })
       requestAnimationFrame(() => scrollRef.current?.scrollTo(0, top))
       setRefreshNote(
         a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
@@ -191,6 +248,20 @@ export function useReaderArticle({
       setRefreshNote(`Refresh failed: ${errorMessage(error_)}`)
     } finally {
       setRefreshing(false)
+    }
+  }
+
+  // Saves the previewed page as a Web Source and reopens it from the saved copy.
+  async function save() {
+    if (source?.kind !== 'preview' || saving) { return }
+    setSaving(true)
+    setRefreshNote(null)
+    try {
+      onOpenWebSource(await savePreview(source.url), 'replace')
+    } catch (error_) {
+      setRefreshNote(`Save failed: ${errorMessage(error_)}`)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -221,7 +292,10 @@ export function useReaderArticle({
     } else if (target?.kind === 'anchor') {
       document.getElementById(target.id)?.scrollIntoView({ behavior: 'smooth' })
     } else if (target?.kind === 'external') {
-      window.open(target.url, '_blank', 'noopener')
+      // A Web Source's link to a Wikipedia article opens in the Wikipedia reader.
+      const wikipediaTitle = extractWikipediaTitle(target.url)
+      if (wikipediaTitle) { openArticle(wikipediaTitle) }
+      else { window.open(target.url, '_blank', 'noopener') }
     }
   }
 
@@ -235,6 +309,8 @@ export function useReaderArticle({
     refreshing,
     refreshNote,
     refresh,
+    saving,
+    save,
     openArticle,
     handleContentClick,
   }

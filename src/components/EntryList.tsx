@@ -4,6 +4,7 @@ import type { EntryKind, NodeEntry } from '@/api'
 import { CheckButton, JudgmentView, PassageQuote } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
+import { NoteLinks } from '@/components/NoteLinks'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn, isSubmitEnter } from '@/lib/utils'
@@ -20,6 +21,8 @@ export function EntryList({
   onCheck,
   onAnswer,
   onRemove,
+  onOpenWebSource,
+  onRelink,
 }: {
   ref: Ref<HTMLDivElement>
   kind: EntryKind
@@ -32,6 +35,8 @@ export function EntryList({
   onCheck: (id: string) => void
   onAnswer: (id: string) => void
   onRemove: (id: string) => void
+  onOpenWebSource?: (id: string) => void
+  onRelink?: (noteId: string, nodeIds: Array<string>) => void
 }) {
   return (
     <div ref={ref} className={cn('flex-1 space-y-3 overflow-y-auto p-3', hidden && 'hidden')}>
@@ -41,6 +46,7 @@ export function EntryList({
       {items.map((x) => (
         <div key={x.id} data-entry-id={x.id} className="group rounded-md border p-3 text-sm">
           <p className="whitespace-pre-wrap"><MathText text={x.text} /></p>
+          <NoteLinks entry={x} onOpenWebSource={onOpenWebSource} onRelink={onRelink} className="mt-1.5" />
           {x.judgment && <JudgmentView judgment={x.judgment} currentClaim={x.text} onOpenPassage={onOpenPassage} />}
           {x.answer && (
             <div className="mt-2 space-y-1.5 rounded-md bg-muted/50 p-2">

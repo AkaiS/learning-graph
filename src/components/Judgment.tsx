@@ -10,6 +10,8 @@ export interface PassageTarget {
   articleTitle: string
   quote: string
   paragraphId?: string
+  // Set when the passage is in a Web Source: `articleTitle` is then its title.
+  webSourceId?: string
 }
 
 export const VERDICTS: Record<Verdict, { label: string; className: string }> = {

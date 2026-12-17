@@ -12,8 +12,9 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { EntryKind, GraphNode, NodeEntry, UnderstandingCheck } from '@/api'
+import type { EntryKind, GraphNode, MatchingArticle, NodeEntry, UnderstandingCheck } from '@/api'
 import type { PassageTarget } from '@/components/Judgment'
+import { MatchingArticles } from '@/components/MatchingArticles'
 import { NodeHeader } from '@/components/NodeHeader'
 import { UnderstoodButton } from '@/components/UnderstandingCheckBanner'
 import { EntryPager } from '@/components/concept-sheet/EntryPager'
@@ -36,6 +37,8 @@ interface Props {
   onMarkUnderstood: (id: string, understood: boolean) => void
   onOpenPassage: (target: PassageTarget) => void
   onNotesChanged: () => void
+  onOpenWebSource: (id: string) => void
+  onOpenMatchingArticle: (nodeId: string, article: MatchingArticle) => void
   // Present only in the My edges view, where drawing an edge is possible.
   onConnect?: () => void
   onClose: () => void
@@ -90,6 +93,7 @@ export function ConceptSheet(props: Props) {
           onPlaceChange={onWritingChange}
           onBack={() => onWritingChange(null)}
           onOpenPassage={props.onOpenPassage}
+          onOpenWebSource={props.onOpenWebSource}
           nodeEntries={nodeEntries}
         />
       )}
@@ -113,6 +117,7 @@ function Overview({
   onCheckUnderstanding,
   onMarkUnderstood,
   onOpenPassage,
+  onOpenMatchingArticle,
   onConnect,
   onClose,
 }: Props & {
@@ -162,6 +167,9 @@ function Overview({
       <p className="px-3 text-[13px] text-muted-foreground">
         {notes} {notes === 1 ? 'note' : 'notes'} · {questions} {questions === 1 ? 'question' : 'questions'}
       </p>
+      <div className="px-2">
+        <MatchingArticles nodeId={node.id} phone onOpen={onOpenMatchingArticle} />
+      </div>
       {showCheck ? (
         <div className="px-3 pt-2">
           <PhoneUnderstandingCheck

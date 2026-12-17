@@ -1,23 +1,37 @@
-import { formatMath, normalize } from '../../../shared/articleText'
+import type { SourcePassage } from '@/api'
+import { findTextRange } from '../../../shared/textRange'
+
+const VERIFIED_ATTR = 'data-lg-verified'
 
 export function isElement(node: EventTarget | null): node is Element {
   return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
 }
 
-function isText(node: Node): node is Text {
-  return node.nodeType === Node.TEXT_NODE
+const hasHighlights = () => 'highlights' in CSS
+
+function paragraph(root: HTMLElement, paragraphId: string | undefined): HTMLElement | null {
+  return paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
+}
+
+// The quote's range, looked up in its paragraph first, then anywhere in the article.
+function locate(root: HTMLElement, quote: string, para: HTMLElement | null): Range | null {
+  for (const scope of para ? [para, root] : [root]) {
+    const range = findTextRange(scope, quote, () => document.createRange())
+    if (range) { return range }
+  }
+  return null
 }
 
 export function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: string; paragraphId?: string }): boolean {
-  const scopes: Array<HTMLElement> = []
-  const para = paragraphId ? root.querySelector<HTMLElement>(`[id="${CSS.escape(paragraphId)}"]`) : null
-  if (para) { scopes.push(para) }
-  scopes.push(root)
-  const wanted = normalize(quote)
-  for (const scope of scopes) {
-    const range = findText(scope, wanted)
-    if (!range) { continue }
-    if ('highlights' in CSS) { CSS.highlights.set('lg-passage', new Highlight(range)) }
+  const para = paragraph(root, paragraphId)
+  const range = locate(root, quote, para)
+  if (range) {
+    if (hasHighlights()) {
+      const highlight = new Highlight(range)
+      // Above lg-verified, so the passage the learner jumped to stays visible.
+      highlight.priority = 1
+      CSS.highlights.set('lg-passage', highlight)
+    }
     const el = isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement
     el?.scrollIntoView({ block: 'center' })
     return true
@@ -27,43 +41,36 @@ export function showPassage(root: HTMLElement, { quote, paragraphId }: { quote: 
 }
 
 export function clearPassageHighlight() {
-  if ('highlights' in CSS) { CSS.highlights.delete('lg-passage') }
+  if (hasHighlights()) { CSS.highlights.delete('lg-passage') }
 }
 
-function findText(scope: HTMLElement, wanted: string): Range | null {
-  if (!wanted) { return null }
-  let text = ''
-  const map: Array<{ node: Text; offset: number } | { element: Element }> = []
-  const push = (ch: string, at: (typeof map)[number]) => {
-    const space = /\s/.test(ch)
-    if (space && (text.length === 0 || text.endsWith(' '))) { return }
-    text += space ? ' ' : ch
-    map.push(at)
+/**
+ * Paints every verified Source Passage under `root` and marks its paragraph with
+ * data-lg-verified, which index.css draws as a green bar (and a tint where ::highlight
+ * is unsupported). Returns how many passages were found in the page.
+ */
+export function setVerifiedHighlights(root: HTMLElement, passages: Array<Pick<SourcePassage, 'quote' | 'paragraphId'>>): number {
+  clearVerifiedHighlights(root)
+  const ranges: Array<Range> = []
+  let found = 0
+  for (const { quote, paragraphId } of passages) {
+    const para = paragraph(root, paragraphId)
+    const range = locate(root, quote, para)
+    if (range) { ranges.push(range) }
+    const marked = para ?? (range ? closestBlock(range) : null)
+    marked?.setAttribute(VERIFIED_ATTR, 'true')
+    if (range || para) { found++ }
   }
-  const visit = (node: Node) => {
-    if (isText(node)) {
-      for (let i = 0; i < node.data.length; i++) { push(node.data[i], { node, offset: i }) }
-      return
-    }
-    if (!isElement(node) || node.matches('sup.reference, .mw-ref')) { return }
-    if (node.matches('.lg-math')) {
-      const latex = node.getAttribute('data-latex') ?? ''
-      const token = formatMath(latex, Boolean(node.getAttribute('data-display')))
-      for (const ch of token) { push(ch, { element: node }) }
-      return
-    }
-    node.childNodes.forEach(visit)
-  }
-  visit(scope)
+  if (hasHighlights() && ranges.length > 0) { CSS.highlights.set('lg-verified', new Highlight(...ranges)) }
+  return found
+}
 
-  const start = text.indexOf(wanted)
-  if (start < 0) { return null }
-  const first = map[start]
-  const last = map[start + wanted.length - 1]
-  const range = document.createRange()
-  if ('element' in first) { range.setStartBefore(first.element) }
-  else { range.setStart(first.node, first.offset) }
-  if ('element' in last) { range.setEndAfter(last.element) }
-  else { range.setEnd(last.node, last.offset + 1) }
-  return range
+export function clearVerifiedHighlights(root: HTMLElement | null) {
+  if (hasHighlights()) { CSS.highlights.delete('lg-verified') }
+  root?.querySelectorAll(`[${VERIFIED_ATTR}]`).forEach((el) => el.removeAttribute(VERIFIED_ATTR))
+}
+
+function closestBlock(range: Range): Element | null {
+  const start = isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement
+  return start?.closest('p, li, blockquote, dd, td') ?? null
 }

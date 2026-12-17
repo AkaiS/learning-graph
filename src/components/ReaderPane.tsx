@@ -1,13 +1,16 @@
-import { Loader2Icon, RefreshCwIcon } from 'lucide-react'
+import { Loader2Icon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import type { Domain, GraphNode } from '@/api'
 import { AddedToast } from '@/components/AddToGraph'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
+import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
 import { useAddArticle } from '@/components/reader-pane/useAddArticle'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
-import type { HistoryMode, NavKind } from '@/lib/router'
+import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
+import { noteSourceOf } from '@/hooks/useSourceNotes'
+import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 export interface ReaderScrollTarget {
@@ -15,6 +18,8 @@ export interface ReaderScrollTarget {
   title: string
   fragment?: string
   highlight?: { quote: string; paragraphId?: string }
+  // Set when the target is a Web Source: `title` is then only a label.
+  webSourceId?: string
 }
 
 export interface MobileReaderConfig {
@@ -32,7 +37,7 @@ export interface MobileReaderConfig {
 }
 
 interface Props {
-  articleTitle: string | null
+  source: ReaderSource | null
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
@@ -44,6 +49,14 @@ interface Props {
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
+  onOpenWebSource: (id: string, mode?: HistoryMode) => void
+  onOpenSourcesList: () => void
+  onPreviewUrl: (url: string) => void
+  // The `verified` URL param: 'all', a Concept Node id, or null.
+  verified: string | null
+  onVerifiedChange: (verified: string | null) => void
+  sourceNotesOpen: boolean
+  onToggleSourceNotes: () => void
   phone: boolean
   mobile?: MobileReaderConfig
   // The app brand, shown before the search field (mark only when the row is narrow).
@@ -53,7 +66,7 @@ interface Props {
 }
 
 export function ReaderPane({
-  articleTitle,
+  source,
   navKind,
   scrollTarget,
   nodes,
@@ -65,6 +78,13 @@ export function ReaderPane({
   onSelectNode,
   onNavigateArticle,
   onCanonicalArticle,
+  onOpenWebSource,
+  onOpenSourcesList,
+  onPreviewUrl,
+  verified: verifiedParam,
+  onVerifiedChange,
+  sourceNotesOpen,
+  onToggleSourceNotes,
   phone,
   mobile,
   brand,
@@ -80,11 +100,22 @@ export function ReaderPane({
     refreshing,
     refreshNote,
     refresh,
+    saving,
+    save,
     openArticle,
     handleContentClick,
-  } = useReaderArticle({ articleTitle, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, phone })
+  } = useReaderArticle({ source, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, onOpenWebSource, phone })
+  const verified = useVerifiedHighlights({
+    article,
+    isPreview: source?.kind === 'preview',
+    contentRef,
+    html,
+    verified: verifiedParam,
+    onVerifiedChange,
+  })
   const loading = loadingTitle !== null
   const composerOpen = !!mobile?.composerOpen && !!article
+  const noteSource = noteSourceOf(source)
   const {
     quickDraft,
     setQuickDraft,
@@ -95,7 +126,8 @@ export function ReaderPane({
     handleSaveQuickNote,
     openComposer,
     proseTapHandlers,
-  } = useQuickNote(mobile, composerOpen, activeDomainId)
+    handleSaveSourceNote,
+  } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, (id) => onOpenWebSource(id, 'replace'))
   const { added, setAdded, adding, addArticleNow } = useAddArticle({
     phone,
     mobile,
@@ -104,7 +136,7 @@ export function ReaderPane({
     onAdded: clearQuickStatus,
   })
 
-  const articleNode = article
+  const articleNode = article && !noteSource
     ? (nodes.find((n) => n.articleTitle === article.title) ??
       nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
     : undefined
@@ -113,13 +145,20 @@ export function ReaderPane({
     <div className="flex h-full flex-col">
       <ReaderToolbar
         article={article}
+        source={source}
         articleNode={articleNode}
         loadingTitle={loadingTitle}
         phone={phone && !!mobile}
         brand={brand}
         topBarExtra={topBarExtra}
         adding={adding}
+        verified={verified}
+        notesOpen={sourceNotesOpen}
+        onToggleNotes={onToggleSourceNotes}
         onOpenArticle={openArticle}
+        onPreviewUrl={onPreviewUrl}
+        onOpenWebSource={onOpenWebSource}
+        onOpenSourcesList={onOpenSourcesList}
         onSelectNode={onSelectNode}
         onAddArticle={(title) => void addArticleNow(title)}
       />
@@ -136,7 +175,9 @@ export function ReaderPane({
         >
           {error && <p className="p-4 text-sm text-destructive">{error}</p>}
           {!article && !error && !loadingTitle && (
-            <p className="p-4 text-sm text-muted-foreground">Search for a Wikipedia article to start reading.</p>
+            <div className="p-4 text-sm text-muted-foreground">
+              <p>Search for a Wikipedia article or paste a link to start reading.</p>
+            </div>
           )}
           {loadingTitle && (
             <div className="mx-auto max-w-[72ch] px-6 py-4" role="status" aria-live="polite">
@@ -154,26 +195,21 @@ export function ReaderPane({
           {article && !loadingTitle && (
             <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
               <h1 className="mb-1">{article.title}</h1>
-              <div className="not-prose mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span
-                  title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
-                    article.revision ? `, revision ${article.revision}` : ''
-                  }. The reader shows this saved copy until you refresh it.`}
-                >
-                  Saved copy · {formatSaved(article.fetchedAt)}
-                </span>
-                <button
-                  type="button"
-                  className="flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50"
-                  onClick={() => void refresh()}
-                  disabled={refreshing}
-                  title="Fetch the current version from Wikipedia"
-                >
-                  <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
-                  {refreshing ? 'Refreshing…' : 'Refresh'}
-                </button>
-                {refreshNote && <span>· {refreshNote}</span>}
-              </div>
+              {source && (
+                <ArticleMeta
+                  article={article}
+                  source={source}
+                  phone={phone && !!mobile}
+                  verified={verified}
+                  refreshing={refreshing}
+                  refreshNote={refreshNote}
+                  onRefresh={() => void refresh()}
+                  saving={saving}
+                  onSave={() => void save()}
+                  notesOpen={sourceNotesOpen}
+                  onToggleNotes={onToggleSourceNotes}
+                />
+              )}
               <div ref={contentRef} onClick={handleContentClick} dangerouslySetInnerHTML={{ __html: html }} />
             </article>
           )}
@@ -183,9 +219,9 @@ export function ReaderPane({
           createPortal(
             <WhisperPill
               hasDraft={quickDraft.trim().length > 0}
-              inGraph={!!articleNode}
+              inGraph={!!articleNode || !!noteSource}
               onClick={() => {
-                if (!articleNode && !quickDraft.trim()) {
+                if (!noteSource && !articleNode && !quickDraft.trim()) {
                   void addArticleNow(article.title)
                   return
                 }
@@ -250,15 +286,10 @@ export function ReaderPane({
           error={quickError}
           onDismiss={() => mobile.onComposerOpenChange(false)}
           onSave={handleSaveQuickNote}
+          onSaveToSource={noteSource ? handleSaveSourceNote : undefined}
         />
       )}
     </div>
   )
 }
 
-function formatSaved(iso: string): string {
-  const d = new Date(iso)
-  return d.toDateString() === new Date().toDateString()
-    ? `today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-    : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
-}

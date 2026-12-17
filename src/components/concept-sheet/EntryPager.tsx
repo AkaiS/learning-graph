@@ -19,6 +19,7 @@ import type { EntryKind, GraphNode, NodeEntry, SourcePassage } from '@/api'
 import { VERDICTS } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
+import { NoteLinks } from '@/components/NoteLinks'
 import type { useNodeEntries } from '@/hooks/useNodeEntries'
 import { Button } from '@/components/ui/button'
 import { Composer } from '@/components/concept-sheet/Composer'
@@ -39,6 +40,7 @@ interface Props {
   onPlaceChange: (kind: EntryKind, entryId: string | null) => void
   onBack: () => void
   onOpenPassage: (target: PassageTarget) => void
+  onOpenWebSource?: (id: string) => void
   nodeEntries: Entries
 }
 
@@ -100,10 +102,12 @@ function EntryDetail({
   item,
   nodeEntries,
   onOpenPassage,
+  onOpenWebSource,
 }: {
   item: Item
   nodeEntries: Entries
   onOpenPassage: (t: PassageTarget) => void
+  onOpenWebSource?: (id: string) => void
 }) {
   const { kind, entry } = item
   const { busy, errors } = nodeEntries.checks
@@ -121,6 +125,9 @@ function EntryDetail({
       <p className="text-[17px] leading-relaxed whitespace-pre-wrap">
         <MathText text={entry.text} />
       </p>
+      {kind === 'notes' && (
+        <NoteLinks entry={entry} onOpenWebSource={onOpenWebSource} onRelink={(id, ids) => void nodeEntries.relink(id, ids)} />
+      )}
 
       <section className="space-y-2 rounded-2xl bg-muted/50 p-3">
         <div className="flex items-center gap-2">
@@ -228,7 +235,7 @@ function pagerPlace({ kind, entryId, onPlaceChange, nodeEntries }: Props) {
 }
 
 export function EntryPager(props: Props) {
-  const { node, onBack, onOpenPassage, nodeEntries } = props
+  const { node, onBack, onOpenPassage, onOpenWebSource, nodeEntries } = props
   const s = pagerPlace(props)
   const track = useRef<HTMLDivElement>(null)
   const index = s.selected ? s.items.findIndex((i) => i.entry.id === s.selected?.entry.id) : -1
@@ -311,7 +318,7 @@ export function EntryPager(props: Props) {
           {s.items.map((item) => (
             // snap-always: one swipe moves one entry, however fast the flick.
             <div key={item.entry.id} className="w-full shrink-0 snap-center snap-always overflow-y-auto p-4">
-              <EntryDetail item={item} nodeEntries={nodeEntries} onOpenPassage={onOpenPassage} />
+              <EntryDetail item={item} nodeEntries={nodeEntries} onOpenPassage={onOpenPassage} onOpenWebSource={onOpenWebSource} />
             </div>
           ))}
         </div>

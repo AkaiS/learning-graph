@@ -4,6 +4,8 @@ import { VERDICTS } from '@/components/Judgment'
 import type { QuickNoteTarget } from '@/components/QuickNoteComposer'
 import type { MobileReaderConfig } from '@/components/ReaderPane'
 import { saveQuickNote } from '@/hooks/useNodeEntries'
+import { saveSourceNote } from '@/hooks/useSourceNotes'
+import type { NoteSource } from '@/hooks/useSourceNotes'
 import { isElement } from '@/components/reader-pane/passageHighlight'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
 import { errorMessage } from '../../../shared/errorMessage'
@@ -14,6 +16,9 @@ export function useQuickNote(
   mobile: MobileReaderConfig | undefined,
   composerOpen: boolean,
   activeDomainId: string | null,
+  // Set while a Web Source or preview is open; Notes are then written on it.
+  noteSource: NoteSource | null,
+  onSourceSaved: (webSourceId: string) => void,
 ) {
   const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
@@ -69,6 +74,31 @@ export function useQuickNote(
     }
   }
 
+  async function handleSaveSourceNote(nodeIds: Array<string>, text: string) {
+    if (!mobile || !noteSource) { return }
+    setQuickSaving(true)
+    setQuickError(null)
+    try {
+      const { webSourceId } = await saveSourceNote({
+        source: noteSource,
+        text,
+        nodeIds,
+        activeDomainId,
+        onNotesChanged: mobile.onNotesChanged,
+        onJudged: (judgment) => showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeIds[0]),
+      })
+      clearDraft(QUICK_NOTE_DRAFT_KEY)
+      setQuickDraft('')
+      mobile.onComposerOpenChange(false)
+      showQuickStatus(noteSource.kind === 'unsaved' ? 'Page saved · Note checking…' : 'Note saved · Checking…')
+      if (noteSource.kind === 'unsaved') { onSourceSaved(webSourceId) }
+    } catch (error_) {
+      setQuickError(errorMessage(error_))
+    } finally {
+      setQuickSaving(false)
+    }
+  }
+
   function openComposer() {
     setQuickError(null)
     mobile?.onComposerOpenChange(true)
@@ -101,6 +131,7 @@ export function useQuickNote(
     quickStatus,
     clearQuickStatus: () => setQuickStatus(null),
     handleSaveQuickNote,
+    handleSaveSourceNote,
     openComposer,
     proseTapHandlers,
   }

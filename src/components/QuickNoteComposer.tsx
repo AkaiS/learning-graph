@@ -1,6 +1,7 @@
 import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, PlusIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { GraphNode } from '@/api'
+import { ConceptCombobox } from '@/components/ConceptCombobox'
 import { loadQuickNoteTarget, saveQuickNoteTarget } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +51,9 @@ interface ComposerProps {
   error: string | null
   onDismiss: () => void
   onSave: (target: QuickNoteTarget, text: string) => Promise<void>
+  // Set while a Web Source or preview is open: the Note is written on the page and linked
+  // to the Concept Nodes picked here (none by default) instead of the Wikipedia target.
+  onSaveToSource?: (nodeIds: Array<string>, text: string) => Promise<void>
 }
 
 // Keyboard-docked compact mobile Note composer with full 44×44px Dismiss/Save targets
@@ -64,9 +68,11 @@ export function QuickNoteComposer({
   error,
   onDismiss,
   onSave,
+  onSaveToSource,
 }: ComposerProps) {
   const [targetChoice, setTargetChoice] = useState<'article' | 'selected'>(loadQuickNoteTarget)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [sourceNodeIds, setSourceNodeIds] = useState<Array<string>>([])
 
   useEffect(() => {
     saveQuickNoteTarget(targetChoice)
@@ -84,7 +90,7 @@ export function QuickNoteComposer({
       : { kind: 'create', articleTitle }
 
   const targetName = resolvedTarget.kind === 'existing' ? resolvedTarget.node.term : resolvedTarget.articleTitle
-  const canSwitchTarget = otherSelected !== null
+  const canSwitchTarget = !onSaveToSource && otherSelected !== null
 
   useEffect(() => {
     textareaRef.current?.focus({ preventScroll: true })
@@ -100,7 +106,8 @@ export function QuickNoteComposer({
   async function submit() {
     const text = draft.trim()
     if (!text || saving) { return }
-    await onSave(resolvedTarget, text)
+    if (onSaveToSource) { await onSaveToSource(sourceNodeIds, text) }
+    else { await onSave(resolvedTarget, text) }
   }
 
   return (
@@ -120,6 +127,12 @@ export function QuickNoteComposer({
           swipeStartY.current = null
         }}
       >
+        {onSaveToSource ? (
+          <div className="flex min-h-9 min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
+            <span className="shrink-0">Note on this page</span>
+            <ConceptCombobox value={sourceNodeIds} onChange={setSourceNodeIds} />
+          </div>
+        ) : (
         <button
           type="button"
           disabled={!canSwitchTarget}
@@ -139,9 +152,10 @@ export function QuickNoteComposer({
           <span className="truncate font-semibold text-foreground">{targetName}</span>
           {canSwitchTarget && <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />}
         </button>
+        )}
       </div>
 
-      {canSwitchTarget && (pickerOpen || !articleNode) && (
+      {canSwitchTarget && otherSelected && (pickerOpen || !articleNode) && (
         <div className="flex flex-wrap gap-1.5 border-b border-border/60 bg-muted/40 px-3 py-1.5">
           <button
             type="button"
@@ -204,7 +218,11 @@ export function QuickNoteComposer({
               onDismiss()
             }
           }}
-          placeholder={`Write what you understand about ${targetName} in your own words…`}
+          placeholder={
+            onSaveToSource
+              ? 'Write what you understood from this page…'
+              : `Write what you understand about ${targetName} in your own words…`
+          }
           className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-input bg-background px-3.5 py-2.5 text-base leading-snug outline-none placeholder:text-muted-foreground focus-visible:border-ring"
         />
 
@@ -212,7 +230,7 @@ export function QuickNoteComposer({
           type="button"
           disabled={!draft.trim() || saving}
           onClick={() => void submit()}
-          aria-label={resolvedTarget.kind === 'create' ? 'Create node and save note' : 'Save note'}
+          aria-label={!onSaveToSource && resolvedTarget.kind === 'create' ? 'Create node and save note' : 'Save note'}
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-35"
         >
           {saving ? <Loader2Icon className="size-4 animate-spin" /> : <ArrowUpIcon className="size-5" />}

@@ -6,11 +6,16 @@ import {
   GraphEdge,
   GraphNode,
   Judgment,
+  MatchingArticle,
   NodeEntry,
   Practice,
   Prerequisite,
   QuestionAnswer,
   UnderstandingCheck,
+  VerifiedPassage,
+  WebSourceCapture,
+  WebSourcePreview,
+  WebSourceSummary,
 } from '../shared/types'
 import type {
   ChallengeMode,
@@ -25,6 +30,7 @@ import type {
   SourcePassage,
   UnderstandingCheckGap,
   Verdict,
+  WebSourceRef,
 } from '../shared/types'
 
 export type {
@@ -38,6 +44,7 @@ export type {
   Judgment,
   Mastery,
   MasteryStage,
+  MatchingArticle,
   NodeEntry,
   Note,
   Practice,
@@ -51,6 +58,17 @@ export type {
   UnderstandingCheck,
   UnderstandingCheckGap,
   Verdict,
+  VerifiedPassage,
+  WebSourceCapture,
+  WebSourcePreview,
+  WebSourceRef,
+  WebSourceSummary,
+}
+
+export interface VerifiedPassageScope {
+  article?: string
+  webSourceId?: string
+  nodeId?: string
 }
 
 const TitleSuggestion = z.object({ title: z.string(), description: z.nullable(z.string()) })
@@ -85,8 +103,17 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 export const api = {
   getGraph: () =>
     request(z.object({ nodes: z.array(GraphNode), edges: z.array(GraphEdge), domains: z.array(Domain) }), '/graph'),
-  createNode: (term: string, x: number, y: number, articleTitle: string | null, domainId: string | null) =>
-    request(GraphNode, '/nodes', json('POST', { term, x, y, articleTitle, domainId })),
+  createNode: (
+    term: string,
+    x: number,
+    y: number,
+    articleTitle: string | null,
+    domainId: string | null,
+    autoResolveWikipedia = true,
+  ) => request(GraphNode, '/nodes', json('POST', { term, x, y, articleTitle, domainId, autoResolveWikipedia })),
+  // A learner-named Concept Node with no Wikipedia lookup; the server picks a free spot in the graph.
+  createConcept: (term: string) =>
+    request(GraphNode, '/nodes', json('POST', { term, articleTitle: null, autoResolveWikipedia: false })),
   createDomain: (centerId: string) => request(Domain, '/domains', json('POST', { centerId })),
   deleteDomain: (id: string) => send(`/domains/${id}`, { method: 'DELETE' }),
   addDomainMember: (id: string, nodeId: string) =>
@@ -134,4 +161,35 @@ export const api = {
     request(Challenge, `/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>
     request(Article, `/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
+  lookupWebSource: (url: string) =>
+    request(z.object({ source: z.nullable(WebSourceSummary) }), '/web-sources/lookup', json('POST', { url })),
+  previewWebSource: (url: string, signal?: AbortSignal) =>
+    request(WebSourcePreview, '/web-sources/preview', { ...json('POST', { url }), signal }),
+  captureWebSource: (capture: { url: string; previewId?: string; title?: string; html?: string }) =>
+    request(WebSourceCapture, '/web-sources', json('POST', capture)),
+  listWebSources: (q?: string) =>
+    request(z.array(WebSourceSummary), `/web-sources${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  getWebSource: (id: string) => request(Article, `/web-sources/${id}`),
+  deleteWebSource: (id: string, withNotes = false) =>
+    send(`/web-sources/${id}${withNotes ? '?withNotes=1' : ''}`, { method: 'DELETE' }),
+  listWebSourceNotes: (id: string) => request(z.array(NodeEntry), `/web-sources/${id}/notes`),
+  createNote: (text: string, webSourceId: string | null, nodeIds: Array<string>, domainId?: string | null) =>
+    request(NodeEntry, '/notes', json('POST', { text, webSourceId, nodeIds, domainId })),
+  linkNote: (noteId: string, nodeId: string) => request(NodeEntry, `/notes/${noteId}/nodes/${nodeId}`, { method: 'PUT' }),
+  unlinkNote: (noteId: string, nodeId: string) =>
+    request(NodeEntry, `/notes/${noteId}/nodes/${nodeId}`, { method: 'DELETE' }),
+  // Saves the previewed page and writes the first Note on it in one request. A stale `previewId`
+  // fails with 409 instead of saving a different edition.
+  captureNote: (input: { url: string; previewId?: string; text: string; nodeIds: Array<string>; domainId?: string | null }) =>
+    request(z.object({ source: WebSourceSummary, note: NodeEntry }), '/web-sources/capture-note', json('POST', input)),
+  setNoteNodes: (noteId: string, nodeIds: Array<string>) =>
+    request(NodeEntry, `/notes/${noteId}`, json('PATCH', { nodeIds })),
+  getMatchingArticles: (nodeId: string) => request(z.array(MatchingArticle), `/nodes/${nodeId}/articles`),
+  getVerifiedPassages: (scope: VerifiedPassageScope) => {
+    const query = new URLSearchParams()
+    if (scope.article) { query.set('article', scope.article) }
+    if (scope.webSourceId) { query.set('webSource', scope.webSourceId) }
+    if (scope.nodeId) { query.set('nodeId', scope.nodeId) }
+    return request(z.array(VerifiedPassage), `/verified-passages?${query}`)
+  },
 }

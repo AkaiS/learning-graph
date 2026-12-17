@@ -4,6 +4,7 @@ const DRAFT_PREFIX = 'lg:draft:'
 const QUICK_NOTE_OPEN_KEY = 'lg:ui:quickNoteOpen'
 const QUICK_NOTE_TARGET_KEY = 'lg:ui:quickNoteTarget'
 const NODE_PANEL_TAB_KEY = 'lg:ui:nodePanelTab'
+const VERIFIED_HIGHLIGHTS_KEY = 'lg:ui:verifiedHighlights'
 export const DOMAIN_KEY = 'learning-graph.domain'
 export const LAST_ARTICLE_KEY = 'lg:lastArticle'
 
@@ -132,6 +133,15 @@ export function loadQuickNoteTarget(): 'article' | 'selected' {
 
 export function saveQuickNoteTarget(choice: 'article' | 'selected'): void {
   writeLocal(QUICK_NOTE_TARGET_KEY, choice === 'selected' ? 'selected' : null)
+}
+
+// Whether the reader paints verified sections when the URL has no `verified` param.
+export function loadVerifiedHighlights(): boolean {
+  return readLocal(VERIFIED_HIGHLIGHTS_KEY) === '1'
+}
+
+export function saveVerifiedHighlights(on: boolean): void {
+  writeLocal(VERIFIED_HIGHLIGHTS_KEY, on ? '1' : null)
 }
 
 export function loadNodePanelTabs(): StoredNodePanelTabs {

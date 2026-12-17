@@ -1,11 +1,14 @@
+import { GlobeIcon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import type { EntryKind, GraphNode, UnderstandingCheck } from '@/api'
+import type { EntryKind, GraphNode, MatchingArticle, UnderstandingCheck } from '@/api'
 import type { PassageTarget } from '@/components/Judgment'
 import { EntryComposer, EntryList } from '@/components/EntryList'
+import { MatchingArticles } from '@/components/MatchingArticles'
 import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/UnderstandingCheckBanner'
 import { NodeHeader } from '@/components/NodeHeader'
 import { useNodeEntries } from '@/hooks/useNodeEntries'
+import { useWebSourceRef } from '@/hooks/useWebSourceRef'
 import { loadDraft, loadNodePanelTabs, saveDraft as persistDraft, saveNodePanelTabs } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
@@ -39,6 +42,10 @@ interface Props {
   onLinkArticle: (id: string, title: string) => void
   onRequestDelete: (id: string) => void
   domainRow: ReactNode
+  // The Web Source open in the reader. New Notes are checked against it until dismissed.
+  openWebSourceId: string | null
+  onOpenWebSource: (id: string) => void
+  onOpenMatchingArticle: (nodeId: string, article: MatchingArticle) => void
 }
 
 const NODE_PANEL_DRAFT_KEY = 'nodePanel'
@@ -89,6 +96,9 @@ function SelectedNodePanel({
   onLinkArticle,
   onRequestDelete,
   domainRow,
+  openWebSourceId,
+  onOpenWebSource,
+  onOpenMatchingArticle,
   tab,
   setTab,
   draft,
@@ -110,7 +120,11 @@ function SelectedNodePanel({
     ids: new Set(),
   })
   const revealedHints = hints.forCheck === node.lastUnderstandingCheck ? hints.ids : new Set<string>()
-  const { entries, error, listRef, checks, save, remove, checkNote, answerQuestion } = useNodeEntries({
+  // The Web Source whose "Checked against" chip was dismissed.
+  const [dismissedSourceId, setDismissedSourceId] = useState<string | null>(null)
+  const openWebSource = useWebSourceRef(openWebSourceId)
+  const checkedAgainst = openWebSource && openWebSource.id !== dismissedSourceId ? openWebSource : null
+  const { entries, error, listRef, checks, save, remove, checkNote, answerQuestion, relink } = useNodeEntries({
     nodeId: node.id,
     activeDomainId,
     onNotesChanged,
@@ -120,7 +134,7 @@ function SelectedNodePanel({
 
   async function saveDraft() {
     if (!draft.trim()) { return }
-    if (await save(tab, draft)) {
+    if (await save(tab, draft, checkedAgainst?.id ?? null)) {
       setDraft('')
     }
   }
@@ -172,6 +186,7 @@ function SelectedNodePanel({
             />
           )}
         </div>
+        <MatchingArticles nodeId={node.id} onOpen={onOpenMatchingArticle} />
         {!node.understoodAt && (
           <UnderstandingCheckBanner
             checkError={understandingCheckError}
@@ -199,6 +214,8 @@ function SelectedNodePanel({
         onCheck={checkNote}
         onAnswer={answerQuestion}
         onRemove={(id) => void remove(tab, id)}
+        onOpenWebSource={onOpenWebSource}
+        onRelink={(id, ids) => void relink(id, ids)}
       />
 
       <EntryComposer
@@ -207,7 +224,26 @@ function SelectedNodePanel({
         error={error}
         hidden={false}
         header={
-          <div className="flex justify-end" role="tablist" aria-label="Entry kind">
+          <div className="flex items-center gap-2">
+          {tab === 'notes' && checkedAgainst && (
+            <span
+              className="inline-flex min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+              title="New notes are checked against this page instead of the concept's Wikipedia article"
+            >
+              <GlobeIcon className="size-3 shrink-0" />
+              <span className="truncate">Checked against: {checkedAgainst.title}</span>
+              <button
+                type="button"
+                className="shrink-0 rounded-full hover:text-foreground"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => setDismissedSourceId(checkedAgainst.id)}
+                aria-label="Check against the concept's own article instead"
+              >
+                <XIcon className="size-3" />
+              </button>
+            </span>
+          )}
+          <div className="ml-auto flex justify-end" role="tablist" aria-label="Entry kind">
             <div className="inline-flex rounded-full bg-muted p-0.5">
               {TABS.map((t) => (
                 <button
@@ -228,6 +264,7 @@ function SelectedNodePanel({
                 </button>
               ))}
             </div>
+          </div>
           </div>
         }
         onDraftChange={setDraft}

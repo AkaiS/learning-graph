@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { loadLastArticle, saveLastArticle } from '@/lib/persistence'
-import { decideHistoryMode, formatRouteUrl, mergeRoute, parseRoute, resolvePopstate, sameRoute } from '@/lib/router'
+import { decideHistoryMode, formatRouteUrl, mergeRoute, parseRoute, readerSourceOf, resolvePopstate, sameRoute } from '@/lib/router'
 import type { HistoryMode, NavKind, RouteState } from '@/lib/router'
 
 export interface NavigateResult {
@@ -17,16 +17,12 @@ function createInitialSnapshot(phone: boolean): RouterSnapshot {
   const parsed = parseRoute(window.location.search, window.location.hash)
   let route = parsed
 
-  if (!parsed.article) {
-    const last = loadLastArticle()
-    if (last) {
-      route = { ...parsed, article: last }
-      const url = formatRouteUrl(route, phone, window.location.pathname)
-      window.history.replaceState(null, '', url)
-    }
-  } else {
-    saveLastArticle(parsed.article)
-  }
+  // A Web Source or preview is the page itself; only an empty reader reopens the last article.
+  const last = readerSourceOf(parsed) ? null : loadLastArticle()
+  if (last) {
+    route = { ...parsed, article: last }
+    window.history.replaceState(null, '', formatRouteUrl(route, phone, window.location.pathname))
+  } else if (parsed.article) { saveLastArticle(parsed.article) }
 
   return { route, navKind: 'init' }
 }
