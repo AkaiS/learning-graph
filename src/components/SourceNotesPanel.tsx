@@ -20,14 +20,13 @@ interface Props {
   onOpenPassage: (target: PassageTarget) => void
   // An unsaved page became a saved Web Source because a Note was written on it.
   onSaved: (webSourceId: string) => void
-  // Absent where the panel cannot be closed (the browser side panel).
-  onClose?: () => void
+  onClose: () => void
 }
 
 /**
  * "Notes on this page": every Note written on the open Web Source, each with its Judgment and
- * linked Concept Nodes, and a composer for a new one. Desktop shows it in the side panel, the
- * phone as a sheet above the tab bar, and the browser extension's side panel below its tab header.
+ * linked Concept Nodes, and a composer for a new one. Desktop shows it in the side panel, and the
+ * phone shows it as a sheet above the tab bar.
  */
 export function SourceNotesPanel({ source, activeDomainId, phone, onNotesChanged, onOpenPassage, onSaved, onClose }: Props) {
   const webSourceId = source.kind === 'web' ? source.id : null
@@ -70,11 +69,9 @@ export function SourceNotesPanel({ source, activeDomainId, phone, onNotesChanged
             {source.kind === 'unsaved' ? 'Not saved yet. Your first note saves the page.' : (ref?.title ?? 'Saved page')}
           </p>
         </div>
-        {onClose && (
-          <Button size="icon" variant="ghost" className={phone ? 'size-11' : 'size-8'} onClick={onClose} aria-label="Close notes on this page">
-            <XIcon />
-          </Button>
-        )}
+        <Button size="icon" variant="ghost" className={phone ? 'size-11' : 'size-8'} onClick={onClose} aria-label="Close notes on this page">
+          <XIcon />
+        </Button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">

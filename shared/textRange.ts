@@ -1,5 +1,5 @@
 // Finds a quoted passage in rendered article DOM. It names DOM shapes structurally instead of
-// using the DOM lib, so the server, the reader, and a browser extension all compile it.
+// using the DOM lib, so both the server and the reader compile it.
 import { formatMath, normalize } from './articleText.ts'
 
 export { normalize }

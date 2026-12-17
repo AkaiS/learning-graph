@@ -111,9 +111,6 @@ export const api = {
     domainId: string | null,
     autoResolveWikipedia = true,
   ) => request(GraphNode, '/nodes', json('POST', { term, x, y, articleTitle, domainId, autoResolveWikipedia })),
-  // A learner-named Concept Node with no Wikipedia lookup; the server picks a free spot in the graph.
-  createConcept: (term: string) =>
-    request(GraphNode, '/nodes', json('POST', { term, articleTitle: null, autoResolveWikipedia: false })),
   createDomain: (centerId: string) => request(Domain, '/domains', json('POST', { centerId })),
   deleteDomain: (id: string) => send(`/domains/${id}`, { method: 'DELETE' }),
   addDomainMember: (id: string, nodeId: string) =>
@@ -175,9 +172,6 @@ export const api = {
   listWebSourceNotes: (id: string) => request(z.array(NodeEntry), `/web-sources/${id}/notes`),
   createNote: (text: string, webSourceId: string | null, nodeIds: Array<string>, domainId?: string | null) =>
     request(NodeEntry, '/notes', json('POST', { text, webSourceId, nodeIds, domainId })),
-  linkNote: (noteId: string, nodeId: string) => request(NodeEntry, `/notes/${noteId}/nodes/${nodeId}`, { method: 'PUT' }),
-  unlinkNote: (noteId: string, nodeId: string) =>
-    request(NodeEntry, `/notes/${noteId}/nodes/${nodeId}`, { method: 'DELETE' }),
   // Saves the previewed page and writes the first Note on it in one request. A stale `previewId`
   // fails with 409 instead of saving a different edition.
   captureNote: (input: { url: string; previewId?: string; text: string; nodeIds: Array<string>; domainId?: string | null }) =>

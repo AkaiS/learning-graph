@@ -1,5 +1,4 @@
-import { createContext, use, useEffect, useState } from 'react'
-import { api } from '@/api'
+import { createContext, use } from 'react'
 import type { GraphNode } from '@/api'
 
 /**
@@ -37,36 +36,4 @@ export function orderConcepts(catalog: Pick<ConceptCatalog, 'nodes' | 'activeDom
   const others = rest.filter((n) => !catalog.activeDomainMemberIds.has(n.id)).sort(byTerm)
   const exact = !!needle && catalog.nodes.some((n) => n.term.trim().toLowerCase() === needle)
   return { nodes: [...linkedNodes, ...inDomain, ...others], canCreate: !!needle && !exact }
-}
-
-/**
- * A ConceptCatalog for a root that has no graph state of its own (the browser side panel):
- * every Concept Node from GET /api/graph, reloaded when `reloadKey` changes, with no active Domain.
- */
-export function useStandaloneConceptCatalog(reloadKey: number): ConceptCatalog {
-  const [nodes, setNodes] = useState<Array<GraphNode>>([])
-  const [noDomain] = useState<ReadonlySet<string>>(() => new Set())
-
-  useEffect(() => {
-    let live = true
-    api
-      .getGraph()
-      .then((graph) => {
-        if (live) { setNodes(graph.nodes) }
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [reloadKey])
-
-  return {
-    nodes,
-    activeDomainMemberIds: noDomain,
-    createConcept: async (term: string) => {
-      const node = await api.createConcept(term)
-      setNodes((ns) => [...ns, node])
-      return node
-    },
-  }
 }

@@ -6,18 +6,13 @@ import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import type { ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../shared/errorMessage'
 
-// Where a Note is anchored: a saved Web Source, or a page not saved yet. `key` names the page
-// while it is unsaved. A reader preview (`previewUrl` set) is saved together with its first Note
-// in one request; the side panel's tab is saved first by `save()`, from its live DOM.
-export type NoteSource =
-  | { kind: 'web'; id: string }
-  | { kind: 'unsaved'; key: string; save: () => Promise<string>; previewUrl?: string }
+// Where a Note is anchored: a saved Web Source, or an unsaved reader preview saved together
+// with its first Note in one request.
+export type NoteSource = { kind: 'web'; id: string } | { kind: 'unsaved'; key: string; previewUrl: string }
 
 export function noteSourceOf(source: ReaderSource | null): NoteSource | null {
   if (source?.kind === 'web') { return { kind: 'web', id: source.id } }
-  if (source?.kind === 'preview') {
-    return { kind: 'unsaved', key: source.url, save: () => savePreview(source.url), previewUrl: source.url }
-  }
+  if (source?.kind === 'preview') { return { kind: 'unsaved', key: source.url, previewUrl: source.url } }
   return null
 }
 
@@ -83,13 +78,12 @@ async function writeNote(
   nodeIds: Array<string>,
   domainId: string | null,
 ): Promise<{ note: NodeEntry; webSourceId: string }> {
-  if (source.kind === 'unsaved' && source.previewUrl) {
+  if (source.kind === 'unsaved') {
     const url = source.previewUrl
     const saved = await api.captureNote({ url, previewId: shownPreviewId(url), text, nodeIds, domainId })
     return { note: saved.note, webSourceId: saved.source.id }
   }
-  const webSourceId = source.kind === 'web' ? source.id : await source.save()
-  return { note: await api.createNote(text, webSourceId, nodeIds, domainId), webSourceId }
+  return { note: await api.createNote(text, source.id, nodeIds, domainId), webSourceId: source.id }
 }
 
 /** Replaces the Concept Nodes a Note is linked to. Note text and judgment stay as they are. */
