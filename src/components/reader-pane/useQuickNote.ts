@@ -4,7 +4,7 @@ import { VERDICTS } from '@/components/Judgment'
 import type { QuickNoteTarget } from '@/components/QuickNoteComposer'
 import type { MobileReaderConfig } from '@/components/ReaderPane'
 import { saveQuickNote } from '@/hooks/useNodeEntries'
-import { isElement } from '@/components/reader-pane/passageHighlight'
+import { isElement } from '@/lib/utils'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
 import { errorMessage } from '../../../shared/errorMessage'
 

@@ -1,8 +1,5 @@
+import { isElement } from '@/lib/utils'
 import { formatMath, normalize } from '../../../shared/articleText'
-
-export function isElement(node: EventTarget | null): node is Element {
-  return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
-}
 
 function isText(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE

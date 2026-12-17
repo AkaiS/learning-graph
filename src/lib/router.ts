@@ -5,6 +5,9 @@ export type GraphView = 'edges' | 'prerequisites'
 export type PhoneScreen = 'reader' | 'graph' | 'panel'
 export type NavKind = 'init' | 'push' | 'replace' | 'pop'
 export type HistoryMode = 'auto' | 'push' | 'replace'
+// Desktop shows either the reading workspace or the Socratic tutor workspace (param `mode`).
+// Phone has no tutor: its routes are always `workspace` and its URLs never carry `mode`.
+export type AppMode = 'workspace' | 'tutor'
 
 export interface ChallengeRef {
   targetKind: 'node' | 'edge'
@@ -12,6 +15,7 @@ export interface ChallengeRef {
 }
 
 export interface RouteState {
+  mode: AppMode
   screen: PhoneScreen
   article: string | null
   selectedId: string | null
@@ -39,6 +43,7 @@ export function sameChallenge(a: ChallengeRef | null, b: ChallengeRef | null): b
 
 export function sameRoute(a: RouteState, b: RouteState): boolean {
   return (
+    a.mode === b.mode &&
     a.screen === b.screen &&
     a.article === b.article &&
     a.selectedId === b.selectedId &&
@@ -67,8 +72,9 @@ export function parseRoute(search: string, hash: string): RouteState {
   const article = params.get('article')?.trim() || null
   const selectedId = params.get('node')?.trim() || null
   const selectedEdgeId = params.get('edge')?.trim() || null
-  const rawTab = params.get('tab')
-  const challenge = parseChallenge(params.get('challenge'))
+  const mode: AppMode = params.get('mode') === 'tutor' ? 'tutor' : 'workspace'
+  const rawTab = mode === 'tutor' ? null : params.get('tab')
+  const challenge = mode === 'tutor' ? null : parseChallenge(params.get('challenge'))
   const bottomTab: BottomTab =
     challenge !== null
       ? 'practice'
@@ -82,6 +88,7 @@ export function parseRoute(search: string, hash: string): RouteState {
   const writing: EntryKind | null =
     selectedId && (rawWrite === 'notes' || rawWrite === 'questions') ? rawWrite : null
   return {
+    mode,
     screen,
     article,
     selectedId,
@@ -96,6 +103,7 @@ export function parseRoute(search: string, hash: string): RouteState {
 
 export function formatRouteUrl(route: RouteState, phone: boolean, pathname = '/'): string {
   const params = new URLSearchParams()
+  if (route.mode === 'tutor' && !phone) { params.set('mode', 'tutor') }
   if (route.article) { params.set('article', route.article) }
   if (route.selectedId) { params.set('node', route.selectedId) }
   if (route.selectedEdgeId) { params.set('edge', route.selectedEdgeId) }
@@ -114,12 +122,22 @@ export function formatRouteUrl(route: RouteState, phone: boolean, pathname = '/'
   return `${pathname}${query}${hash}`
 }
 
+// Phone has no tutor, so a phone route is always `workspace`.
+export function forLayout(route: RouteState, phone: boolean): RouteState {
+  return phone && route.mode !== 'workspace' ? { ...route, mode: 'workspace' } : route
+}
+
 export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteState {
   const next: RouteState = { ...prev, ...patch }
+  // Practice opens in the workspace, so the tutor never carries it.
+  if (next.mode === 'tutor') {
+    next.bottomTab = 'selection'
+  }
   if (next.bottomTab !== 'practice') {
     next.challenge = null
   }
-  if (next.selectedId !== prev.selectedId && !('writing' in patch)) {
+  // The notes/questions pager belongs to a selected concept.
+  if (!next.selectedId || (next.selectedId !== prev.selectedId && !('writing' in patch))) {
     next.writing = null
   }
   if (!next.writing) {
@@ -136,6 +154,7 @@ export function decideHistoryMode(
 ): 'push' | 'replace' {
   if (explicit === 'push' || explicit === 'replace') { return explicit }
   if (sameRoute(prev, next)) { return 'replace' }
+  if (!phone && prev.mode !== next.mode) { return 'push' }
 
   const articleSwitched = prev.article !== null && next.article !== null && prev.article !== next.article
   if (articleSwitched) { return 'push' }
@@ -158,10 +177,15 @@ export function resolvePopstate(
   phone: boolean,
 ): PopstateResolution {
   if (!phone) {
-    const merged: RouteState = {
-      ...current,
+    // The desktop Practice popover is open exactly when the route says `practice`, so it
+    // follows the popped entry; the other tabs are side-panel state and stay as they are.
+    const practiceChanged = popped.bottomTab === 'practice' || current.bottomTab === 'practice'
+    const merged = mergeRoute(current, {
+      mode: popped.mode,
       article: popped.article,
-    }
+      bottomTab: practiceChanged ? popped.bottomTab : current.bottomTab,
+      challenge: popped.challenge,
+    })
     return {
       route: merged,
       needsUrlSync: !sameRoute(merged, popped),
@@ -172,6 +196,7 @@ export function resolvePopstate(
   const challengeChanged = !sameChallenge(current.challenge, popped.challenge)
   const merged: RouteState = {
     ...current,
+    mode: 'workspace',
     article: popped.article,
     challenge: popped.challenge,
   }
