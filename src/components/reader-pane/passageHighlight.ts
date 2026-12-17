@@ -1,11 +1,8 @@
 import type { SourcePassage } from '@/api'
+import { isElement } from '@/lib/utils'
 import { findTextRange } from '../../../shared/textRange'
 
 const VERIFIED_ATTR = 'data-lg-verified'
-
-export function isElement(node: EventTarget | null): node is Element {
-  return node !== null && 'nodeType' in node && node.nodeType === Node.ELEMENT_NODE
-}
 
 const hasHighlights = () => 'highlights' in CSS
 

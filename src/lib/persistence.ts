@@ -1,3 +1,5 @@
+import type { ReferenceTab } from './tutorModel.ts'
+
 const SCROLL_KEY = 'lg:articleScrolls'
 const VIEWPORT_KEY = 'lg:graphViewports'
 const DRAFT_PREFIX = 'lg:draft:'
@@ -5,6 +7,7 @@ const QUICK_NOTE_OPEN_KEY = 'lg:ui:quickNoteOpen'
 const QUICK_NOTE_TARGET_KEY = 'lg:ui:quickNoteTarget'
 const NODE_PANEL_TAB_KEY = 'lg:ui:nodePanelTab'
 const VERIFIED_HIGHLIGHTS_KEY = 'lg:ui:verifiedHighlights'
+const TUTOR_LAYOUT_KEY = 'lg:ui:tutorLayout'
 export const DOMAIN_KEY = 'learning-graph.domain'
 export const LAST_ARTICLE_KEY = 'lg:lastArticle'
 
@@ -151,6 +154,30 @@ export function loadNodePanelTabs(): StoredNodePanelTabs {
 
 export function saveNodePanelTabs(state: StoredNodePanelTabs): void {
   writeLocal(NODE_PANEL_TAB_KEY, JSON.stringify(state))
+}
+
+// The tutor workspace's reference sidebar: open tab, width and whether it is open.
+export interface StoredTutorLayout {
+  tab?: ReferenceTab
+  sideWidth?: number
+  sideOpen?: boolean
+}
+
+export function loadTutorLayout(): StoredTutorLayout {
+  const obj = parseStoredObject(readLocal(TUTOR_LAYOUT_KEY))
+  if (!obj) { return {} }
+  const tab = 'tab' in obj ? obj.tab : undefined
+  const sideWidth = 'sideWidth' in obj ? obj.sideWidth : undefined
+  const sideOpen = 'sideOpen' in obj ? obj.sideOpen : undefined
+  return {
+    tab: tab === 'toolkit' || tab === 'articles' ? tab : undefined,
+    sideWidth: isFiniteNumber(sideWidth) ? sideWidth : undefined,
+    sideOpen: typeof sideOpen === 'boolean' ? sideOpen : undefined,
+  }
+}
+
+export function saveTutorLayout(layout: Required<StoredTutorLayout>): void {
+  writeLocal(TUTOR_LAYOUT_KEY, JSON.stringify(layout))
 }
 
 export function loadArticleScroll(title: string): number {

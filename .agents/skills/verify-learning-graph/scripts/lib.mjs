@@ -45,6 +45,7 @@ export async function session(run, feature, pageOptions = {}) {
       if (!res.ok) { throw new Error(`${method} ${route}: ${res.status} ${await res.text()}`) }
       return res.status === 204 ? null : res.json()
     },
+    assertViewportLocked: (selectors) => assertViewportLocked(page, selectors),
     async close(ok) {
       log.push(ok ? 'RESULT pass' : 'RESULT fail')
       fs.writeFileSync(path.join(dir, 'journey.log'), log.join('\n') + '\n')
@@ -55,4 +56,35 @@ export async function session(run, feature, pageOptions = {}) {
 
 export function expect(cond, msg) {
   if (!cond) { throw new Error(`expectation failed: ${msg}`) }
+}
+
+// The page fits the viewport without scrolling, and each selector's first match is visible,
+// has a size, and lies inside the viewport (1px tolerance for subpixel layout).
+export async function assertViewportLocked(page, selectors = []) {
+  const report = await page.evaluate((sels) => {
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const doc = document.documentElement
+    const problems = []
+    if (doc.scrollHeight > vh) { problems.push(`document scrollHeight ${doc.scrollHeight} > innerHeight ${vh}`) }
+    if (doc.scrollWidth > vw) { problems.push(`document scrollWidth ${doc.scrollWidth} > innerWidth ${vw}`) }
+    for (const sel of sels) {
+      const el = document.querySelector(sel)
+      if (!el) { problems.push(`${sel}: not found`); continue }
+      const r = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      const rect = `rect x=${r.left} y=${r.top} w=${r.width} h=${r.height} (right=${r.right} bottom=${r.bottom})`
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+        problems.push(`${sel}: not visible (display=${style.display} visibility=${style.visibility} opacity=${style.opacity})`)
+      }
+      if (r.width <= 0 || r.height <= 0) { problems.push(`${sel}: empty size, ${rect}`) }
+      if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) {
+        problems.push(`${sel}: outside viewport, ${rect}`)
+      }
+    }
+    return { vw, vh, problems }
+  }, selectors)
+  if (report.problems.length > 0) {
+    throw new Error(`viewport not locked at ${report.vw}x${report.vh}:\n  ${report.problems.join('\n  ')}`)
+  }
 }

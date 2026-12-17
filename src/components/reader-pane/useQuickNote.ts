@@ -6,7 +6,7 @@ import type { MobileReaderConfig } from '@/components/ReaderPane'
 import { saveQuickNote } from '@/hooks/useNodeEntries'
 import { saveSourceNote } from '@/hooks/useSourceNotes'
 import type { NoteSource } from '@/hooks/useSourceNotes'
-import { isElement } from '@/components/reader-pane/passageHighlight'
+import { isElement } from '@/lib/utils'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
 import { errorMessage } from '../../../shared/errorMessage'
 

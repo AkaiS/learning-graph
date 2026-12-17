@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { loadLastArticle, saveLastArticle } from '@/lib/persistence'
-import { decideHistoryMode, formatRouteUrl, mergeRoute, parseRoute, readerSourceOf, resolvePopstate, sameRoute } from '@/lib/router'
+import {
+  decideHistoryMode,
+  formatRouteUrl,
+  forLayout,
+  mergeRoute,
+  parseRoute,
+  readerSourceOf,
+  resolvePopstate,
+  sameRoute,
+} from '@/lib/router'
 import type { HistoryMode, NavKind, RouteState } from '@/lib/router'
 
 export interface NavigateResult {
@@ -15,13 +24,15 @@ export interface RouterSnapshot {
 
 function createInitialSnapshot(phone: boolean): RouterSnapshot {
   const parsed = parseRoute(window.location.search, window.location.hash)
-  let route = parsed
-
   const last = readerSourceOf(parsed) ? null : loadLastArticle()
-  if (last) {
-    route = { ...parsed, article: last }
+  const route = forLayout(last ? { ...parsed, article: last } : parsed, phone)
+
+  if (route !== parsed) {
     window.history.replaceState(null, '', formatRouteUrl(route, phone, window.location.pathname))
-  } else if (parsed.article) { saveLastArticle(parsed.article) }
+  }
+  if (route.article) {
+    saveLastArticle(route.article)
+  }
 
   return { route, navKind: 'init' }
 }
@@ -44,8 +55,10 @@ export function useAppRouter(phone: boolean) {
       explicitMode: HistoryMode = 'auto',
     ): NavigateResult => {
       const current = snapshotRef.current
-      const nextRoute =
-        typeof update === 'function' ? update(current.route) : mergeRoute(current.route, update)
+      const nextRoute = forLayout(
+        typeof update === 'function' ? update(current.route) : mergeRoute(current.route, update),
+        phoneRef.current,
+      )
 
       if (sameRoute(current.route, nextRoute) && explicitMode !== 'push') {
         return { route: current.route, mode: 'replace' }

@@ -17,6 +17,9 @@ export interface FileMetrics {
   isComponent: boolean
   isFeatureSubmodule: boolean
   isShallowWrapper: boolean
+  // querySelector(All) calls whose selector is `#` plus an unescaped dynamic id.
+  unsafeHashSelectors: number
+  bodyClassMutations: number
 }
 
 const STATEFUL_HOOKS = ['useState', 'useRef', 'useEffect', 'useLayoutEffect', 'useReducer'] as const
@@ -123,6 +126,20 @@ function stripCommentsAndStrings(source: string, keepStrings: boolean): string {
   return out
 }
 
+const HASH_TEMPLATE = /\bquerySelector(?:All)?\s*(?:<[^>()]*>)?\s*\(\s*`(#[^`]*)`/g
+const HASH_CONCAT = /\bquerySelector(?:All)?\s*(?:<[^>()]*>)?\s*\(\s*(['"])#[^'"\n]*\1\s*\+(?!\s*CSS\.escape\()/g
+const BODY_CLASS_MUTATION = /\bdocument\.body\.classList\.(?:add|remove|toggle)\s*\(/g
+
+// `#${id}` breaks on ids with CSS metacharacters; each interpolation must be CSS.escape(...).
+function countUnsafeHashSelectors(text: string): number {
+  let count = 0
+  for (const m of text.matchAll(HASH_TEMPLATE)) {
+    const interpolations = m[1].split('${').slice(1)
+    if (interpolations.some((rest) => !/^\s*CSS\.escape\(/.test(rest))) { count++ }
+  }
+  return count + (text.match(HASH_CONCAT)?.length ?? 0)
+}
+
 export function analyzeSource(rootDir: string, relPath: string, sourceText: string): FileMetrics {
   const noComments = stripCommentsAndStrings(sourceText, true)
   const codeOnly = stripCommentsAndStrings(sourceText, false)
@@ -184,6 +201,8 @@ export function analyzeSource(rootDir: string, relPath: string, sourceText: stri
     isComponent,
     isFeatureSubmodule,
     isShallowWrapper,
+    unsafeHashSelectors: countUnsafeHashSelectors(noComments),
+    bodyClassMutations: codeOnly.match(BODY_CLASS_MUTATION)?.length ?? 0,
   }
 }
 

@@ -1,5 +1,6 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { MessageSquareIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Domain, MatchingArticle, PracticeItem } from '@/api'
 import { WebSourcesPage } from '@/components/WebSourcesPage'
@@ -18,6 +19,8 @@ import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice
 import { PracticeButton } from '@/components/PracticeButton'
 import type { ChallengeTarget } from '@/components/Practice'
 import { ReaderPane } from '@/components/ReaderPane'
+import { TutorWorkspace } from '@/components/TutorWorkspace'
+import { Button } from '@/components/ui/button'
 import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { SourceNotesPanel } from '@/components/SourceNotesPanel'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
@@ -64,8 +67,9 @@ function Workspace() {
   const [definingEdgeId, setDefiningEdgeId] = useState<string | null>(null)
   // The node a phone edge is being drawn from (GraphPane's "Tap the node … points at").
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
-  // Desktop shows Practice in a popover from the reader's search row.
-  const [practiceOpen, setPracticeOpen] = useState(false)
+  // Desktop shows Practice in a popover from the reader's search row, open exactly when
+  // the route's tab is Practice, so Back, Forward and reload keep it in step with the URL.
+  const practiceOpen = !phone && route.mode === 'workspace' && bottomTab === 'practice'
   const pushedChallengeRef = useRef(false)
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
@@ -382,31 +386,27 @@ function Workspace() {
     onCloseChallenge: closeChallenge,
     onChallengeGraded: handleChallengeGraded,
     onRefresh: refreshPractice,
-    onSelectNode: (id: string) => {
-      setPracticeOpen(false)
-      selectNode(id)
-    },
-    onSelectEdge: (id: string) => {
-      setPracticeOpen(false)
-      selectEdge(id)
-    },
+    onSelectNode: selectNode,
+    onSelectEdge: selectEdge,
     onOpenPassage: openPassage,
     onChallengeOpen: setChallengeOpen,
   }
-  const practiceButton = phone ? null : (
+  const readerActions = phone ? null : (
+    <>
+      <Button variant="outline" size="sm" onClick={() => navigate({ mode: 'tutor' })}>
+        <MessageSquareIcon /> Tutor
+      </Button>
       <PracticeButton
         count={practiceCount}
         open={practiceOpen}
         onOpenChange={(open) => {
-          setPracticeOpen(open)
-          if (open) {
-            navigate({ bottomTab: 'practice' }, 'replace')
-            refreshPractice()
-          }
+          navigate({ bottomTab: open ? 'practice' : 'selection' }, 'replace')
+          if (open) { refreshPractice() }
         }}
         panel={practicePanelProps}
       />
-    )
+    </>
+  )
 
   const reader = (
     <div className="relative h-full">
@@ -437,7 +437,7 @@ function Workspace() {
         onToggleSourceNotes={() => navigate({ sourceNotes: !sourceNotesOpen })}
         phone={phone}
         brand={<AppBrand />}
-        topBarExtra={practiceButton}
+        topBarExtra={readerActions}
         mobile={
           phone
             ? {
@@ -711,6 +711,15 @@ function Workspace() {
               )}
             </>
           }
+        />
+      ) : route.mode === 'tutor' ? (
+        <TutorWorkspace
+          nodes={nodes}
+          onOpenGraph={() => navigate({ mode: 'workspace', bottomTab: 'selection' })}
+          onOpenPractice={() => {
+            navigate({ mode: 'workspace', bottomTab: 'practice' })
+            refreshPractice()
+          }}
         />
       ) : (
         <DesktopLayout {...layout} />
