@@ -226,3 +226,8 @@
 .react-flow[data-focus='node'][data-phone] .react-flow__edge:not(.edge-lit) .react-flow__edge-interaction {
   stroke-width: 12px;
 }
+
+/* Tutor workspace resize handles (src/components/tutor-workspace/useTutorWorkspace.ts):
+   keep the resize cursor and block text selection while a drag leaves the handle. */
+body.lg-resizing-x, body.lg-resizing-x * { cursor: col-resize !important; user-select: none !important; }
+body.lg-resizing-y, body.lg-resizing-y * { cursor: row-resize !important; user-select: none !important; }
