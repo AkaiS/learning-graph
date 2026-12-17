@@ -7,7 +7,7 @@ A personal study workspace where learners map concepts from Wikipedia into a gra
 ### Graph
 
 **Concept Node**:
-A single subject on the graph, anchored to one source article.
+A single subject on the graph, usually anchored to one Wikipedia source article. A Concept Node the learner names without picking an article has no Wikipedia article and is never bound to one automatically; Notes link to Concept Nodes many-to-many.
 _Avoid_: Concept, topic, item, page
 
 **Concept Edge**:
@@ -53,14 +53,26 @@ An indivisible, load-bearing clause inside a Source Claim that must be present f
 _Avoid_: Micro-nugget, nugget, facet, sub-fact, qualifier
 
 **Source Passage**:
-A verbatim span of text copied from a single paragraph of a source article, serving as the inspectable evidence for a Source Claim, Note Judgment, or answered question.
+A verbatim span of text copied from a single paragraph of a Wikipedia source article or a Web Source, serving as the inspectable evidence for a Source Claim, Note Judgment, or answered question.
 _Avoid_: Grounding span, passage, quote, snippet, citation, excerpt
 
 ### Learning Loop
 
 **Note**:
-An append-only statement the learner writes while reading to capture what they understand about a Concept Node in their own words; may span one or multiple ideas.
+An append-only statement the learner writes while reading to capture what they understand in their own words; may span one or multiple ideas. Its text never changes, but its links to Concept Nodes (zero or more) can. A Note written on a Web Source belongs to that Web Source; any other Note must link to at least one Concept Node.
 _Avoid_: Explanation, answer, entry, comment
+
+**Web Source**:
+A non-Wikipedia web page the learner saved to read and write Notes on, stored once per normalized URL as a sanitized copy whose paragraphs are numbered so Source Passages keep pointing at the same text. Notes on a Web Source are judged only against that Web Source.
+_Avoid_: Bookmark, link, clipping, external article
+
+**Unlinked Note**:
+A Note on a Web Source that links to no Concept Node yet.
+_Avoid_: Orphan note, loose note, inbox note
+
+**Matching Article**:
+A Wikipedia source article or Web Source that a Concept Node's Notes were written on, ranked by how many of those Notes have a correct Note Judgment backed by a Source Passage in it.
+_Avoid_: Related article, suggested source, reading list
 
 **Note Judgment**:
 A truthfulness check on a single Note or Concept Edge (correct, partially correct, incorrect, or not addressed), backed only by Source Passages with no prose justification.

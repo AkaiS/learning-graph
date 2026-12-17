@@ -9,7 +9,7 @@ import * as schema from './schema.ts'
 import { replayCard } from './mastery.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
-const dbPath = process.env.LG_DB_PATH ?? path.join(root, 'data', 'learning-graph.db')
+export const dbPath = process.env.LG_DB_PATH ?? path.join(root, 'data', 'learning-graph.db')
 fs.mkdirSync(path.dirname(dbPath), { recursive: true })
 
 const sqlite = new Database(dbPath)

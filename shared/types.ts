@@ -5,6 +5,7 @@ export const SourcePassage = z.object({
   sectionTitle: z.string(),
   paragraphId: z.string(),
   quote: z.string(),
+  webSourceId: z.optional(z.string()),
 })
 export type SourcePassage = z.infer<typeof SourcePassage>
 
@@ -44,6 +45,7 @@ export const GraphNode = z.object({
   createdAt: z.string(),
   understoodAt: z.nullable(z.string()),
   lastUnderstandingCheck: z.nullable(UnderstandingCheck),
+  autoResolveWikipedia: z.boolean(),
 })
 export type GraphNode = z.infer<typeof GraphNode>
 
@@ -78,9 +80,19 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswer>
 
 export type EntryKind = 'notes' | 'questions'
 
+export const WebCaptureMethod = z.enum(['browser_dom', 'server_fetch'])
+export type WebCaptureMethod = z.infer<typeof WebCaptureMethod>
+
+export const WebSourceRef = z.object({ id: z.string(), title: z.string(), siteName: z.nullable(z.string()) })
+export type WebSourceRef = z.infer<typeof WebSourceRef>
+
+// A Question has exactly one nodeId. A Note lists every linked Concept Node in nodeIds;
+// nodeId is the first of them, or null for an Unlinked Note.
 export const NodeEntry = z.object({
   id: z.string(),
-  nodeId: z.string(),
+  nodeId: z.nullable(z.string()),
+  nodeIds: z.array(z.string()),
+  webSource: z.nullable(WebSourceRef),
   text: z.string(),
   judgment: z.nullable(Judgment),
   answer: z.nullable(QuestionAnswer),
@@ -97,8 +109,60 @@ export const Article = z.object({
   canonicalUrl: z.string(),
   fetchedAt: z.string(),
   revision: z.nullable(z.number()),
+  webSourceId: z.optional(z.string()),
+  siteName: z.optional(z.nullable(z.string())),
 })
 export type Article = z.infer<typeof Article>
+
+export const WebSourceSummary = z.object({
+  id: z.string(),
+  url: z.string(),
+  title: z.string(),
+  siteName: z.nullable(z.string()),
+  byline: z.nullable(z.string()),
+  captureMethod: WebCaptureMethod,
+  capturedAt: z.string(),
+  noteCount: z.number(),
+  unlinkedNoteCount: z.number(),
+  linkedNodeIds: z.array(z.string()),
+})
+export type WebSourceSummary = z.infer<typeof WebSourceSummary>
+
+export const WebSourcePreview = z.object({
+  previewId: z.string(),
+  url: z.string(),
+  title: z.string(),
+  siteName: z.nullable(z.string()),
+  byline: z.nullable(z.string()),
+  html: z.string(),
+  fetchedAt: z.string(),
+})
+export type WebSourcePreview = z.infer<typeof WebSourcePreview>
+
+export const WebSourceCapture = z.object({
+  source: WebSourceSummary,
+  created: z.boolean(),
+  pageChanged: z.boolean(),
+})
+export type WebSourceCapture = z.infer<typeof WebSourceCapture>
+
+export const MatchingArticle = z.object({
+  kind: z.enum(['wikipedia', 'web']),
+  title: z.string(),
+  webSourceId: z.nullable(z.string()),
+  siteName: z.nullable(z.string()),
+  noteCount: z.number(),
+  verifiedNoteCount: z.number(),
+  firstVerifiedPassage: z.nullable(SourcePassage),
+})
+export type MatchingArticle = z.infer<typeof MatchingArticle>
+
+export const VerifiedPassage = z.object({
+  noteId: z.string(),
+  nodeIds: z.array(z.string()),
+  sourcePassage: SourcePassage,
+})
+export type VerifiedPassage = z.infer<typeof VerifiedPassage>
 
 export const MasteryStage = z.enum(['untested', 'recalled', 'articulated', 'applied'])
 export type MasteryStage = z.infer<typeof MasteryStage>

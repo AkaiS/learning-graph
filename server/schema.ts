@@ -1,4 +1,4 @@
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type {
   ChallengeMode,
   MasteryStage,
@@ -9,10 +9,13 @@ import type {
   SourcePassage,
   UnderstandingCheck,
   Verdict,
+  WebCaptureMethod,
 } from '../shared/types.ts'
+import type { SafeWebUrl } from '../shared/webUrl.ts'
 import type { DefaultSchedulerCard } from 'ts-fsrs'
 
-type JudgedSources = Array<{ title: string; revision: number | null }>
+export type JudgedSource = { title: string; revision: number | null; webSourceId?: string; contentHash?: string }
+type JudgedSources = Array<JudgedSource>
 
 export const nodes = sqliteTable('nodes', {
   id: text('id').primaryKey(),
@@ -23,6 +26,7 @@ export const nodes = sqliteTable('nodes', {
   createdAt: text('created_at').notNull(),
   understoodAt: text('understood_at'),
   lastUnderstandingCheck: text('last_understanding_check', { mode: 'json' }).$type<UnderstandingCheck>(),
+  autoResolveWikipedia: integer('auto_resolve_wikipedia', { mode: 'boolean' }).notNull().default(true),
 })
 
 export const edges = sqliteTable('edges', {
@@ -41,14 +45,49 @@ export const edges = sqliteTable('edges', {
   createdAt: text('created_at').notNull(),
 })
 
-export const notes = sqliteTable('notes', {
-  id: text('id').primaryKey(),
-  nodeId: text('node_id')
-    .notNull()
-    .references(() => nodes.id, { onDelete: 'cascade' }),
-  text: text('text').notNull(),
-  createdAt: text('created_at').notNull(),
-})
+export const webSources = sqliteTable(
+  'web_sources',
+  {
+    id: text('id').primaryKey(),
+    urlKey: text('url_key').notNull(),
+    url: text('url').$type<SafeWebUrl>().notNull(),
+    title: text('title').notNull(),
+    siteName: text('site_name'),
+    byline: text('byline'),
+    html: text('html').notNull(),
+    contentHash: text('content_hash').notNull(),
+    captureMethod: text('capture_method').notNull().$type<WebCaptureMethod>(),
+    capturedAt: text('captured_at').notNull(),
+  },
+  (t) => [uniqueIndex('web_sources_url_key').on(t.urlKey)],
+)
+
+// A Note needs a Web Source or at least one note_nodes row. SQLite CHECK cannot
+// query note_nodes, so the write routes in noteRoutes.ts and deleteNode() hold that rule.
+export const notes = sqliteTable(
+  'notes',
+  {
+    id: text('id').primaryKey(),
+    webSourceId: text('web_source_id').references(() => webSources.id, { onDelete: 'restrict' }),
+    text: text('text').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('notes_web_source_id').on(t.webSourceId)],
+)
+
+export const noteNodes = sqliteTable(
+  'note_nodes',
+  {
+    noteId: text('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    linkedAt: text('linked_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.noteId, t.nodeId] }), index('note_nodes_node_id').on(t.nodeId)],
+)
 
 export const questions = sqliteTable('questions', {
   id: text('id').primaryKey(),

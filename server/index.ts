@@ -1,23 +1,29 @@
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import { serve } from '@hono/node-server'
-import { and, asc, desc, eq, or } from 'drizzle-orm'
+import { and, asc, eq, or } from 'drizzle-orm'
 import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
 import { routePath } from 'hono/route'
 import { errorMessage } from '../shared/errorMessage.ts'
-import type { EntryKind, GraphEdge, Judgment, NodeEntry, QuestionAnswer } from '../shared/types.ts'
+import { freeSpotNear } from '../shared/graphPlacement.ts'
+import type { GraphEdge } from '../shared/types.ts'
 import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
-import { db } from './db.ts'
+import { db, dbPath } from './db.ts'
 import { deleteNode } from './deleteNode.ts'
+import { deleteJudgments, JudgmentTargetGoneError, latestJudgment, nodeHasNotes, runJudge, toQuestionEntry } from './entries.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { answerQuestion } from './answer.ts'
-import { checkNodeUnderstanding, invalidateCoverage, invalidateNode, prefetchSourceClaims, prefetchUnderstandingCheck } from './sourceClaims.ts'
-import { judge } from './judge.ts'
+import { checkNodeUnderstanding, invalidateNode, prefetchSourceClaims } from './sourceClaims.ts'
+import { loadSources } from './judge.ts'
+import { noteRoutes } from './noteRoutes.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
-import { articleOpens, edges, judgments, nodes, notes, questions } from './schema.ts'
-import { nodeArticle } from './sources.ts'
+import { allowedHostsFromEnv, loadCaptureToken, requestGuard } from './requestGuard.ts'
+import { articleOpens, edges, nodes, questions } from './schema.ts'
+import { nodeArticle, resolveNodeArticles } from './sources.ts'
+import { webSourceRoutes } from './webSourceRoutes.ts'
 import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
 
 const app = new Hono().basePath('/api')
@@ -29,6 +35,9 @@ app.use(async (c, next) => {
   const route = routePath(c, -1)
   trace.getActiveSpan()?.setAttribute('http.route', route).updateName(`${c.req.method} ${route}`)
 })
+
+const captureToken = loadCaptureToken(path.dirname(dbPath))
+app.use(requestGuard({ token: captureToken, allowedHosts: allowedHostsFromEnv() }))
 
 app.get('/graph', (c) =>
   c.json({
@@ -68,24 +77,34 @@ app.post('/nodes', async (c) => {
     x?: number
     y?: number
     domainId?: string | null
+    autoResolveWikipedia?: boolean
   }>()
   const term = body.term?.trim()
   if (!term) { return c.json({ error: 'term is required' }, 400) }
+  const spot = typeof body.x === 'number' && typeof body.y === 'number' ? { x: body.x, y: body.y } : placeNewNode()
   const row = {
     id: randomUUID(),
     term,
     articleTitle: body.articleTitle?.trim() || null,
-    x: body.x ?? 0,
-    y: body.y ?? 0,
+    ...spot,
     createdAt: now(),
     understoodAt: null,
     lastUnderstandingCheck: null,
+    autoResolveWikipedia: body.autoResolveWikipedia !== false,
   }
   db.insert(nodes).values(row).run()
   if (body.domainId) { addMember(body.domainId, row.id) }
   if (row.articleTitle) { prefetchSourceClaims(row.id, body.domainId ?? null) }
   return c.json(row, 201)
 })
+
+function placeNewNode() {
+  const all = db.select({ x: nodes.x, y: nodes.y }).from(nodes).all()
+  const center = all.length === 0
+    ? { x: 0, y: 0 }
+    : { x: all.reduce((sum, n) => sum + n.x, 0) / all.length, y: all.reduce((sum, n) => sum + n.y, 0) / all.length }
+  return freeSpotNear(center, all)
+}
 
 app.patch('/nodes/:id', async (c) => {
   const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
@@ -94,6 +113,8 @@ app.patch('/nodes/:id', async (c) => {
   if (body.articleTitle !== undefined) {
     set.articleTitle = body.articleTitle?.trim() || null
     set.lastUnderstandingCheck = null
+    // Choosing an article by hand turns Wikipedia lookup back on for a learner-named concept.
+    if (set.articleTitle) { set.autoResolveWikipedia = true }
   }
   if (typeof body.x === 'number') { set.x = body.x }
   if (typeof body.y === 'number') { set.y = body.y }
@@ -108,8 +129,7 @@ app.patch('/nodes/:id', async (c) => {
 
 app.put('/nodes/:id/understood', (c) => {
   const id = c.req.param('id')
-  const own = db.select({ id: notes.id }).from(notes).where(eq(notes.nodeId, id)).get()
-  if (!own) { return c.json({ error: 'Write a note before marking this node understood' }, 400) }
+  if (!nodeHasNotes(id)) { return c.json({ error: 'Write a note before marking this node understood' }, 400) }
   const row = db
     .update(nodes)
     .set({ understoodAt: now(), lastUnderstandingCheck: null })
@@ -161,50 +181,6 @@ app.delete('/nodes/:id', (c) => {
   invalidateNode(id)
   return c.body(null, 204)
 })
-
-type TargetKind = 'note' | 'edge'
-
-function latestJudgment(kind: TargetKind, targetId: string): Judgment | null {
-  const row = db
-    .select()
-    .from(judgments)
-    .where(and(eq(judgments.targetKind, kind), eq(judgments.targetId, targetId)))
-    .orderBy(desc(judgments.createdAt))
-    .get()
-  return row
-    ? {
-        id: row.id,
-        verdict: row.verdict,
-        sourcePassages: row.sourcePassages,
-        claim: row.claim,
-        createdAt: row.createdAt,
-      }
-    : null
-}
-
-function deleteJudgments(kind: TargetKind, targetId: string) {
-  db.delete(judgments)
-    .where(and(eq(judgments.targetKind, kind), eq(judgments.targetId, targetId)))
-    .run()
-}
-
-async function runJudge(kind: TargetKind, targetId: string, claim: string, context: string, titles: Array<string>) {
-  const result = await judge(claim, context, titles)
-  db.insert(judgments)
-    .values({
-      id: randomUUID(),
-      targetKind: kind,
-      targetId,
-      claim,
-      verdict: result.verdict,
-      sourcePassages: result.sourcePassages,
-      sources: result.sources,
-      model: result.model,
-      createdAt: now(),
-    })
-    .run()
-  return latestJudgment(kind, targetId)
-}
 
 function toEdge(row: typeof edges.$inferSelect): GraphEdge {
   const { dismissed: _dismissed, ...edge } = row
@@ -269,7 +245,7 @@ app.delete('/edges/:id', (c) => {
   const row = db.select().from(edges).where(eq(edges.id, id)).get()
   if (row?.origin === 'wikipedia') { db.update(edges).set({ dismissed: true }).where(eq(edges.id, id)).run() }
   else { db.delete(edges).where(eq(edges.id, id)).run() }
-  deleteJudgments('edge', id)
+  deleteJudgments('edge', [id])
   return c.body(null, 204)
 })
 
@@ -283,22 +259,10 @@ app.post('/edges/:id/judge', async (c) => {
   try {
     const titles = [await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]
     const context = `The statement describes how "${source.term}" relates to "${target.term}" (an arrow from ${source.term} to ${target.term}).`
-    return c.json(await runJudge('edge', edge.id, edge.description, context, titles.filter((t): t is string => !!t)))
+    const sources = await loadSources(titles.filter((t): t is string => !!t))
+    return c.json(await runJudge('edge', edge.id, edge.description, context, sources))
   } catch (error) {
-    return c.json({ error: errorMessage(error) }, 502)
-  }
-})
-
-app.post('/notes/:id/judge', async (c) => {
-  const entry = db.select().from(notes).where(eq(notes.id, c.req.param('id'))).get()
-  if (!entry) { return c.json({ error: 'not found' }, 404) }
-  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
-  if (!node) { return c.json({ error: 'Node not found' }, 404) }
-  try {
-    const title = await nodeArticle(node)
-    const context = `The statement is the learner's note about the concept "${node.term}".`
-    return c.json(await runJudge('note', entry.id, entry.text, context, title ? [title] : []))
-  } catch (error) {
+    if (error instanceof JudgmentTargetGoneError) { return c.json({ error: error.message }, 404) }
     return c.json({ error: errorMessage(error) }, 502)
   }
 })
@@ -317,7 +281,7 @@ app.post('/questions/:id/answer', async (c) => {
       .where(eq(questions.id, entry.id))
       .returning()
       .get()
-    return c.json(toEntry('questions', row).answer)
+    return c.json(toQuestionEntry(row).answer)
   } catch (error) {
     return c.json({ error: errorMessage(error) }, 502)
   }
@@ -342,12 +306,7 @@ app.patch('/prerequisites/:id', async (c) => {
 
 app.post('/edges/suggest', async (c) => {
   const all = db.select().from(nodes).all()
-  for (const n of all.filter((n) => !n.articleTitle)) {
-    const [top] = await searchTitles(n.term).catch(() => [])
-    if (!top) { continue }
-    n.articleTitle = top.title
-    db.update(nodes).set({ articleTitle: top.title }).where(eq(nodes.id, n.id)).run()
-  }
+  await resolveNodeArticles(all)
   const byTitle = new Map<string, { id: string; articleTitle: string }>()
   for (const n of all) {
     if (n.articleTitle) { byTitle.set(displayTitle(n.articleTitle), { id: n.id, articleTitle: n.articleTitle }) }
@@ -386,75 +345,35 @@ app.post('/edges/suggest', async (c) => {
   return c.json({ edges: created, nodes: db.select().from(nodes).all() })
 })
 
-function toEntry(kind: EntryKind, row: typeof notes.$inferSelect | typeof questions.$inferSelect): NodeEntry {
-  const judgment = kind === 'notes' ? latestJudgment('note', row.id) : null
-  const answer: QuestionAnswer | null =
-    'answeredAt' in row && row.answeredAt
-      ? { text: row.answer, sourcePassages: row.answerSourcePassages ?? [], answeredAt: row.answeredAt }
-      : null
-  return { id: row.id, nodeId: row.nodeId, text: row.text, judgment, answer, createdAt: row.createdAt }
-}
+app.get('/nodes/:id/questions', (c) => {
+  const rows = db
+    .select()
+    .from(questions)
+    .where(eq(questions.nodeId, c.req.param('id')))
+    .orderBy(asc(questions.createdAt))
+    .all()
+  return c.json(rows.map(toQuestionEntry))
+})
 
-function registerEntryRoutes(kind: EntryKind, table: typeof notes | typeof questions) {
-  app.get(`/nodes/:id/${kind}`, (c) => {
-    const nodeId = c.req.param('id')
-    const rows = db
-      .select()
-      .from(table)
-      .where(eq(table.nodeId, nodeId))
-      .orderBy(asc(table.createdAt))
-      .all()
-    if (kind === 'notes') {
-      prefetchSourceClaims(nodeId, c.req.query('domainId') || null)
-    }
-    return c.json(rows.map((r) => toEntry(kind, r)))
-  })
+app.post('/nodes/:id/questions', async (c) => {
+  const body = await c.req.json<{ text?: string }>()
+  const text = body.text?.trim()
+  if (!text) { return c.json({ error: 'text is required' }, 400) }
+  const row = db
+    .insert(questions)
+    .values({ id: randomUUID(), nodeId: c.req.param('id'), text, createdAt: now() })
+    .returning()
+    .get()
+  return c.json(toQuestionEntry(row), 201)
+})
 
-  app.post(`/nodes/:id/${kind}`, async (c) => {
-    const body = await c.req.json<{ text?: string; domainId?: string | null }>()
-    const text = body.text?.trim()
-    if (!text) { return c.json({ error: 'text is required' }, 400) }
-    const row = db
-      .insert(table)
-      .values({
-        id: randomUUID(),
-        nodeId: c.req.param('id'),
-        text,
-        createdAt: now(),
-      })
-      .returning()
-      .get()
-    if (kind === 'notes') {
-      invalidateCoverage(row.nodeId)
-      prefetchUnderstandingCheck(row.nodeId, body.domainId ?? null)
-    }
-    return c.json(toEntry(kind, row), 201)
-  })
+app.delete('/questions/:id', (c) => {
+  db.delete(questions).where(eq(questions.id, c.req.param('id'))).run()
+  return c.body(null, 204)
+})
 
-  app.delete(`/${kind}/:id`, (c) => {
-    const id = c.req.param('id')
-    const existing = kind === 'notes' ? db.select({ nodeId: table.nodeId }).from(table).where(eq(table.id, id)).get() : null
-    db.delete(table).where(eq(table.id, id)).run()
-    if (kind === 'notes') {
-      deleteJudgments('note', id)
-      if (existing) {
-        invalidateCoverage(existing.nodeId)
-        const remaining = db
-          .select({ id: table.id })
-          .from(table)
-          .where(eq(table.nodeId, existing.nodeId))
-          .get()
-        if (!remaining) {
-          db.update(nodes).set({ lastUnderstandingCheck: null }).where(eq(nodes.id, existing.nodeId)).run()
-        }
-      }
-    }
-    return c.body(null, 204)
-  })
-}
-
-registerEntryRoutes('notes', notes)
-registerEntryRoutes('questions', questions)
+app.route('/', noteRoutes)
+app.route('/', webSourceRoutes)
 
 app.get('/search', async (c) => {
   const q = c.req.query('q')?.trim()

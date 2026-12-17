@@ -20,7 +20,8 @@ import { db } from './db.ts'
 import { applyResult, nextChallenge, toMastery } from './mastery.ts'
 import type { MasteryRow } from './mastery.ts'
 import { prerequisiteDepth } from './prerequisite.ts'
-import { articleOpens, challenges, edges, judgments, mastery, nodes, notes } from './schema.ts'
+import { nodeNotes } from './entries.ts'
+import { articleOpens, challenges, edges, judgments, mastery, noteNodes, nodes, notes } from './schema.ts'
 import { nodeArticle } from './sources.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -46,7 +47,11 @@ function masteryRows(): Map<string, MasteryRow> {
 function buildPractice(now = new Date()): Practice {
   const allNodes = db.select().from(nodes).all()
   const allEdges = db.select().from(edges).where(eq(edges.dismissed, false)).all()
-  const allNotes = db.select().from(notes).all()
+  const allNotes = db
+    .select({ nodeId: noteNodes.nodeId, id: notes.id, text: notes.text })
+    .from(noteNodes)
+    .innerJoin(notes, eq(notes.id, noteNodes.noteId))
+    .all()
   const verdicts = latestVerdicts()
   const rows = masteryRows()
   const opened = new Set(db.select().from(articleOpens).all().map((o) => o.title))
@@ -152,7 +157,7 @@ async function loadSubject(kind: PracticeTargetKind, id: string): Promise<Challe
   if (kind === 'node') {
     const node = db.select().from(nodes).where(eq(nodes.id, id)).get()
     if (!node) { return 'Node not found' }
-    const own = db.select().from(notes).where(eq(notes.nodeId, id)).all()
+    const own = nodeNotes(id)
     if (own.length === 0) { return 'Write a note for this node before practicing it' }
     const article = await nodeArticle(node)
     return {

@@ -1,0 +1,509 @@
+import { randomUUID } from 'node:crypto'
+import { asc, desc, eq, inArray, or } from 'drizzle-orm'
+import type {
+  Article,
+  MatchingArticle,
+  SourcePassage,
+  VerifiedPassage,
+  WebCaptureMethod,
+  WebSourceCapture,
+  WebSourcePreview,
+  WebSourceSummary,
+} from '../shared/types.ts'
+import { extractWikipediaTitle, normalizeUrl, toSafeWebUrl } from '../shared/webUrl.ts'
+import type { SafeWebUrl } from '../shared/webUrl.ts'
+import { displayTitle } from './articleLinks.ts'
+import { articleParagraphs } from './articleText.ts'
+import { db } from './db.ts'
+import { deleteJudgments, latestJudgment, linkedNodeIds, nodeNotes } from './entries.ts'
+import type { Source } from './judge.ts'
+import { nodes, noteNodes, notes, webSources } from './schema.ts'
+import { sqlLike } from './sqlLike.ts'
+import { extractWebArticle } from './webCapture.ts'
+import type { WebArticle } from './webCapture.ts'
+import { fetchPage } from './webFetch.ts'
+
+type WebSourceRow = typeof webSources.$inferSelect
+
+/** A bad URL, or a Wikipedia URL that belongs in the Wikipedia reader. The route answers 400. */
+export class WebSourceInputError extends Error {
+  readonly wikipediaTitle: string | null
+
+  constructor(message: string, wikipediaTitle: string | null = null) {
+    super(message)
+    this.wikipediaTitle = wikipediaTitle
+  }
+}
+
+export interface WebSourceDeps {
+  fetchPage: typeof fetchPage
+}
+
+/** A preview that expired or was evicted, so saving it could store a different edition. The route answers 409. */
+export class WebSourceConflictError extends Error {}
+
+/** A Concept Node named in the request does not exist. The route answers 404. */
+export class WebSourceNotFoundError extends Error {}
+
+const defaultDeps: WebSourceDeps = { fetchPage }
+
+function urlKeyOf(url: string): string {
+  let key: string
+  try {
+    key = normalizeUrl(url)
+  } catch (error) {
+    throw new WebSourceInputError(error instanceof Error ? error.message : String(error))
+  }
+  const wikipediaTitle = extractWikipediaTitle(url)
+  if (wikipediaTitle) { throw new WebSourceInputError('Open Wikipedia articles in the Wikipedia reader', wikipediaTitle) }
+  return key
+}
+
+interface SourceNoteStats {
+  noteCount: number
+  unlinkedNoteCount: number
+  linkedNodeIds: Array<string>
+}
+
+function sourceNoteStats(ids: Array<string>): Map<string, SourceNoteStats> {
+  if (ids.length === 0) { return new Map() }
+  const sourceNotes = db
+    .select({ id: notes.id, webSourceId: notes.webSourceId })
+    .from(notes)
+    .where(inArray(notes.webSourceId, ids))
+    .all()
+  const noteIds = sourceNotes.map((n) => n.id)
+  const links = noteIds.length
+    ? db.select({ noteId: noteNodes.noteId, nodeId: noteNodes.nodeId }).from(noteNodes).where(inArray(noteNodes.noteId, noteIds)).all()
+    : []
+  const nodesByNote = new Map<string, Array<string>>()
+  for (const link of links) {
+    const list = nodesByNote.get(link.noteId) ?? []
+    list.push(link.nodeId)
+    nodesByNote.set(link.noteId, list)
+  }
+  const bySource = new Map<string, { noteCount: number; unlinkedNoteCount: number; nodeSet: Set<string> }>()
+  for (const n of sourceNotes) {
+    const sid = n.webSourceId ?? ''
+    const entry = bySource.get(sid) ?? { noteCount: 0, unlinkedNoteCount: 0, nodeSet: new Set() }
+    entry.noteCount++
+    const linked = nodesByNote.get(n.id) ?? []
+    if (linked.length === 0) { entry.unlinkedNoteCount++ }
+    for (const nodeId of linked) { entry.nodeSet.add(nodeId) }
+    bySource.set(sid, entry)
+  }
+  return new Map(
+    [...bySource.entries()].map(([sid, s]) => [
+      sid,
+      { noteCount: s.noteCount, unlinkedNoteCount: s.unlinkedNoteCount, linkedNodeIds: [...s.nodeSet] },
+    ]),
+  )
+}
+
+function toSummaries(rows: Array<Omit<WebSourceRow, 'html'>>): Array<WebSourceSummary> {
+  const stats = sourceNoteStats(rows.map((r) => r.id))
+  return rows.map((r) => {
+    const s = stats.get(r.id)
+    return {
+      id: r.id,
+      url: r.url,
+      title: r.title,
+      siteName: r.siteName,
+      byline: r.byline,
+      captureMethod: r.captureMethod,
+      capturedAt: r.capturedAt,
+      noteCount: s?.noteCount ?? 0,
+      unlinkedNoteCount: s?.unlinkedNoteCount ?? 0,
+      linkedNodeIds: s?.linkedNodeIds ?? [],
+    }
+  })
+}
+
+const summaryColumns = {
+  id: webSources.id,
+  urlKey: webSources.urlKey,
+  url: webSources.url,
+  title: webSources.title,
+  siteName: webSources.siteName,
+  byline: webSources.byline,
+  contentHash: webSources.contentHash,
+  captureMethod: webSources.captureMethod,
+  capturedAt: webSources.capturedAt,
+}
+
+function summaryOf(row: Omit<WebSourceRow, 'html'>): WebSourceSummary {
+  return toSummaries([row])[0]
+}
+
+// Previews are fetched pages nobody saved yet. They stay in memory only, so reading never writes SQLite.
+const PREVIEW_TTL_MS = 30 * 60 * 1000
+const PREVIEW_MAX = 20
+interface CachedPreview {
+  previewId: string
+  /** The URL key the reader asked for, before redirects. */
+  requestKey: string
+  /** The URL key of the page after redirects. */
+  urlKey: string
+  url: SafeWebUrl
+  article: WebArticle
+  fetchedAt: string
+  expiresAt: number
+}
+const previewCache = new Map<string, CachedPreview>()
+
+function cachedPreview(find: (p: CachedPreview) => boolean): CachedPreview | null {
+  const at = Date.now()
+  for (const [id, p] of previewCache) {
+    if (p.expiresAt <= at) { previewCache.delete(id) }
+  }
+  for (const [id, p] of previewCache) {
+    if (find(p)) {
+      previewCache.delete(id)
+      previewCache.set(id, p)
+      return p
+    }
+  }
+  return null
+}
+
+function rememberPreview(p: CachedPreview) {
+  previewCache.set(p.previewId, p)
+  while (previewCache.size > PREVIEW_MAX) {
+    const oldest = previewCache.keys().next().value
+    if (oldest === undefined) { break }
+    previewCache.delete(oldest)
+  }
+}
+
+export function clearPreviewCache() {
+  previewCache.clear()
+}
+
+interface FetchedArticle {
+  urlKey: string
+  url: SafeWebUrl
+  article: WebArticle
+}
+
+/** Fetches the page and keys it by where it landed, so a redirect to Wikipedia is refused and a redirect to a saved page dedupes. */
+async function fetchArticle(url: string, deps: WebSourceDeps): Promise<FetchedArticle> {
+  const page = await deps.fetchPage(url)
+  const urlKey = urlKeyOf(page.url)
+  return { urlKey, url: toSafeWebUrl(page.url), article: extractWebArticle(page.html, page.url) }
+}
+
+export async function previewWebSource(url: string, deps: WebSourceDeps = defaultDeps): Promise<WebSourcePreview> {
+  const requestKey = urlKeyOf(url)
+  const hit = cachedPreview((p) => p.requestKey === requestKey || p.urlKey === requestKey)
+  const preview =
+    hit ??
+    (await (async () => {
+      const fetched = await fetchArticle(url, deps)
+      const p: CachedPreview = {
+        previewId: randomUUID(),
+        requestKey,
+        urlKey: fetched.urlKey,
+        url: fetched.url,
+        article: fetched.article,
+        fetchedAt: new Date().toISOString(),
+        expiresAt: Date.now() + PREVIEW_TTL_MS,
+      }
+      rememberPreview(p)
+      return p
+    })())
+  const { title, siteName, byline, html } = preview.article
+  return { previewId: preview.previewId, url: preview.url, title, siteName, byline, html, fetchedAt: preview.fetchedAt }
+}
+
+export function lookupWebSource(url: string): WebSourceSummary | null {
+  const row = db.select(summaryColumns).from(webSources).where(eq(webSources.urlKey, urlKeyOf(url))).get()
+  return row ? summaryOf(row) : null
+}
+
+export interface CaptureInput {
+  url: string
+  html?: string
+  title?: string
+  previewId?: string
+}
+
+type SummaryRow = Omit<WebSourceRow, 'html'>
+
+/** What a capture will write, worked out before any write: the page is fetched and the preview checked here. */
+interface CapturePlan {
+  urlKey: string
+  url: SafeWebUrl
+  captured: { article: WebArticle; method: WebCaptureMethod } | null
+}
+
+const savedSource = (urlKey: string): SummaryRow | undefined =>
+  db.select(summaryColumns).from(webSources).where(eq(webSources.urlKey, urlKey)).get()
+
+async function planCapture(input: CaptureInput, deps: WebSourceDeps): Promise<CapturePlan> {
+  const requestKey = urlKeyOf(input.url)
+  if (input.html) {
+    const url = toSafeWebUrl(input.url)
+    return { urlKey: requestKey, url, captured: { article: extractWebArticle(input.html, url, input.title), method: 'browser_dom' } }
+  }
+  if (input.previewId) {
+    const preview = cachedPreview((p) => p.previewId === input.previewId && (p.requestKey === requestKey || p.urlKey === requestKey))
+    if (!preview) { throw new WebSourceConflictError('Preview expired. Reload the page before saving.') }
+    return { urlKey: preview.urlKey, url: preview.url, captured: { article: preview.article, method: 'server_fetch' } }
+  }
+  if (savedSource(requestKey)) { return { urlKey: requestKey, url: toSafeWebUrl(input.url), captured: null } }
+  const fetched = await fetchArticle(input.url, deps)
+  return { urlKey: fetched.urlKey, url: fetched.url, captured: { article: fetched.article, method: 'server_fetch' } }
+}
+
+/** Writes the plan. Call inside a transaction; it reads and writes SQLite only. */
+function commitCapture({ urlKey, url, captured }: CapturePlan): WebSourceCapture {
+  const existing = savedSource(urlKey)
+  if (existing) {
+    const pageChanged = !!captured && captured.article.contentHash !== existing.contentHash
+    const hasNotes = !!db.select({ id: notes.id }).from(notes).where(eq(notes.webSourceId, existing.id)).get()
+    if (captured && pageChanged && !hasNotes) {
+      const row = db
+        .update(webSources)
+        .set({ ...articleColumns(captured.article), captureMethod: captured.method, capturedAt: new Date().toISOString() })
+        .where(eq(webSources.id, existing.id))
+        .returning(summaryColumns)
+        .get()
+      return { source: summaryOf(row), created: false, pageChanged }
+    }
+    return { source: summaryOf(existing), created: false, pageChanged }
+  }
+  if (!captured) { throw new Error('Nothing to capture') }
+  const row = db
+    .insert(webSources)
+    .values({
+      id: randomUUID(),
+      urlKey,
+      url,
+      ...articleColumns(captured.article),
+      captureMethod: captured.method,
+      capturedAt: new Date().toISOString(),
+    })
+    .returning(summaryColumns)
+    .get()
+  return { source: summaryOf(row), created: true, pageChanged: false }
+}
+
+/**
+ * Saves a Web Source, or returns the one already saved for this URL. A Web Source with
+ * Notes keeps its html forever, because Source Passages point into it by paragraph id.
+ */
+export async function captureWebSource(input: CaptureInput, deps: WebSourceDeps = defaultDeps): Promise<WebSourceCapture> {
+  const plan = await planCapture(input, deps)
+  return db.transaction(() => commitCapture(plan))
+}
+
+export interface CaptureNoteInput {
+  url: string
+  previewId?: string
+  text: string
+  nodeIds: Array<string>
+}
+
+function assertNodesExist(ids: Array<string>) {
+  if (ids.length === 0) { return }
+  const found = new Set(db.select({ id: nodes.id }).from(nodes).where(inArray(nodes.id, ids)).all().map((n) => n.id))
+  if (ids.some((id) => !found.has(id))) { throw new WebSourceNotFoundError('Concept not found') }
+}
+
+/**
+ * Saves a Web Source and one Note on it in one transaction. Every check runs before the
+ * first write, so a refused request leaves no Web Source and no Note behind.
+ */
+export async function captureWebSourceNote(
+  input: CaptureNoteInput,
+  deps: WebSourceDeps = defaultDeps,
+): Promise<{ source: WebSourceSummary; note: typeof notes.$inferSelect }> {
+  const text = input.text.trim()
+  if (!text) { throw new WebSourceInputError('text is required') }
+  const nodeIds = [...new Set(input.nodeIds)]
+  assertNodesExist(nodeIds)
+  const plan = await planCapture({ url: input.url, previewId: input.previewId }, deps)
+  return db.transaction(() => {
+    assertNodesExist(nodeIds)
+    const { source } = commitCapture(plan)
+    const at = new Date().toISOString()
+    const note = db.insert(notes).values({ id: randomUUID(), webSourceId: source.id, text, createdAt: at }).returning().get()
+    for (const nodeId of nodeIds) { db.insert(noteNodes).values({ noteId: note.id, nodeId, linkedAt: at }).run() }
+    return { source: toSummaries(db.select(summaryColumns).from(webSources).where(eq(webSources.id, source.id)).all())[0], note }
+  })
+}
+
+function articleColumns(a: WebArticle) {
+  return { title: a.title, siteName: a.siteName, byline: a.byline, html: a.html, contentHash: a.contentHash }
+}
+
+export function listWebSources(q?: string): Array<WebSourceSummary> {
+  const term = q?.trim()
+  const rows = db
+    .select(summaryColumns)
+    .from(webSources)
+    .where(
+      term
+        ? or(sqlLike(webSources.title, term), sqlLike(webSources.url, term), sqlLike(webSources.siteName, term))
+        : undefined,
+    )
+    .orderBy(desc(webSources.capturedAt))
+    .all()
+  return toSummaries(rows)
+}
+
+export function getWebSource(id: string): Article | null {
+  const row = db.select().from(webSources).where(eq(webSources.id, id)).get()
+  return row
+    ? {
+        title: row.title,
+        html: row.html,
+        canonicalUrl: row.url,
+        fetchedAt: row.capturedAt,
+        revision: null,
+        webSourceId: row.id,
+        siteName: row.siteName,
+      }
+    : null
+}
+
+/** The Web Source as a judge Source, so Note Judgments cite its `lgp-<n>` paragraphs. */
+export function loadWebSource(id: string): Source | null {
+  const row = db.select().from(webSources).where(eq(webSources.id, id)).get()
+  return row
+    ? {
+        title: row.title,
+        revision: null,
+        paragraphs: articleParagraphs(row.html),
+        webSourceId: row.id,
+        contentHash: row.contentHash,
+      }
+    : null
+}
+
+export function webSourceNotes(id: string) {
+  return db.select().from(notes).where(eq(notes.webSourceId, id)).orderBy(asc(notes.createdAt)).all()
+}
+
+export type DeleteWebSourceResult =
+  | { status: 'deleted'; nodeIds: Array<string> }
+  | { status: 'not_found' }
+  | { status: 'has_notes'; noteCount: number }
+
+/** Deletes a Web Source. With Notes on it, only when `withNotes` is set, and then its Notes and their judgments go too. */
+export function deleteWebSource(id: string, withNotes: boolean): DeleteWebSourceResult {
+  if (!db.select({ id: webSources.id }).from(webSources).where(eq(webSources.id, id)).get()) { return { status: 'not_found' } }
+  const noteIds = webSourceNotes(id).map((n) => n.id)
+  if (noteIds.length > 0 && !withNotes) { return { status: 'has_notes', noteCount: noteIds.length } }
+  const nodeIds = [...new Set([...linkedNodeIds(noteIds).values()].flat())]
+  db.transaction(() => {
+    deleteJudgments('note', noteIds)
+    if (noteIds.length > 0) { db.delete(notes).where(inArray(notes.id, noteIds)).run() }
+    db.delete(webSources).where(eq(webSources.id, id)).run()
+  })
+  return { status: 'deleted', nodeIds }
+}
+
+type ArticleKey = string
+const wikipediaKey = (title: string): ArticleKey => `wikipedia:${displayTitle(title)}`
+const webKey = (id: string): ArticleKey => `web:${id}`
+
+function passageKey(p: SourcePassage): ArticleKey {
+  return p.webSourceId ? webKey(p.webSourceId) : wikipediaKey(p.articleTitle)
+}
+
+/**
+ * The Matching Articles of a Concept Node: each Wikipedia article or Web Source that one of
+ * its Notes was written on or verified against, most verified Notes first.
+ */
+export function matchingArticles(nodeId: string): Array<MatchingArticle> {
+  const node = db.select().from(nodes).where(eq(nodes.id, nodeId)).get()
+  if (!node) { return [] }
+  const own = nodeNotes(nodeId)
+  const links = linkedNodeIds(own.map((n) => n.id))
+  const firstNodes = new Map(
+    db
+      .select({ id: nodes.id, articleTitle: nodes.articleTitle })
+      .from(nodes)
+      .where(inArray(nodes.id, [...new Set([...links.values()].flatMap((ids) => ids.slice(0, 1)))]))
+      .all()
+      .map((n) => [n.id, n.articleTitle]),
+  )
+
+  const rows = new Map<ArticleKey, MatchingArticle>()
+  const row = (key: ArticleKey, init: () => Omit<MatchingArticle, 'noteCount' | 'verifiedNoteCount' | 'firstVerifiedPassage'>) => {
+    let r = rows.get(key)
+    if (!r) {
+      r = { ...init(), noteCount: 0, verifiedNoteCount: 0, firstVerifiedPassage: null }
+      rows.set(key, r)
+    }
+    return r
+  }
+  const webRefs = new Map(
+    db
+      .select({ id: webSources.id, title: webSources.title, siteName: webSources.siteName })
+      .from(webSources)
+      .where(inArray(webSources.id, [...new Set(own.flatMap((n) => (n.webSourceId ? [n.webSourceId] : [])))]))
+      .all()
+      .map((s) => [s.id, s]),
+  )
+  const touch = (key: ArticleKey, title: string) => {
+    if (key.startsWith('web:')) {
+      const ref = webRefs.get(key.slice('web:'.length))
+      return ref ? row(key, () => ({ kind: 'web', title: ref.title, webSourceId: ref.id, siteName: ref.siteName })) : null
+    }
+    return row(key, () => ({ kind: 'wikipedia', title: displayTitle(title), webSourceId: null, siteName: null }))
+  }
+
+  for (const note of own) {
+    const judgment = latestJudgment('note', note.id)
+    const written = new Map<ArticleKey, string>()
+    if (note.webSourceId) { written.set(webKey(note.webSourceId), '') }
+    else {
+      const judged = judgment?.sourcePassages ?? []
+      const title = judged[0]?.articleTitle ?? firstNodes.get(links.get(note.id)?.[0] ?? '') ?? null
+      if (title) { written.set(wikipediaKey(title), title) }
+    }
+    for (const p of judgment?.sourcePassages ?? []) { written.set(passageKey(p), p.articleTitle) }
+
+    for (const [key, title] of written) {
+      const r = touch(key, title)
+      if (!r) { continue }
+      r.noteCount++
+      const verified = judgment?.verdict === 'correct' ? judgment.sourcePassages.filter((p) => passageKey(p) === key) : []
+      if (verified.length > 0) {
+        r.verifiedNoteCount++
+        r.firstVerifiedPassage ??= verified[0]
+      }
+    }
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.verifiedNoteCount - a.verifiedNoteCount || b.noteCount - a.noteCount || a.title.localeCompare(b.title),
+  )
+}
+
+export interface VerifiedPassageFilter {
+  article?: string
+  webSourceId?: string
+  nodeId?: string
+}
+
+/** Source Passages cited by `correct` Note Judgments in one article, optionally only for one Concept Node's Notes. */
+export function verifiedPassages(filter: VerifiedPassageFilter): Array<VerifiedPassage> {
+  const wanted = filter.webSourceId ? webKey(filter.webSourceId) : filter.article ? wikipediaKey(filter.article) : null
+  if (!wanted) { return [] }
+  const noteIds = filter.nodeId
+    ? nodeNotes(filter.nodeId).map((n) => n.id)
+    : db.select({ id: notes.id }).from(notes).orderBy(asc(notes.createdAt)).all().map((n) => n.id)
+  const links = linkedNodeIds(noteIds)
+  const out: Array<VerifiedPassage> = []
+  for (const noteId of noteIds) {
+    const judgment = latestJudgment('note', noteId)
+    if (judgment?.verdict !== 'correct') { continue }
+    for (const sourcePassage of judgment.sourcePassages) {
+      if (passageKey(sourcePassage) === wanted) { out.push({ noteId, nodeIds: links.get(noteId) ?? [], sourcePassage }) }
+    }
+  }
+  return out
+}
+
