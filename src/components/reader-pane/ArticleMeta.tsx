@@ -2,6 +2,7 @@ import { ExternalLinkIcon, Loader2Icon, MessageSquareTextIcon, RefreshCwIcon, Sa
 import type { Article } from '@/api'
 import { VerifiedToggle } from '@/components/VerifiedToggle'
 import type { VerifiedState } from '@/components/VerifiedToggle'
+import { pdfPagesLabel } from '@/lib/pdfPages'
 import type { ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -65,7 +66,12 @@ export function ArticleMeta({
           </button>
         </>
       )}
-      {source.kind === 'web' && (
+      {source.kind === 'web' && article.pdfMeta && (
+        <span title={`Uploaded ${new Date(article.fetchedAt).toLocaleString()}${article.pdfMeta.filename ? ` from ${article.pdfMeta.filename}` : ''}`}>
+          PDF · {pdfPagesLabel(article.pdfMeta)} · {article.pdfMeta.parser === 'http_sidecar' ? 'OCR' : 'text layer'} · {formatSaved(article.fetchedAt)}
+        </span>
+      )}
+      {source.kind === 'web' && !article.pdfMeta && (
         <span title={`Saved ${new Date(article.fetchedAt).toLocaleString()} from ${article.canonicalUrl}`}>
           Captured from {article.siteName || hostOf(article.canonicalUrl)} · {formatSaved(article.fetchedAt)}
         </span>
@@ -85,6 +91,12 @@ export function ArticleMeta({
         </a>
       )}
       {refreshNote && <span>· {refreshNote}</span>}
+      {source.kind === 'web' && article.pdfMeta && article.pdfMeta.warnings.length > 0 && (
+        <span className="w-full text-amber-700 dark:text-amber-400" title={article.pdfMeta.warnings.join('\n')}>
+          {article.pdfMeta.warnings[0]}
+          {article.pdfMeta.warnings.length > 1 && ` (+${article.pdfMeta.warnings.length - 1} more)`}
+        </span>
+      )}
       {phone && (
         <span className="flex w-full items-center gap-1.5 pt-1 empty:hidden">
           <VerifiedToggle verified={verified} phone />

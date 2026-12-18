@@ -1,4 +1,4 @@
-export { DEFAULT_MAX_CHUNK_CHARS, planPageRanges, resolvePageRange } from './chunk.ts'
+export { DEFAULT_MAX_CHUNK_CHARS, planPageRanges, resolvePageRange, validatePageRange } from './chunk.ts'
 export { createRoutedPdfParser, DEFAULT_GATE_THRESHOLDS, evaluatePdfGate, signalWarnings } from './gate.ts'
 export type { RoutedPdfParserOptions } from './gate.ts'
 export { createHttpSidecarParser } from './httpSidecarParser.ts'

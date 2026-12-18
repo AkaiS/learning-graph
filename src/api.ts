@@ -24,6 +24,8 @@ import type {
   MasteryStage,
   Note,
   NodeStatus,
+  PdfParserChoice,
+  PdfSourceMeta,
   PracticeItem,
   PracticeKind,
   PracticeTargetKind,
@@ -49,6 +51,7 @@ export type {
   Note,
   Practice,
   NodeStatus,
+  PdfSourceMeta,
   PracticeItem,
   PracticeKind,
   PracticeTargetKind,
@@ -77,7 +80,8 @@ export type TitleSuggestion = z.infer<typeof TitleSuggestion>
 async function fetchOk(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    // Every JSON body is a string from `json()`; a FormData body sets its own multipart Content-Type.
+    headers: typeof init?.body === 'string' ? { 'Content-Type': 'application/json' } : undefined,
   })
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null)
@@ -164,6 +168,14 @@ export const api = {
     request(WebSourcePreview, '/web-sources/preview', { ...json('POST', { url }), signal }),
   captureWebSource: (capture: { url: string; previewId?: string; title?: string; html?: string }) =>
     request(WebSourceCapture, '/web-sources', json('POST', capture)),
+  uploadPdfSource: (file: File, options: { title?: string; startPage?: number; endPage?: number; parser?: PdfParserChoice } = {}) => {
+    const form = new FormData()
+    form.append('file', file)
+    for (const [key, value] of Object.entries(options)) {
+      if (value !== undefined) { form.append(key, String(value)) }
+    }
+    return request(WebSourceCapture, '/web-sources/pdf', { method: 'POST', body: form })
+  },
   listWebSources: (q?: string) =>
     request(z.array(WebSourceSummary), `/web-sources${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   getWebSource: (id: string) => request(Article, `/web-sources/${id}`),

@@ -80,8 +80,22 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswer>
 
 export type EntryKind = 'notes' | 'questions'
 
-export const WebCaptureMethod = z.enum(['browser_dom', 'server_fetch'])
+export const WebCaptureMethod = z.enum(['browser_dom', 'server_fetch', 'pdf_upload'])
 export type WebCaptureMethod = z.infer<typeof WebCaptureMethod>
+
+/** How an uploaded PDF became a Web Source. `pageRange` is the part of the PDF that was parsed. */
+export const PdfSourceMeta = z.object({
+  totalPages: z.number(),
+  pageRange: z.object({ start: z.number(), end: z.number() }),
+  parser: z.enum(['pdfjs', 'http_sidecar']),
+  filename: z.nullable(z.string()),
+  warnings: z.array(z.string()),
+})
+export type PdfSourceMeta = z.infer<typeof PdfSourceMeta>
+
+/** Which parser reads an uploaded PDF. `auto` reads the text layer, or sends the pages to the OCR sidecar when the text layer looks wrong. */
+export const PdfParserChoice = z.enum(['auto', 'pdfjs', 'http_sidecar'])
+export type PdfParserChoice = z.infer<typeof PdfParserChoice>
 
 export const WebSourceRef = z.object({ id: z.string(), title: z.string(), siteName: z.nullable(z.string()) })
 export type WebSourceRef = z.infer<typeof WebSourceRef>
@@ -111,6 +125,7 @@ export const Article = z.object({
   revision: z.nullable(z.number()),
   webSourceId: z.optional(z.string()),
   siteName: z.optional(z.nullable(z.string())),
+  pdfMeta: z.optional(z.nullable(PdfSourceMeta)),
 })
 export type Article = z.infer<typeof Article>
 
@@ -125,6 +140,7 @@ export const WebSourceSummary = z.object({
   noteCount: z.number(),
   unlinkedNoteCount: z.number(),
   linkedNodeIds: z.array(z.string()),
+  pdfMeta: z.optional(z.nullable(PdfSourceMeta)),
 })
 export type WebSourceSummary = z.infer<typeof WebSourceSummary>
 

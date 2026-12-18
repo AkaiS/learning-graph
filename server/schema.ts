@@ -2,6 +2,7 @@ import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from
 import type {
   ChallengeMode,
   MasteryStage,
+  PdfSourceMeta,
   PracticeTargetKind,
   Prerequisite,
   PrerequisiteStatus,
@@ -11,7 +12,7 @@ import type {
   Verdict,
   WebCaptureMethod,
 } from '../shared/types.ts'
-import type { SafeWebUrl } from '../shared/webUrl.ts'
+import type { SafeSourceUrl } from '../shared/webUrl.ts'
 import type { DefaultSchedulerCard } from 'ts-fsrs'
 
 export type JudgedSource = { title: string; revision: number | null; webSourceId?: string; contentHash?: string }
@@ -50,7 +51,7 @@ export const webSources = sqliteTable(
   {
     id: text('id').primaryKey(),
     urlKey: text('url_key').notNull(),
-    url: text('url').$type<SafeWebUrl>().notNull(),
+    url: text('url').$type<SafeSourceUrl>().notNull(),
     title: text('title').notNull(),
     siteName: text('site_name'),
     byline: text('byline'),
@@ -58,8 +59,11 @@ export const webSources = sqliteTable(
     contentHash: text('content_hash').notNull(),
     captureMethod: text('capture_method').notNull().$type<WebCaptureMethod>(),
     capturedAt: text('captured_at').notNull(),
+    /** sha256 of the uploaded PDF's bytes, the name of its file in the PDF store. Null for a web page. */
+    pdfHash: text('pdf_hash'),
+    pdfMeta: text('pdf_meta', { mode: 'json' }).$type<PdfSourceMeta>(),
   },
-  (t) => [uniqueIndex('web_sources_url_key').on(t.urlKey)],
+  (t) => [uniqueIndex('web_sources_url_key').on(t.urlKey), index('web_sources_pdf_hash').on(t.pdfHash)],
 )
 
 // A Note needs a Web Source or at least one note_nodes row. SQLite CHECK cannot

@@ -115,11 +115,12 @@ function toSummaries(rows: Array<Omit<WebSourceRow, 'html'>>): Array<WebSourceSu
       noteCount: s?.noteCount ?? 0,
       unlinkedNoteCount: s?.unlinkedNoteCount ?? 0,
       linkedNodeIds: s?.linkedNodeIds ?? [],
+      pdfMeta: r.pdfMeta ?? null,
     }
   })
 }
 
-const summaryColumns = {
+export const summaryColumns = {
   id: webSources.id,
   urlKey: webSources.urlKey,
   url: webSources.url,
@@ -129,9 +130,11 @@ const summaryColumns = {
   contentHash: webSources.contentHash,
   captureMethod: webSources.captureMethod,
   capturedAt: webSources.capturedAt,
+  pdfHash: webSources.pdfHash,
+  pdfMeta: webSources.pdfMeta,
 }
 
-function summaryOf(row: Omit<WebSourceRow, 'html'>): WebSourceSummary {
+export function summaryOf(row: Omit<WebSourceRow, 'html'>): WebSourceSummary {
   return toSummaries([row])[0]
 }
 
@@ -356,11 +359,12 @@ export function getWebSource(id: string): Article | null {
     ? {
         title: row.title,
         html: row.html,
-        canonicalUrl: row.url,
+        canonicalUrl: row.pdfHash ? `/api/web-sources/${row.id}/pdf` : row.url,
         fetchedAt: row.capturedAt,
         revision: null,
         webSourceId: row.id,
         siteName: row.siteName,
+        pdfMeta: row.pdfMeta ?? null,
       }
     : null
 }
@@ -384,13 +388,17 @@ export function webSourceNotes(id: string) {
 }
 
 export type DeleteWebSourceResult =
-  | { status: 'deleted'; nodeIds: Array<string> }
+  | { status: 'deleted'; nodeIds: Array<string>; deletedPdfHash: string | null }
   | { status: 'not_found' }
   | { status: 'has_notes'; noteCount: number }
 
-/** Deletes a Web Source. With Notes on it, only when `withNotes` is set, and then its Notes and their judgments go too. */
+/**
+ * Deletes a Web Source. With Notes on it, only when `withNotes` is set, and then its Notes and their judgments go too.
+ * The caller passes `deletedPdfHash` to `cleanupOrphanPdf`, which removes the raw PDF once no Web Source uses it.
+ */
 export function deleteWebSource(id: string, withNotes: boolean): DeleteWebSourceResult {
-  if (!db.select({ id: webSources.id }).from(webSources).where(eq(webSources.id, id)).get()) { return { status: 'not_found' } }
+  const source = db.select({ pdfHash: webSources.pdfHash }).from(webSources).where(eq(webSources.id, id)).get()
+  if (!source) { return { status: 'not_found' } }
   const noteIds = webSourceNotes(id).map((n) => n.id)
   if (noteIds.length > 0 && !withNotes) { return { status: 'has_notes', noteCount: noteIds.length } }
   const nodeIds = [...new Set([...linkedNodeIds(noteIds).values()].flat())]
@@ -399,7 +407,7 @@ export function deleteWebSource(id: string, withNotes: boolean): DeleteWebSource
     if (noteIds.length > 0) { db.delete(notes).where(inArray(notes.id, noteIds)).run() }
     db.delete(webSources).where(eq(webSources.id, id)).run()
   })
-  return { status: 'deleted', nodeIds }
+  return { status: 'deleted', nodeIds, deletedPdfHash: source.pdfHash }
 }
 
 type ArticleKey = string
