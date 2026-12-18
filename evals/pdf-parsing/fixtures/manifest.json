@@ -1,0 +1,14 @@
+{
+  "papers": {
+    "1301.3781-word2vec.pdf": { "tags": ["single-column", "light-math", "cs"], "quotes": [] },
+    "1406.2661-gans.pdf": { "tags": ["single-column", "math", "proofs"], "quotes": [] },
+    "1506.02640-yolo.pdf": { "tags": ["two-column", "vision"], "quotes": [] },
+    "1512.03385-resnet.pdf": { "tags": ["two-column", "vision"], "quotes": [] },
+    "1602.03837-ligo-gw150914.pdf": { "tags": ["two-column", "physics", "footnotes"], "quotes": [] },
+    "1706.03762-transformer.pdf": { "tags": ["single-column", "math", "tables"], "quotes": [] },
+    "1810.04805-bert.pdf": { "tags": ["two-column", "nlp", "tables"], "quotes": [] },
+    "1910.01108-distilbert.pdf": { "tags": ["two-column", "short"], "quotes": [] },
+    "2106.09685-lora.pdf": { "tags": ["single-column", "long", "chunking"], "quotes": [] },
+    "hep-th-9108001-legacy.pdf": { "tags": ["legacy-tex", "physics", "1991"], "quotes": [] }
+  }
+}
