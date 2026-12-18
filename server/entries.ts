@@ -9,7 +9,7 @@ import type { questions } from './schema.ts'
 import { invalidateCoverage, prefetchUnderstandingCheck } from './sourceClaims.ts'
 
 export type TargetKind = 'note' | 'edge'
-type NoteRow = typeof notes.$inferSelect
+type NoteRow = Pick<typeof notes.$inferSelect, 'id' | 'webSourceId' | 'text' | 'createdAt'>
 
 const now = () => new Date().toISOString()
 
