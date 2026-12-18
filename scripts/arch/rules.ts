@@ -8,6 +8,7 @@ export type HardRuleId =
   | 'lib-is-pure'
   | 'no-unsafe-hash-selector'
   | 'no-direct-body-class-mutation'
+  | 'no-source-index-internals'
 
 export type RatchetRuleId =
   | 'component-hook-entanglement'
@@ -136,6 +137,20 @@ export function evaluateFitness(
           file: file.path,
           key: `lib-is-pure:${file.path}->${imp.resolved}`,
           detail: `src/lib/ must not depend on UI component ${imp.resolved}`,
+        })
+      }
+
+      if (
+        imp.resolved.startsWith('server/sourceIndex/') &&
+        file.path !== 'server/sourceIndex.ts' &&
+        !file.path.startsWith('server/sourceIndex/')
+      ) {
+        violations.push({
+          rule: 'no-source-index-internals',
+          hard: true,
+          file: file.path,
+          key: `no-source-index-internals:${file.path}->${imp.resolved}`,
+          detail: `Import from server/sourceIndex.ts instead of internal module ${imp.resolved}`,
         })
       }
 
