@@ -1,14 +1,86 @@
 {
   "papers": {
-    "1301.3781-word2vec.pdf": { "tags": ["single-column", "light-math", "cs"], "quotes": [] },
-    "1406.2661-gans.pdf": { "tags": ["single-column", "math", "proofs"], "quotes": [] },
-    "1506.02640-yolo.pdf": { "tags": ["two-column", "vision"], "quotes": [] },
-    "1512.03385-resnet.pdf": { "tags": ["two-column", "vision"], "quotes": [] },
-    "1602.03837-ligo-gw150914.pdf": { "tags": ["two-column", "physics", "footnotes"], "quotes": [] },
-    "1706.03762-transformer.pdf": { "tags": ["single-column", "math", "tables"], "quotes": [] },
-    "1810.04805-bert.pdf": { "tags": ["two-column", "nlp", "tables"], "quotes": [] },
-    "1910.01108-distilbert.pdf": { "tags": ["two-column", "short"], "quotes": [] },
-    "2106.09685-lora.pdf": { "tags": ["single-column", "long", "chunking"], "quotes": [] },
-    "hep-th-9108001-legacy.pdf": { "tags": ["legacy-tex", "physics", "1991"], "quotes": [] }
+    "1301.3781-word2vec.pdf": {
+      "tags": ["single-column", "light-math", "cs"],
+      "quotes": [
+        "We propose two novel model architectures for computing continuous vector representations of words from very large data sets.",
+        "All models are trained using stochastic gradient descent and backpropagation [26].",
+        "As far as we know, none of the previously proposed architectures has been successfully trained on more than a few hundred of millions of words, with a modest dimensionality of the word vectors between 50 - 100."
+      ]
+    },
+    "1406.2661-gans.pdf": {
+      "tags": ["single-column", "math", "proofs"],
+      "quotes": [
+        "This framework can yield specific training algorithms for many kinds of model and optimization algorithm.",
+        "We refer to this special case as adversarial nets."
+      ]
+    },
+    "1506.02640-yolo.pdf": {
+      "tags": ["two-column", "vision"],
+      "quotes": [
+        "Instead, we frame object detection as a regression problem to spatially separated bounding boxes and associated class probabilities.",
+        "YOLO makes less than half the number of background errors compared to Fast R-CNN.",
+        "Second, YOLO reasons globally about the image when making predictions.",
+        "However, some large objects or objects near the border of multiple cells can be well localized by multiple cells.",
+        "Our work is similar in design to work on grasp detection by Redmon et al [27]."
+      ]
+    },
+    "1512.03385-resnet.pdf": {
+      "tags": ["two-column", "vision"],
+      "quotes": [
+        "Deeper neural networks are more difficult to train.",
+        "In this paper, we address the degradation problem by introducing a deep residual learning framework.",
+        "But experiments show that our current solvers on hand are unable to find solutions that are comparably good or better than the constructed solution (or unable to do so in feasible time).",
+        "In addition, highway networks have not demonstrated accuracy gains with extremely increased depth (e.g., over 100 layers).",
+        "Our ensemble has 3.57% top-5 error on the ImageNet test set, and won the 1st place in the ILSVRC 2015 classification competition."
+      ]
+    },
+    "1602.03837-ligo-gw150914.pdf": {
+      "tags": ["two-column", "physics", "footnotes"],
+      "quotes": [
+        "On September 14, 2015 at 09:50:45 UTC the two detectors of the Laser Interferometer Gravitational-Wave Observatory simultaneously observed a transient gravitational-wave signal.",
+        "On September 14, 2015 at 09:50:45 UTC, the LIGO Hanford, WA, and Livingston, LA, observatories detected the coincident signal GW150914 shown in Fig. 1.",
+        "Any instrumental transients that remain in the data are accounted for in the estimated detector backgrounds described below."
+      ]
+    },
+    "1706.03762-transformer.pdf": {
+      "tags": ["single-column", "math", "tables"],
+      "quotes": [
+        "Numerous efforts have since continued to push the boundaries of recurrent language models and encoder-decoder architectures [38, 24, 15].",
+        "The first is a multi-head self-attention mechanism, and the second is a simple, position-wise fully connected feed-forward network."
+      ]
+    },
+    "1810.04805-bert.pdf": {
+      "tags": ["two-column", "nlp", "tables"],
+      "quotes": [
+        "We introduce a new language representation model called BERT, which stands for Bidirectional Encoder Representations from Transformers.",
+        "Unlike left-to-right language model pre-training, the MLM objective enables the representation to fuse the left and the right context, which allows us to pre-train a deep bidirectional Transformer.",
+        "The masked language model randomly masks some of the tokens from the input, and the objective is to predict the original vocabulary id of the masked word based only on its context.",
+        "There is minimal difference between the pre-trained architecture and the final downstream architecture."
+      ]
+    },
+    "1910.01108-distilbert.pdf": {
+      "tags": ["two-column", "short"],
+      "quotes": [
+        "As Transfer Learning from large-scale pre-trained models becomes more prevalent in Natural Language Processing (NLP), operating these large models in on-the-edge and/or under constrained computational training or inference budgets remains challenging.",
+        "Our general-purpose pre-trained models can be fine-tuned with good performances on several downstream tasks, keeping the flexibility of larger models."
+      ]
+    },
+    "2106.09685-lora.pdf": {
+      "tags": ["single-column", "long", "chunking"],
+      "quotes": [
+        "An important paradigm of natural language processing consists of large-scale pre-training on general domain data and adaptation to particular tasks or domains.",
+        "More importantly, these method often fail to match the fine-tuning baselines, posing a trade-off between efficiency and model quality.",
+        "A new paradigm emerged with BERT (Devlin et al., 2019b) and GPT-2 (Radford et al., b) – both are large Transformer language models trained on a large amount of text – where fine-tuning on task-specific data after pre-training on general domain data provides a significant performance gain compared to training on task-specific data directly.",
+        "1) Given a parameter budget constraint, which subset of weight matrices in a pre-trained Transformer should we adapt to maximize downstream performance?"
+      ]
+    },
+    "hep-th-9108001-legacy.pdf": {
+      "tags": ["legacy-tex", "physics", "1991"],
+      "quotes": [
+        "A family of exact conformal field theories is constructed which describe charged black strings in three dimensions.",
+        "We will see that the Einstein metric also describes a black string in an asymptotically flat spacetime."
+      ]
+    }
   }
 }
