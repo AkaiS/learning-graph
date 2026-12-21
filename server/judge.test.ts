@@ -61,3 +61,56 @@ await test('a Wikipedia Source Passage keeps its four keys; a Web Source passage
   const web: Source = { title: 'Raft explained', revision: null, webSourceId: 'ws-1', contentHash: 'h', paragraphs: [{ id: 'lgp-1', section: 'Introduction', text: 'Raft has terms.' }] }
   assert.equal(locatePassage('lgp-1', 'Raft has terms.', [raft, web])?.webSourceId, 'ws-1')
 })
+
+const http: Source = {
+  title: 'HTTP',
+  revision: 9,
+  paragraphs: [
+    { id: 'mwP', section: 'Method', text: 'HTTP defines methods to indicate the desired action.' },
+    { id: 'mwDl', section: 'Method', text: 'The request is for a representation of a resource.', labelled: [{ label: 'GET: ', text: 'The request is for a representation of a resource.' }] },
+    { id: 'mwDl', section: 'Method', text: 'The request is like a GET except that no body is returned.', labelled: [{ label: 'HEAD: ', text: 'The request is like a GET except that no body is returned.' }] },
+    {
+      id: 'mwGet',
+      section: 'Method',
+      text: 'GET Yes Yes',
+      labelled: [{ label: 'Method: ', text: 'GET' }, { label: 'RFC: RFC 9110', text: '' }, { label: 'Safe: ', text: 'Yes' }, { label: 'Idempotent: ', text: 'Yes' }],
+    },
+  ],
+}
+
+await test('a definition and a table row are printed with their labels, a paragraph as before', () => {
+  assert.equal(
+    judgePrompt('GET is safe.', 'Context.', [http]),
+    `Context.
+
+<statement>
+GET is safe.
+</statement>
+
+<article title="HTTP">
+## Method
+[mwP] HTTP defines methods to indicate the desired action.
+[mwDl] GET: The request is for a representation of a resource.
+[mwDl] HEAD: The request is like a GET except that no body is returned.
+[mwGet] Method: GET | RFC: RFC 9110 | Safe: Yes | Idempotent: Yes
+</article>`,
+  )
+})
+
+await test('locatePassage stores only article text for a quote that carries prompt labels', () => {
+  assert.equal(locatePassage('mwDl', 'GET: The request is for a representation of a resource.', [http])?.quote, 'The request is for a representation of a resource.')
+  assert.deepEqual(locatePassage('mwGet', 'Method: GET | RFC: RFC 9110 | Safe: Yes', [http]), {
+    articleTitle: 'HTTP',
+    sectionTitle: 'Method',
+    paragraphId: 'mwGet',
+    quote: 'GET Yes',
+  })
+  assert.equal(locatePassage('mwGet', 'Safe: Yes | Idempotent: Yes', [http])?.quote, 'Yes Yes')
+  assert.equal(locatePassage('mwGet', 'RFC: RFC 9110', [http]), null, 'a cell carried down from another row is not this row’s text')
+})
+
+await test('locatePassage checks every paragraph that shares the named id, then any paragraph', () => {
+  assert.equal(locatePassage('mwDl', 'no body is returned', [raft, http])?.paragraphId, 'mwDl')
+  assert.equal(locatePassage('mwP', 'HEAD: The request is like a GET', [http])?.paragraphId, 'mwDl')
+  assert.equal(locatePassage('mwDl', 'The request is for a cup of tea.', [http]), null)
+})

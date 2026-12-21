@@ -15,6 +15,12 @@ export const SKIPPED_SECTIONS: ReadonlySet<string> = new Set([
   'see also',
 ])
 
+/**
+ * Tags whose content starts on a new line in the page, so text before and after the start
+ * is apart even when the markup has no whitespace there (two table cells, two `<br>` lines).
+ */
+export const LINE_START_TAGS: ReadonlyArray<string> = ['BR', 'LI', 'P', 'TD', 'TH']
+
 export function normalize(s: string): string {
   return s.replaceAll(/\s+/g, ' ').trim()
 }

@@ -7,7 +7,7 @@ import { errorMessage } from '../shared/errorMessage.ts'
 import type { SourcePassage, UnderstandingCheck, UnderstandingCheckGap } from '../shared/types.ts'
 import { createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
-import { normalize } from './articleText.ts'
+import { normalize, promptText } from './articleText.ts'
 import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './sourceClaimPrompts.ts'
 import { db } from './db.ts'
 import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
@@ -129,7 +129,7 @@ function renderSourceWithLinks(
       const notes = hatnotes.get(section)
       lines.push(notes ? `\n## ${section} [${notes.join(' | ')}]` : `\n## ${section}`)
     }
-    lines.push(`[${p.id}] ${p.text}`)
+    lines.push(`[${p.id}] ${promptText(p)}`)
     const links = paragraphLinks.get(p.id)
     if (links && links.length > 0) {
       lines.push(`  (links: ${links.join(', ')})`)

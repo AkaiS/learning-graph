@@ -1,7 +1,8 @@
-import { formatMath, normalize } from './articleText.ts'
+import { formatMath, LINE_START_TAGS, normalize } from './articleText.ts'
 
 export { normalize }
 
+const LINE_STARTS = LINE_START_TAGS.join(', ')
 const ELEMENT_NODE = 1
 const TEXT_NODE = 3
 
@@ -57,6 +58,7 @@ export function findTextRange<R extends RangeLike>(scope: DomNodeLike, quote: st
       return
     }
     if (!isElement(node) || node.matches('sup.reference, .mw-ref')) { return }
+    if (node.matches(LINE_STARTS)) { push(' ', { element: node }) }
     if (node.matches('.lg-math')) {
       const token = formatMath(node.getAttribute('data-latex') ?? '', Boolean(node.getAttribute('data-display')))
       for (const ch of token) { push(ch, { element: node }) }

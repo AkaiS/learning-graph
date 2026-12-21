@@ -38,3 +38,11 @@ await test('findTextRange searches only inside the given scope and returns null 
   assert.equal(find('second paragraph', scope)?.toString(), 'second paragraph')
   assert.equal(find('   '), null)
 })
+
+await test('findTextRange reads the start of a table cell, a list item and a <br> as whitespace', () => {
+  const { doc, find } = setup('<table><tr id="r"><th>GET</th><td>Yes</td><td>No</td></tr></table><p id="p">one<br>two</p><ul id="u"><li>red</li><li>blue</li></ul>')
+  assert.equal(find('GET Yes No', doc.getElementById('r') ?? undefined)?.toString(), 'GETYesNo')
+  assert.equal(find('GETYes'), null)
+  assert.equal(find('one two')?.toString(), 'onetwo')
+  assert.equal(find('red blue')?.toString(), 'redblue')
+})
