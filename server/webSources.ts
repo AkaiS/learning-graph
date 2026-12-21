@@ -382,7 +382,10 @@ export function loadWebSource(id: string, queries: Array<string> = []): Source |
   const paragraphs = articleParagraphs(row.html)
   const head = headOf(paragraphs)
   const window = head.length < paragraphs.length && queries.length > 0 ? queryWindow(ensureWebSourceIndexed(row.id), queries) : null
-  return window ?? { title: row.title, revision: null, paragraphs: head, webSourceId: row.id, contentHash: row.contentHash }
+  if (window) { return window }
+  const source: Source = { title: row.title, revision: null, paragraphs: head, webSourceId: row.id, contentHash: row.contentHash }
+  if (row.pdfMeta?.parseHash) { source.parseHash = row.pdfMeta.parseHash }
+  return source
 }
 
 export function webSourceNotes(id: string) {

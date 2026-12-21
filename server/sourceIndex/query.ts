@@ -373,18 +373,45 @@ export interface IndexedDoc extends Omit<Source, 'paragraphs'> {
 
 export function indexedDoc(docId: string): IndexedDoc | null {
   const doc = sqlite()
-    .prepare<[string], { kind: string; webSourceId: string | null; title: string; contentVersion: string; charCount: number }>(
-      `SELECT kind, web_source_id AS webSourceId, title, content_version AS contentVersion, char_count AS charCount
-       FROM source_docs WHERE id = ?`,
+    .prepare<
+      [string],
+      {
+        kind: string
+        webSourceId: string | null
+        title: string
+        contentVersion: string
+        charCount: number
+        webContentHash: string | null
+        pdfMeta: string | null
+      }
+    >(
+      `SELECT d.kind, d.web_source_id AS webSourceId, d.title, d.content_version AS contentVersion, d.char_count AS charCount,
+              w.content_hash AS webContentHash, w.pdf_meta AS pdfMeta
+       FROM source_docs d
+       LEFT JOIN web_sources w ON w.id = d.web_source_id
+       WHERE d.id = ?`,
     )
     .get(docId)
   if (!doc) { return null }
-  const identity = {
+  const identity: IndexedDoc = {
     title: doc.title,
     revision: doc.kind === 'wikipedia' && /^\d+$/u.test(doc.contentVersion) ? Number(doc.contentVersion) : null,
     charCount: doc.charCount,
   }
-  return doc.webSourceId ? { ...identity, webSourceId: doc.webSourceId, contentHash: doc.contentVersion } : identity
+  if (!doc.webSourceId) { return identity }
+  identity.webSourceId = doc.webSourceId
+  identity.contentHash = doc.webContentHash ?? doc.contentVersion
+  if (doc.pdfMeta) {
+    try {
+      const meta: unknown = JSON.parse(doc.pdfMeta)
+      if (typeof meta === 'object' && meta !== null && 'parseHash' in meta && typeof meta.parseHash === 'string' && meta.parseHash.length > 0) {
+        identity.parseHash = meta.parseHash
+      }
+    } catch {
+      // Ignore malformed legacy metadata JSON; contentHash still identifies the stored copy.
+    }
+  }
+  return identity
 }
 
 /**

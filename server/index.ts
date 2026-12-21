@@ -258,7 +258,10 @@ app.post('/edges/:id/judge', async (c) => {
   try {
     const titles = [await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]
     const context = `The statement describes how "${source.term}" relates to "${target.term}" (an arrow from ${source.term} to ${target.term}).`
-    const sources = await loadSources(titles.filter((t): t is string => !!t))
+    const sources = await loadSources(
+      titles.filter((t): t is string => !!t),
+      [edge.description, `${source.term} ${target.term}`],
+    )
     return c.json(await runJudge('edge', edge.id, edge.description, context, sources))
   } catch (error) {
     if (error instanceof JudgmentTargetGoneError) { return c.json({ error: error.message }, 404) }
