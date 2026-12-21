@@ -66,3 +66,11 @@ Lightweight index of open learning-design threads and planned work. Detailed des
   5. Delete React Flow.
 - **Gate:** the `verify-learning-graph` journeys `graph-desktop`, `graph-prerequisites`, `graph-styles`, `graph-phone`, `edges`, `domains`, `reader` and `phone`. All graph access goes through `scripts/graph.mjs`, so the swap rewrites that file only.
 - **Risks:** canvas `measureText` can disagree with DOM text wrapping by a few px; keyboard and screen-reader access need a hidden list kept in sync; the 10x CPU throttle does not reproduce an old phone's GPU.
+
+## 10. Remove Articles from a Concept Node
+- **Status:** Idea
+- **Summary:** Let learners remove/detach articles (Wikipedia source articles or Web Sources) from a Concept Node.
+
+## 11. Rethink Automatic Article Retrieval for Manually Added Concept Nodes
+- **Status:** Idea
+- **Summary:** Revisit how manually added Concept Nodes automatically retrieve articles, so article association is intentional and fits the learner's workflow.
