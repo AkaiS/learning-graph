@@ -10,6 +10,7 @@ import type { AgentPriority } from './agentLimiter.ts'
 import { articleParagraphs, normalize } from './articleText.ts'
 import type { Paragraph } from './articleText.ts'
 import type { JudgedSource } from './schema.ts'
+import { ensureWikipediaIndexed, sourceWindow } from './sourceIndex.ts'
 import { getArticle } from './wikipedia.ts'
 
 export const JUDGE_MODEL = 'claude-opus-5-5'
@@ -58,10 +59,6 @@ export interface JudgeResult {
   model: string
 }
 
-export async function judge(statement: string, context: string, articleTitles: Array<string>): Promise<JudgeResult> {
-  return judgeAgainst(statement, context, await loadSources(articleTitles))
-}
-
 export function judgePrompt(statement: string, context: string, sources: Array<Source>): string {
   return `${context}
 
@@ -108,18 +105,36 @@ export function judgedSource({ title, revision, webSourceId, contentHash, parseH
   return out
 }
 
-export async function loadSources(titles: Array<string>): Promise<Array<Source>> {
+/**
+ * Judge Sources for Wikipedia articles. An article at or under MAX_ARTICLE_CHARS goes whole. A
+ * longer one goes as the sourceWindow that `queries` pick from its block index, or as its head
+ * when there are no queries (ensureSourceClaims reads the head).
+ */
+export async function loadSources(titles: Array<string>, queries: Array<string> = []): Promise<Array<Source>> {
   const out: Array<Source> = []
   const seen = new Set<string>()
   for (const t of titles) {
     const article = await getArticle(t)
     if (!article || seen.has(article.title)) { continue }
     seen.add(article.title)
-    let total = 0
-    const paragraphs = articleParagraphs(article.html).filter((p) => (total += p.text.length) <= MAX_ARTICLE_CHARS)
-    out.push({ title: article.title, revision: article.revision, paragraphs })
+    const paragraphs = articleParagraphs(article.html)
+    const head = headOf(paragraphs)
+    const window = head.length < paragraphs.length && queries.length > 0 ? queryWindow(await ensureWikipediaIndexed(article.title), queries) : null
+    out.push(window ?? { title: article.title, revision: article.revision, paragraphs: head })
   }
   return out
+}
+
+/** The leading paragraphs that fit MAX_ARTICLE_CHARS: all of them for a short source. */
+export function headOf(paragraphs: Array<Paragraph>): Array<Paragraph> {
+  let total = 0
+  return paragraphs.filter((p) => (total += p.text.length) <= MAX_ARTICLE_CHARS)
+}
+
+/** The sourceWindow of an indexed document for `queries`, or null when there is no document. */
+export function queryWindow(docId: string | null, queries: Array<string>): Source | null {
+  const window = docId ? sourceWindow(docId, queries) : null
+  return window && { ...window, window: 'section' }
 }
 
 export function renderSource(s: Source): string {

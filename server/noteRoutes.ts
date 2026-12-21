@@ -187,14 +187,14 @@ export async function noteJudgeInput(note: NoteRow): Promise<JudgeInput | Failur
         judge: (statement, context) => judgePdfNote(statement, context, docId, anchor),
       }
     }
-    const source = loadWebSource(note.webSourceId)
+    const source = loadWebSource(note.webSourceId, [note.text])
     if (!source) { return { error: 'Web source not found', status: 404 } }
     return { context: readingContext(source.title), sources: [source] }
   }
   if (!node) { return { error: 'Node not found', status: 404 } }
   const title = await nodeArticle(node)
   const context = `The statement is the learner's note about the concept "${node.term}".`
-  return { context, sources: await loadSources(title ? [title] : []) }
+  return { context, sources: await loadSources(title ? [title] : [], [note.text]) }
 }
 
 noteRoutes.post('/notes/:id/judge', async (c) => {

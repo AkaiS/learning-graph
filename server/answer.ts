@@ -36,7 +36,7 @@ ${question}
 ${source}`
 
 export async function answerQuestion(question: string, term: string, articleTitles: Array<string>): Promise<Answer> {
-  const sources = await loadSources(articleTitles)
+  const sources = await loadSources(articleTitles, [question])
   if (sources.length === 0) { throw new Error('No source article to answer from') }
   const prompt = questionPrompt(question, term, sources.map(renderSource).join('\n\n'))
   return answerWithRetry(async (feedback) => {

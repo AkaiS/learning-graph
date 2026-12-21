@@ -12,7 +12,7 @@ process.env.LG_DB_PATH = path.join(dir, 'test.db')
 const { db } = await import('./db.ts')
 const { articles, notes, sourceBlocks, sourceDocs, sourceSections, webSources } = await import('./schema.ts')
 const { articleParagraphs, normalize } = await import('./articleText.ts')
-const { loadSources, renderSource } = await import('./judge.ts')
+const { loadSources, locatePassage, renderSource } = await import('./judge.ts')
 const { loadWebSource } = await import('./webSources.ts')
 const index = await import('./sourceIndex.ts')
 const {
@@ -403,6 +403,39 @@ await test('sourceWindow returns the judge Source byte for byte at or under INLI
   const [wiki] = await loadSources(['Momentum'])
   assert.deepEqual(sourceWindow(wikiId, []), wiki)
   assert.equal(sourceWindow('missing', []), null)
+})
+
+await test('loadWebSource sends a Web Source over INLINE_BUDGET_CHARS as its head without a query and as a window with one', () => {
+  const fact = 'Entropy production vanishes only for a reversible process in an isolated system.'
+  const html = [
+    sectionHtml('Overview', [['lgp-0', 'This page surveys classical thermodynamics for engineers.']]),
+    sectionHtml('Details', Array.from({ length: 90 }, (_, i): [string, string] => [`lgp-${i + 1}`, i === 85 ? `${fact} ${filler(i)}` : filler(i)])),
+  ].join('')
+  webSource('long-web', html)
+  const all = articleParagraphs(html)
+  assert.ok(all.slice(0, 86).reduce((n, p) => n + p.text.length, 0) > 80_000)
+
+  const head = loadWebSource('long-web')
+  let total = 0
+  assert.deepEqual(head, {
+    title: 'Source long-web',
+    revision: null,
+    paragraphs: all.filter((p) => (total += p.text.length) <= INLINE_BUDGET_CHARS),
+    webSourceId: 'long-web',
+    contentHash: 'hash-long-web',
+  })
+  assert.equal(db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, 'long-web')).get(), undefined)
+
+  const window = loadWebSource('long-web', ['Is entropy production zero for a reversible process?'])
+  assert.ok(window)
+  const windowIds = window.paragraphs.map((p) => p.id)
+  assert.deepEqual([window.webSourceId, window.contentHash, window.window, windowIds[0]], ['long-web', 'hash-long-web', 'section', 'lgp-0'])
+  assert.ok(['lgp-85', 'lgp-86', 'lgp-87'].every((id) => windowIds.includes(id)))
+  assert.ok(window.paragraphs.reduce((n, p) => n + p.text.length, 0) <= INLINE_BUDGET_CHARS)
+  for (const p of window.paragraphs) {
+    assert.deepEqual(p, all.find((q) => q.id === p.id))
+    assert.deepEqual(locatePassage(p.id, p.text, [window]), { articleTitle: 'Source long-web', sectionTitle: p.section, paragraphId: p.id, quote: p.text, webSourceId: 'long-web' })
+  }
 })
 
 await test('sourceWindow above INLINE_BUDGET_CHARS keeps the lead section and query hits with neighbors, in order', () => {

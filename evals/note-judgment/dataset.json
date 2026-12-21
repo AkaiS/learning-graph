@@ -1,0 +1,39 @@
+{
+  "version": "j1-v1",
+  "corpus": "evals/retrieval/dataset.json",
+  "cases": [
+    { "id": "wl-01", "split": "wiki-long", "doc": "thermal", "term": "Radiative forcing", "statement": "Each doubling of carbon dioxide adds roughly 3.7 watts per square metre of radiative forcing.", "verdict": "correct", "evidence": ["th-4-3-b"] },
+    { "id": "wl-02", "split": "wiki-long", "doc": "thermal", "term": "Methane", "statement": "Methane stays in the atmosphere for centuries, much longer than carbon dioxide.", "verdict": "incorrect", "evidence": ["th-4-3-c"] },
+    { "id": "wl-03", "split": "wiki-long", "doc": "thermal", "term": "Reynolds number", "statement": "Pipe flow turns turbulent once the Reynolds number passes about 4000.", "verdict": "correct", "evidence": ["th-4-2-c"] },
+    { "id": "wl-04", "split": "wiki-long", "doc": "thermal", "term": "Bernoulli's principle", "statement": "In Bernoulli's equation, faster-moving fluid has higher pressure.", "verdict": "incorrect", "evidence": ["th-4-1-a"] },
+    { "id": "wl-05", "split": "wiki-long", "doc": "thermal", "term": "Stefan–Boltzmann law", "statement": "Earth's effective radiating temperature is about 255 K, colder than its actual mean surface temperature.", "verdict": "correct", "evidence": ["th-4-3-d"] },
+    { "id": "wl-06", "split": "wiki-long", "doc": "thermal", "term": "Carnot cycle", "statement": "The Carnot efficiency depends only on the temperatures of the two reservoirs.", "verdict": "correct", "evidence": ["th-3-1-b"] },
+    { "id": "wl-07", "split": "wiki-long", "doc": "thermal", "term": "Free expansion", "statement": "In a free expansion the gas does work pushing into the vacuum, so it cools.", "verdict": "incorrect", "evidence": ["th-2-1-c"] },
+    { "id": "wl-08", "split": "wiki-long", "doc": "thermal", "term": "Superfluidity", "statement": "Helium-4 becomes a superfluid below about 2.17 K.", "verdict": "not_addressed", "evidence": [] },
+
+    { "id": "wb-01", "split": "web-long", "doc": "em", "term": "Time dilation", "statement": "Moving clocks run slow, which is why muons from the upper atmosphere reach the ground.", "verdict": "correct", "evidence": ["em-4-2-a"] },
+    { "id": "wb-02", "split": "web-long", "doc": "em", "term": "Length contraction", "statement": "A fast-moving object shrinks in every direction, not just along its motion.", "verdict": "incorrect", "evidence": ["em-4-2-b"] },
+    { "id": "wb-03", "split": "web-long", "doc": "em", "term": "Photon", "statement": "For a photon, energy equals momentum times the speed of light.", "verdict": "correct", "evidence": ["em-4-3-a"] },
+    { "id": "wb-04", "split": "web-long", "doc": "em", "term": "Speed of light", "statement": "With enough work, a massive particle can be accelerated to the speed of light.", "verdict": "incorrect", "evidence": ["em-4-3-c"] },
+    { "id": "wb-05", "split": "web-long", "doc": "em", "term": "Mass–energy equivalence", "statement": "A helium-4 nucleus is about 0.7 percent lighter than the hydrogen nuclei that fuse to form it.", "verdict": "correct", "evidence": ["em-4-3-b"] },
+    { "id": "wb-06", "split": "web-long", "doc": "em", "term": "Lorentz force", "statement": "The magnetic part of the Lorentz force does no work on a moving charge.", "verdict": "correct", "evidence": ["em-2-1-a"] },
+    { "id": "wb-07", "split": "web-long", "doc": "em", "term": "Gauss's law", "statement": "Gauss's law implies that electric field lines start on positive charge and end on negative charge.", "verdict": "correct", "evidence": ["em-1-2-a"] },
+    { "id": "wb-08", "split": "web-long", "doc": "em", "term": "Meissner effect", "statement": "Superconductors expel magnetic fields from their interior through the Meissner effect.", "verdict": "not_addressed", "evidence": [] },
+
+    { "id": "ps-01", "split": "pdf-in-section", "doc": "thermal", "term": "Entropy", "statement": "The entropy of an isolated system can decrease during an irreversible process.", "verdict": "incorrect", "evidence": ["th-3-2-b"], "anchor": "th-3-2", "expectEscalation": false },
+    { "id": "ps-02", "split": "pdf-in-section", "doc": "thermal", "term": "Lapse rate", "statement": "Rising dry air cools by about 9.8 K per kilometre of altitude.", "verdict": "correct", "evidence": ["th-2-3-b"], "anchor": "th-2-3", "expectEscalation": false },
+    { "id": "ps-03", "split": "pdf-in-section", "doc": "thermal", "term": "Equipartition theorem", "statement": "A diatomic gas at room temperature has a molar internal energy of 5/2 RT because its vibrational modes are frozen out.", "verdict": "correct", "evidence": ["th-1-3-c"], "anchor": "th-1-3", "expectEscalation": false },
+    { "id": "ps-04", "split": "pdf-in-section", "doc": "thermal", "term": "Poiseuille's law", "statement": "In Poiseuille flow the volume flow rate grows with the square of the pipe radius.", "verdict": "incorrect", "evidence": ["th-4-2-a"], "anchor": "th-4-2", "expectEscalation": false },
+    { "id": "ps-05", "split": "pdf-in-section", "doc": "em", "term": "Lenz's law", "statement": "By Lenz's law the induced current flows so as to reinforce the change in flux that caused it.", "verdict": "incorrect", "evidence": ["em-2-2-b"], "anchor": "em-2-2", "expectEscalation": false },
+    { "id": "ps-06", "split": "pdf-in-section", "doc": "em", "term": "Radiation pressure", "statement": "Radiation pressure on a perfect reflector is twice the pressure on a surface that absorbs the wave.", "verdict": "correct", "evidence": ["em-3-3-b"], "anchor": "em-3-3", "expectEscalation": false },
+    { "id": "ps-07", "split": "pdf-in-section", "doc": "em", "term": "Lorentz transformation", "statement": "At everyday speeds the Lorentz factor is close to 1 and the Galilean transformation is recovered.", "verdict": "correct", "evidence": ["em-4-1-b"], "anchor": "em-4-1", "expectEscalation": false },
+    { "id": "ps-08", "split": "pdf-in-section", "doc": "em", "term": "Capacitance", "statement": "A dielectric multiplies a capacitor's capacitance by its relative permittivity, and the capacitor stores energy CV².", "verdict": "partially_correct", "evidence": ["em-1-3-b"], "anchor": "em-1-3", "expectEscalation": false },
+
+    { "id": "pc-01", "split": "pdf-cross-chapter", "doc": "thermal", "term": "Methane", "statement": "Over 100 years, methane's global warming potential is about 28 times that of carbon dioxide.", "verdict": "correct", "evidence": ["th-4-3-c"], "anchor": "th-1-1", "expectEscalation": true },
+    { "id": "pc-02", "split": "pdf-cross-chapter", "doc": "thermal", "term": "Refrigerator", "statement": "A Carnot refrigerator's coefficient of performance is the cold temperature divided by the temperature difference.", "verdict": "correct", "evidence": ["th-3-1-c"], "anchor": "th-4-1", "expectEscalation": true },
+    { "id": "pc-03", "split": "pdf-cross-chapter", "doc": "thermal", "term": "Absolute zero", "statement": "Absolute zero can be reached in a finite number of cooling steps.", "verdict": "incorrect", "evidence": ["th-3-3-b"], "anchor": "th-2-1", "expectEscalation": true },
+    { "id": "pc-04", "split": "pdf-cross-chapter", "doc": "em", "term": "Displacement current", "statement": "A changing electric field produces a magnetic field, which Maxwell called the displacement current.", "verdict": "correct", "evidence": ["em-3-1-a"], "anchor": "em-4-2", "expectEscalation": true },
+    { "id": "pc-05", "split": "pdf-cross-chapter", "doc": "em", "term": "Cyclotron", "statement": "The cyclotron frequency of a charged particle rises with its speed.", "verdict": "incorrect", "evidence": ["em-2-1-b"], "anchor": "em-1-1", "expectEscalation": true },
+    { "id": "pc-06", "split": "pdf-cross-chapter", "doc": "em", "term": "Rest energy", "statement": "A body at rest has rest energy equal to its mass times the speed of light squared.", "verdict": "correct", "evidence": ["em-4-3-a"], "anchor": "em-3-2", "expectEscalation": true }
+  ]
+}

@@ -1,0 +1,1131 @@
+{
+  "version": "r1-v1",
+  "problemsPerChapter": 110,
+  "seed": 20261221,
+  "documents": [
+    {
+      "id": "thermal",
+      "title": "Thermal Physics and Fluids",
+      "chapters": [
+        {
+          "key": "th-1",
+          "title": "1 Temperature and the Ideal Gas",
+          "intro": "This chapter introduces temperature as the quantity that thermometers share with the bodies they touch, then builds the ideal gas model and the kinetic theory that explains it at the molecular level.",
+          "sections": [
+            {
+              "key": "th-1-1",
+              "title": "1.1 Thermal equilibrium and temperature scales",
+              "blocks": [
+                {
+                  "id": "th-1-1-a",
+                  "text": "Two systems are in thermal equilibrium when no net energy flows between them as heat once they are placed in thermal contact. The zeroth law of thermodynamics states that if systems A and B are each in thermal equilibrium with a third system C, then A and B are in thermal equilibrium with each other. This transitive property is what lets a thermometer assign a single temperature to many different bodies."
+                },
+                {
+                  "id": "th-1-1-b",
+                  "text": "The Kelvin scale fixes absolute zero at \\(T = 0\\ \\mathrm{K}\\) and sets the triple point of water at exactly 273.16 K. A Celsius temperature converts to kelvin by adding 273.15, so a temperature difference of one degree Celsius equals a difference of one kelvin. Gas thermometers at low pressure agree with one another on this scale regardless of which gas they contain."
+                }
+              ]
+            },
+            {
+              "key": "th-1-2",
+              "title": "1.2 The ideal gas law",
+              "blocks": [
+                {
+                  "id": "th-1-2-a",
+                  "text": "At low density, every gas obeys the equation of state \\(pV = nRT\\), where \\(p\\) is the pressure, \\(V\\) the volume, \\(n\\) the amount of substance in moles, and \\(R = 8.314\\ \\mathrm{J\\,mol^{-1}\\,K^{-1}}\\) the molar gas constant. Written per molecule, the same law reads \\(pV = Nk_B T\\), with Boltzmann's constant \\(k_B = R/N_A\\)."
+                },
+                {
+                  "id": "th-1-2-b",
+                  "text": "Real gases deviate from ideal behaviour when molecules are close enough for their finite size and mutual attraction to matter. The van der Waals equation \\((p + a n^2/V^2)(V - nb) = nRT\\) corrects for both effects: the constant \\(b\\) accounts for the volume excluded by the molecules themselves, and \\(a\\) accounts for the attraction that lowers the pressure on the container walls. Such non-ideal behaviour is strongest near condensation."
+                }
+              ]
+            },
+            {
+              "key": "th-1-3",
+              "title": "1.3 Kinetic theory",
+              "blocks": [
+                {
+                  "id": "th-1-3-a",
+                  "text": "Kinetic theory explains pressure as the average momentum delivered per unit time by molecules striking a wall. For a monatomic ideal gas the average translational kinetic energy per molecule is \\(\\tfrac{3}{2}k_B T\\), so temperature is a direct measure of molecular motion. The root-mean-square speed \\(v_{rms} = \\sqrt{3k_B T/m}\\) is about 515 m/s for nitrogen molecules at room temperature."
+                },
+                {
+                  "id": "th-1-3-b",
+                  "text": "The Maxwell–Boltzmann distribution gives the fraction of molecules with speeds in each small range. Its peak shifts to higher speeds and flattens as the temperature rises, and lighter molecules spread over a wider range of speeds than heavier ones at the same temperature. This spread explains why hydrogen and helium escape slowly from Earth's upper atmosphere while N₂ and O₂ remain."
+                },
+                {
+                  "id": "th-1-3-c",
+                  "text": "The equipartition theorem assigns an average energy of \\(\\tfrac{1}{2}k_B T\\) to each quadratic degree of freedom. A diatomic molecule such as O₂ at room temperature has three translational and two rotational degrees of freedom, so its molar internal energy is \\(\\tfrac{5}{2}RT\\); vibrational modes are frozen out until much higher temperatures."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. A sealed cylinder holds {x:1.0-4.0} mol of an ideal gas at {i:250-350} K and {i:100-300} kPa. (a) Find its volume. (b) The gas is heated at constant volume to {i:400-600} K; find the new pressure. (c) What is the average translational kinetic energy per molecule at the final temperature?",
+            "Problem {n}. A constant-volume gas thermometer reads {i:20-80} kPa at the triple point of water. (a) What temperature corresponds to a reading of {i:30-120} kPa? (b) Express the result in degrees Celsius. (c) Why must the thermometer be used at low gas density?",
+            "Problem {n}. Compute the root-mean-square speed of argon atoms at {i:200-500} K and compare it with the speed of sound in argon at the same temperature. Explain why the two values are of the same order of magnitude."
+          ]
+        },
+        {
+          "key": "th-2",
+          "title": "2 The First Law of Thermodynamics",
+          "intro": "This chapter treats heat and work as two ways of transferring energy, and follows the internal energy of a gas through isothermal, isochoric, and adiabatic changes.",
+          "sections": [
+            {
+              "key": "th-2-1",
+              "title": "2.1 Heat, work, and internal energy",
+              "blocks": [
+                {
+                  "id": "th-2-1-a",
+                  "text": "The first law of thermodynamics is a statement of energy conservation: \\(\\Delta U = Q - W\\), where \\(Q\\) is the heat added to the system and \\(W\\) is the work done by the system on its surroundings. Internal energy \\(U\\) is a state function, so its change depends only on the initial and final states, whereas heat and work both depend on the path between them."
+                },
+                {
+                  "id": "th-2-1-b",
+                  "text": "For a quasi-static change of volume, the work done by a gas is \\(W = \\int p\\,dV\\), the area under its path on a pV diagram. In an isothermal expansion of an ideal gas from \\(V_1\\) to \\(V_2\\) the internal energy stays constant, so all the heat absorbed leaves again as work, \\(W = nRT\\ln(V_2/V_1)\\)."
+                },
+                {
+                  "id": "th-2-1-c",
+                  "text": "In a free expansion a gas rushes into an evacuated chamber without pushing against anything, so it does no work and, if the walls are insulated, absorbs no heat. Its internal energy is therefore unchanged. For an ideal gas the temperature also stays the same, which Joule used as experimental evidence that the internal energy of an ideal gas depends on temperature alone."
+                }
+              ]
+            },
+            {
+              "key": "th-2-2",
+              "title": "2.2 Heat capacities",
+              "blocks": [
+                {
+                  "id": "th-2-2-a",
+                  "text": "The molar heat capacity at constant pressure exceeds the one at constant volume because a gas heated at constant pressure also expands and does work on its surroundings. For an ideal gas Mayer's relation gives \\(C_p - C_V = R\\). Their ratio \\(\\gamma = C_p/C_V\\) is 5/3 for a monatomic gas and about 7/5 for diatomic gases near room temperature."
+                },
+                {
+                  "id": "th-2-2-b",
+                  "text": "Water has an unusually large specific heat capacity of about 4186 J/(kg·K), roughly five times that of dry soil or rock. Oceans therefore warm and cool far more slowly than continents, which moderates coastal climates and delays the surface response to changes in radiative forcing."
+                }
+              ]
+            },
+            {
+              "key": "th-2-3",
+              "title": "2.3 Adiabatic processes",
+              "blocks": [
+                {
+                  "id": "th-2-3-a",
+                  "text": "An adiabatic process exchanges no heat with the surroundings, either because the system is insulated or because the change happens too fast for heat to flow. For a reversible adiabatic process in an ideal gas the pressure and volume obey \\(pV^{\\gamma} = \\text{constant}\\), so the adiabat on a pV diagram is steeper than the isotherm through the same point."
+                },
+                {
+                  "id": "th-2-3-b",
+                  "text": "Air rising through the atmosphere expands as the surrounding pressure falls and cools almost adiabatically. For dry air this gives a lapse rate of about 9.8 K per kilometre of altitude. Once water vapour starts to condense, the released latent heat slows the cooling, and the moist adiabatic lapse rate drops to roughly 5 to 6 K per kilometre."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. {x:1.0-3.0} mol of a diatomic ideal gas expands isothermally at {i:280-400} K from {i:5-15} L to {i:20-40} L. (a) How much work does the gas do? (b) How much heat does it absorb? (c) Sketch the process on a pV diagram and shade the work.",
+            "Problem {n}. A {x:0.2-0.9} kg block of copper at {i:350-500} K is dropped into {x:1.0-3.0} kg of water at {i:280-300} K in an insulated container. Using specific heats of 385 and 4186 J/(kg·K), find the final temperature of the mixture.",
+            "Problem {n}. A bicycle pump compresses air quickly from {i:600-900} mL to {i:150-300} mL starting at {i:280-300} K. Treating the compression as adiabatic with γ = 1.4, find the final temperature and the work done on the air."
+          ]
+        },
+        {
+          "key": "th-3",
+          "title": "3 Entropy and the Second Law",
+          "intro": "This chapter asks which energy transfers can happen spontaneously. Heat engines and refrigerators lead to the second law, and entropy turns the second law into a quantitative statement.",
+          "sections": [
+            {
+              "key": "th-3-1",
+              "title": "3.1 Heat engines and the Carnot cycle",
+              "blocks": [
+                {
+                  "id": "th-3-1-a",
+                  "text": "A heat engine takes heat \\(Q_h\\) from a hot reservoir, converts part of it into work, and rejects heat \\(Q_c\\) to a cold reservoir. Its thermal efficiency is \\(\\eta = W/Q_h = 1 - Q_c/Q_h\\). The Kelvin–Planck statement of the second law says that no cyclic device can convert heat from a single reservoir entirely into work, so \\(\\eta\\) is always less than 1."
+                },
+                {
+                  "id": "th-3-1-b",
+                  "text": "The Carnot cycle consists of two isothermal and two adiabatic reversible steps. No engine working between the same two reservoirs can be more efficient than a Carnot engine, whose efficiency depends only on the reservoir temperatures: \\(\\eta_C = 1 - T_c/T_h\\). An engine running between 600 K and 300 K can therefore convert at most half of the heat it absorbs into work."
+                },
+                {
+                  "id": "th-3-1-c",
+                  "text": "A refrigerator runs a heat engine in reverse, using work to pump heat from a cold region to a warm one. Its performance is described by the coefficient of performance \\(K = Q_c/W\\), which for a Carnot refrigerator equals \\(T_c/(T_h - T_c)\\). The Clausius statement of the second law says heat never flows spontaneously from a colder body to a hotter one."
+                }
+              ]
+            },
+            {
+              "key": "th-3-2",
+              "title": "3.2 Entropy",
+              "blocks": [
+                {
+                  "id": "th-3-2-a",
+                  "text": "Entropy is defined through reversible heat transfer: \\(dS = \\delta Q_{rev}/T\\). Like internal energy it is a state function, so the entropy change between two states can be calculated along any convenient reversible path even when the actual process was irreversible."
+                },
+                {
+                  "id": "th-3-2-b",
+                  "text": "The second law in its most general form states that the total entropy of an isolated system never decreases: \\(\\Delta S \\ge 0\\), with equality only for reversible processes. Mixing two gases, friction, and heat flow across a finite temperature difference all produce entropy and mark the direction in which time runs."
+                },
+                {
+                  "id": "th-3-2-c",
+                  "text": "When an ideal gas doubles its volume in a free expansion, its entropy rises by \\(nR\\ln 2\\) even though no heat enters it. The same change could be produced reversibly by an isothermal expansion that absorbs heat \\(nRT\\ln 2\\), and computing the entropy along that reversible path gives the same result."
+                }
+              ]
+            },
+            {
+              "key": "th-3-3",
+              "title": "3.3 Statistical interpretation",
+              "blocks": [
+                {
+                  "id": "th-3-3-a",
+                  "text": "Boltzmann connected entropy to the number of microscopic arrangements \\(\\Omega\\) compatible with a macroscopic state: \\(S = k_B \\ln \\Omega\\). A macrostate that can be realised in vastly more ways is overwhelmingly more probable, which is why isolated systems evolve towards equilibrium and almost never return to an ordered starting configuration."
+                },
+                {
+                  "id": "th-3-3-b",
+                  "text": "The third law of thermodynamics states that the entropy of a perfect crystal approaches zero as its temperature approaches absolute zero. A consequence is that absolute zero cannot be reached in a finite number of steps, and heat capacities of solids fall towards zero at very low temperatures."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. An engine absorbs {i:2000-5000} J of heat from a reservoir at {i:500-800} K and rejects {i:1000-1900} J to a reservoir at {i:280-320} K in each cycle. (a) Find its efficiency. (b) Compare it with the maximum allowed between these temperatures. (c) Does the engine violate any law?",
+            "Problem {n}. {x:0.1-2.0} kg of ice at 273 K melts into water at the same temperature. Using a latent heat of fusion of 334 kJ/kg, find the entropy change of the ice. What is the minimum entropy change of the surroundings?",
+            "Problem {n}. A refrigerator keeps its interior at {i:250-275} K in a kitchen at {i:290-305} K. If its motor does {i:100-500} J of work per cycle, what is the largest amount of heat it can remove from the interior per cycle?"
+          ]
+        },
+        {
+          "key": "th-4",
+          "title": "4 Fluids and the Atmosphere",
+          "intro": "This chapter applies conservation of mass, momentum, and energy to flowing fluids, and then to the radiation balance of Earth's atmosphere.",
+          "sections": [
+            {
+              "key": "th-4-1",
+              "title": "4.1 Bernoulli's equation",
+              "blocks": [
+                {
+                  "id": "th-4-1-a",
+                  "text": "For steady, incompressible, non-viscous flow along a streamline, Bernoulli's equation states that \\(p + \\tfrac{1}{2}\\rho v^2 + \\rho g h\\) is constant. Where the fluid speeds up, its pressure drops. A Venturi meter uses this effect: the pressure difference between a wide pipe and a narrow throat gives the flow speed."
+                },
+                {
+                  "id": "th-4-1-b",
+                  "text": "The continuity equation expresses conservation of mass in a flowing fluid. For an incompressible fluid it reduces to \\(A_1 v_1 = A_2 v_2\\), so water speeds up when a hose nozzle narrows. In differential form for a compressible fluid it reads \\(\\partial \\rho/\\partial t + \\nabla\\cdot(\\rho \\mathbf{v}) = 0\\)."
+                }
+              ]
+            },
+            {
+              "key": "th-4-2",
+              "title": "4.2 Viscous flow and the Navier–Stokes equations",
+              "blocks": [
+                {
+                  "id": "th-4-2-a",
+                  "text": "Viscosity is a fluid's internal friction. In laminar flow through a pipe of radius \\(r\\) and length \\(L\\), Poiseuille's law gives the volume flow rate \\(Q = \\pi r^4 \\Delta p/(8\\eta L)\\), where \\(\\eta\\) is the dynamic viscosity. Because the rate grows with the fourth power of the radius, a slight narrowing of a blood vessel sharply reduces the flow through it."
+                },
+                {
+                  "id": "th-4-2-b",
+                  "text": "The Navier–Stokes equations apply Newton's second law to a small fluid element: \\(\\rho(\\partial \\mathbf{v}/\\partial t + \\mathbf{v}\\cdot\\nabla\\mathbf{v}) = -\\nabla p + \\mu \\nabla^2 \\mathbf{v} + \\rho\\mathbf{g}\\). The term \\(\\mu\\nabla^2\\mathbf{v}\\) represents viscous stresses, and the nonlinear advection term \\(\\mathbf{v}\\cdot\\nabla\\mathbf{v}\\) is responsible for turbulence."
+                },
+                {
+                  "id": "th-4-2-c",
+                  "text": "The Reynolds number \\(Re = \\rho v L/\\mu\\) compares inertial to viscous forces. Pipe flow usually stays laminar below \\(Re \\approx 2000\\) and becomes turbulent above about 4000, where eddies mix the fluid and the pressure drop along the pipe rises sharply."
+                }
+              ]
+            },
+            {
+              "key": "th-4-3",
+              "title": "4.3 Greenhouse gases and radiative forcing",
+              "blocks": [
+                {
+                  "id": "th-4-3-a",
+                  "text": "Greenhouse gases such as CO₂, CH₄, N₂O, and water vapour are nearly transparent to incoming sunlight but absorb outgoing infrared radiation emitted by Earth's surface. Molecules with three or more atoms, or with an uneven charge distribution, have vibrational modes that absorb infrared light, which is why N₂ and O₂ contribute almost nothing to the greenhouse effect."
+                },
+                {
+                  "id": "th-4-3-b",
+                  "text": "Radiative forcing measures the change in the energy balance at the top of the atmosphere, in watts per square metre, caused by a perturbation. For carbon dioxide it grows roughly logarithmically with concentration, \\(\\Delta F \\approx 5.35 \\ln(C/C_0)\\ \\mathrm{W\\,m^{-2}}\\), so each doubling of CO₂ adds about 3.7 W/m² regardless of the starting level."
+                },
+                {
+                  "id": "th-4-3-c",
+                  "text": "Methane traps far more infrared radiation per molecule than carbon dioxide, but it is removed from the atmosphere within about a decade, mainly by reaction with the hydroxyl radical OH. Over a 100-year horizon its global warming potential is roughly 28 times that of CO₂, and over 20 years it is more than 80 times."
+                },
+                {
+                  "id": "th-4-3-d",
+                  "text": "The Stefan–Boltzmann law states that a black body radiates power per unit area \\(j = \\sigma T^4\\), with \\(\\sigma \\approx 5.67\\times10^{-8}\\ \\mathrm{W\\,m^{-2}\\,K^{-4}}\\). Balancing absorbed sunlight against this emission gives Earth an effective radiating temperature of about 255 K, some 33 K colder than the observed mean surface temperature."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. Water flows through a horizontal pipe that narrows from a diameter of {i:6-12} cm to {i:2-5} cm. If the speed in the wide section is {x:0.5-3.0} m/s and the pressure is {i:150-300} kPa, find the speed and pressure in the narrow section.",
+            "Problem {n}. Oil with a viscosity of {x:0.1-0.9} Pa·s flows through a tube {x:0.5-2.0} cm in radius and {i:2-20} m long. What pressure difference drives a flow of {x:0.1-0.9} L/s? Check whether the flow is laminar.",
+            "Problem {n}. Estimate the change in radiative forcing if the atmospheric concentration of carbon dioxide rises from {i:280-350} ppm to {i:400-560} ppm. How much warming would this cause with a climate sensitivity of 0.8 K per W/m²?"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "em",
+      "title": "Electromagnetism and Special Relativity",
+      "chapters": [
+        {
+          "key": "em-1",
+          "title": "1 Electrostatics",
+          "intro": "This chapter studies charges at rest: the forces between them, the fields they set up, and the potential energy those fields store.",
+          "sections": [
+            {
+              "key": "em-1-1",
+              "title": "1.1 Coulomb's law",
+              "blocks": [
+                {
+                  "id": "em-1-1-a",
+                  "text": "Coulomb's law gives the electrostatic force between two point charges: \\(F = k q_1 q_2 / r^2\\), with \\(k = 1/(4\\pi\\varepsilon_0) \\approx 8.99\\times10^9\\ \\mathrm{N\\,m^2\\,C^{-2}}\\). The force acts along the line joining the charges, is repulsive for like charges and attractive for unlike ones, and falls off with the inverse square of the distance."
+                },
+                {
+                  "id": "em-1-1-b",
+                  "text": "Electric charge is quantised in units of the elementary charge \\(e \\approx 1.602\\times10^{-19}\\ \\mathrm{C}\\) and is conserved in every known process. Charging by rubbing does not create charge; it transfers electrons from one material to another, leaving one surface negative and the other equally positive."
+                },
+                {
+                  "id": "em-1-1-c",
+                  "text": "The superposition principle states that the total force on a charge is the vector sum of the forces exerted by every other charge individually. The electric field \\(\\mathbf{E} = \\mathbf{F}/q_0\\) is defined as the force per unit charge on a small positive test charge \\(q_0\\), so the fields of separate charges also add as vectors."
+                }
+              ]
+            },
+            {
+              "key": "em-1-2",
+              "title": "1.2 Gauss's law",
+              "blocks": [
+                {
+                  "id": "em-1-2-a",
+                  "text": "Gauss's law relates the electric flux through any closed surface to the charge enclosed: \\(\\oint \\mathbf{E}\\cdot d\\mathbf{A} = Q_{enc}/\\varepsilon_0\\). In differential form it reads \\(\\nabla\\cdot\\mathbf{E} = \\rho/\\varepsilon_0\\), so field lines begin on positive charge and end on negative charge."
+                },
+                {
+                  "id": "em-1-2-b",
+                  "text": "Inside a conductor in electrostatic equilibrium the electric field is zero, and any excess charge resides on the outer surface. A hollow metal enclosure therefore shields its interior from external static fields. This Faraday cage effect protects passengers in a car struck by lightning and keeps mobile phone signals out of a lift."
+                },
+                {
+                  "id": "em-1-2-c",
+                  "text": "By symmetry, the field of an infinite plane sheet with surface charge density \\(\\sigma\\) is uniform with magnitude \\(\\sigma/(2\\varepsilon_0)\\) on each side. Between two oppositely charged parallel plates the fields add to \\(\\sigma/\\varepsilon_0\\), and outside the plates they cancel, which is the basis of the parallel-plate capacitor."
+                }
+              ]
+            },
+            {
+              "key": "em-1-3",
+              "title": "1.3 Electric potential and capacitance",
+              "blocks": [
+                {
+                  "id": "em-1-3-a",
+                  "text": "The electric potential difference between two points is the work per unit charge done against the field to move a test charge between them: \\(\\Delta V = -\\int \\mathbf{E}\\cdot d\\mathbf{l}\\). Because the electrostatic field is conservative, the result does not depend on the path, and the field is the negative gradient of the potential, \\(\\mathbf{E} = -\\nabla V\\)."
+                },
+                {
+                  "id": "em-1-3-b",
+                  "text": "A capacitor stores energy in the electric field between its plates. A parallel-plate capacitor has capacitance \\(C = \\varepsilon_0 A/d\\), and the stored energy is \\(U = \\tfrac{1}{2}CV^2\\). Inserting a dielectric with relative permittivity \\(\\kappa\\) multiplies the capacitance by \\(\\kappa\\)."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. Two point charges of {x:1.0-9.0} μC and −{x:1.0-9.0} μC are {i:5-40} cm apart. (a) Find the magnitude and direction of the force between them. (b) Where on the line through them is the electric field zero?",
+            "Problem {n}. A spherical shell of radius {i:5-20} cm carries a uniform charge of {i:2-50} nC. Use a Gaussian surface to find the field at {i:1-4} cm and at {i:25-60} cm from the centre.",
+            "Problem {n}. A parallel-plate capacitor has plates of area {i:20-200} cm² separated by {x:0.5-3.0} mm. (a) Find its capacitance. (b) How much energy does it store at {i:10-500} V? (c) What changes if a dielectric with κ = {x:2.0-6.0} fills the gap?"
+          ]
+        },
+        {
+          "key": "em-2",
+          "title": "2 Magnetism and Induction",
+          "intro": "This chapter turns to moving charges: the magnetic forces on them, and the electric fields that changing magnetic flux induces.",
+          "sections": [
+            {
+              "key": "em-2-1",
+              "title": "2.1 The Lorentz force",
+              "blocks": [
+                {
+                  "id": "em-2-1-a",
+                  "text": "A charge \\(q\\) moving with velocity \\(\\mathbf{v}\\) through electric and magnetic fields feels the Lorentz force \\(\\mathbf{F} = q(\\mathbf{E} + \\mathbf{v}\\times\\mathbf{B})\\). The magnetic part is always perpendicular to the velocity, so it changes the direction of motion but does no work and leaves the particle's kinetic energy unchanged."
+                },
+                {
+                  "id": "em-2-1-b",
+                  "text": "In a uniform magnetic field a charged particle moving perpendicular to the field follows a circle of radius \\(r = mv/(|q|B)\\). The cyclotron frequency \\(\\omega_c = |q|B/m\\) does not depend on the speed, which is what allows a cyclotron to accelerate particles with a fixed-frequency alternating voltage."
+                },
+                {
+                  "id": "em-2-1-c",
+                  "text": "A straight wire carrying current \\(I\\) in a magnetic field experiences a force \\(\\mathbf{F} = I\\mathbf{L}\\times\\mathbf{B}\\). Two parallel wires carrying currents in the same direction attract each other, and wires with opposite currents repel; this force once defined the ampere."
+                }
+              ]
+            },
+            {
+              "key": "em-2-2",
+              "title": "2.2 Faraday's law",
+              "blocks": [
+                {
+                  "id": "em-2-2-a",
+                  "text": "Faraday's law of induction states that the electromotive force around a closed loop equals the negative rate of change of the magnetic flux through it: \\(\\mathcal{E} = -d\\Phi_B/dt\\), where \\(\\Phi_B = \\int \\mathbf{B}\\cdot d\\mathbf{A}\\). Changing the field strength, the loop's area, or its orientation all induce an emf."
+                },
+                {
+                  "id": "em-2-2-b",
+                  "text": "Lenz's law fixes the sign in Faraday's law: the induced current flows in the direction that opposes the change in flux that produced it. A magnet dropped through a copper pipe falls slowly because eddy currents induced in the pipe create a field that pushes back against the falling magnet."
+                },
+                {
+                  "id": "em-2-2-c",
+                  "text": "An electric generator turns a coil of \\(N\\) turns and area \\(A\\) at angular frequency \\(\\omega\\) in a field \\(B\\). The flux through it varies sinusoidally, so the induced emf is \\(\\mathcal{E} = NBA\\omega\\sin\\omega t\\), an alternating voltage whose peak grows with both the field and the rotation rate."
+                }
+              ]
+            },
+            {
+              "key": "em-2-3",
+              "title": "2.3 Inductance and LC circuits",
+              "blocks": [
+                {
+                  "id": "em-2-3-a",
+                  "text": "Self-inductance \\(L\\) relates the emf induced in a circuit to the rate of change of its own current, \\(\\mathcal{E} = -L\\,dI/dt\\). A long solenoid with \\(n\\) turns per unit length, cross-section \\(A\\), and length \\(l\\) has \\(L = \\mu_0 n^2 A l\\), and the energy stored in its magnetic field is \\(U = \\tfrac{1}{2}LI^2\\)."
+                },
+                {
+                  "id": "em-2-3-b",
+                  "text": "When a charged capacitor is connected to an inductor, energy sloshes back and forth between the capacitor's electric field and the inductor's magnetic field. The charge oscillates at the angular frequency \\(\\omega_0 = 1/\\sqrt{LC}\\), the electrical analogue of a mass on a spring."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. A proton moves at {x:1.0-9.0}×10⁵ m/s perpendicular to a uniform field of {x:0.1-2.0} T. Find the radius of its orbit and the time for one revolution.",
+            "Problem {n}. A circular loop of radius {i:5-20} cm lies in a magnetic field that decreases from {x:0.1-2.0} T to zero in {i:10-200} ms. What average emf is induced, and in which direction does the current flow?",
+            "Problem {n}. A solenoid has {i:200-2000} turns, a length of {i:10-50} cm, and a radius of {x:0.5-3.0} cm. Find its inductance and the energy stored when it carries {x:0.5-5.0} A."
+          ]
+        },
+        {
+          "key": "em-3",
+          "title": "3 Maxwell's Equations and Electromagnetic Waves",
+          "intro": "This chapter completes the field equations and shows that they predict waves travelling at the speed of light.",
+          "sections": [
+            {
+              "key": "em-3-1",
+              "title": "3.1 The displacement current",
+              "blocks": [
+                {
+                  "id": "em-3-1-a",
+                  "text": "Maxwell noticed that Ampère's law gives contradictory answers for a charging capacitor, because current flows in the wires but not across the gap between the plates. He added a displacement current term so that \\(\\nabla\\times\\mathbf{B} = \\mu_0\\mathbf{J} + \\mu_0\\varepsilon_0\\,\\partial\\mathbf{E}/\\partial t\\): a changing electric field produces a magnetic field just as a real current does."
+                },
+                {
+                  "id": "em-3-1-b",
+                  "text": "Together, Gauss's law for electricity, Gauss's law for magnetism (\\(\\nabla\\cdot\\mathbf{B} = 0\\)), Faraday's law, and the Ampère–Maxwell law form Maxwell's equations. The absence of magnetic monopoles is expressed by the second of these: magnetic field lines have no beginning or end."
+                }
+              ]
+            },
+            {
+              "key": "em-3-2",
+              "title": "3.2 Electromagnetic waves",
+              "blocks": [
+                {
+                  "id": "em-3-2-a",
+                  "text": "In empty space Maxwell's equations combine into wave equations for \\(\\mathbf{E}\\) and \\(\\mathbf{B}\\). The waves travel at \\(c = 1/\\sqrt{\\mu_0\\varepsilon_0} \\approx 3.00\\times10^8\\ \\mathrm{m/s}\\), which matched the measured speed of light and showed that light is an electromagnetic wave."
+                },
+                {
+                  "id": "em-3-2-b",
+                  "text": "In a plane electromagnetic wave the electric and magnetic fields are perpendicular to each other and to the direction of travel, and their magnitudes are related by \\(E = cB\\). The electromagnetic spectrum runs from radio waves through microwaves, infrared, visible light, and ultraviolet to X-rays and gamma rays, all differing only in wavelength."
+                }
+              ]
+            },
+            {
+              "key": "em-3-3",
+              "title": "3.3 Energy and momentum of waves",
+              "blocks": [
+                {
+                  "id": "em-3-3-a",
+                  "text": "The Poynting vector \\(\\mathbf{S} = \\mathbf{E}\\times\\mathbf{B}/\\mu_0\\) gives the direction and rate of energy flow in an electromagnetic field, in watts per square metre. Its time average is the intensity of the wave; sunlight at the top of Earth's atmosphere has an intensity of about 1361 W/m²."
+                },
+                {
+                  "id": "em-3-3-b",
+                  "text": "Electromagnetic waves carry momentum as well as energy. A wave of intensity \\(I\\) fully absorbed by a surface exerts a radiation pressure \\(I/c\\), and twice that on a perfect reflector. Although tiny in everyday life, radiation pressure shapes comet tails and can propel solar sails."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. A laser beam with a power of {i:1-50} mW has a circular cross-section {x:0.5-3.0} mm in diameter. Find the average intensity and the amplitudes of the electric and magnetic fields in the beam.",
+            "Problem {n}. A capacitor with circular plates of radius {i:5-20} cm is being charged by a current of {x:0.5-5.0} A. Find the magnetic field between the plates at a distance of {i:1-4} cm from the axis.",
+            "Problem {n}. A radio station broadcasts at {x:88.0-108.0} MHz. Find the wavelength of its signal and the time it takes to reach a receiver {i:10-500} km away."
+          ]
+        },
+        {
+          "key": "em-4",
+          "title": "4 Special Relativity",
+          "intro": "This chapter follows the constancy of the speed of light to its consequences for time, length, momentum, and energy.",
+          "sections": [
+            {
+              "key": "em-4-1",
+              "title": "4.1 The postulates and the Lorentz transformation",
+              "blocks": [
+                {
+                  "id": "em-4-1-a",
+                  "text": "Special relativity rests on two postulates: the laws of physics are the same in every inertial frame, and the speed of light in vacuum has the same value \\(c\\) for all inertial observers, whatever the motion of the source. The second postulate is incompatible with Galilean velocity addition and forces a revision of how space and time coordinates transform."
+                },
+                {
+                  "id": "em-4-1-b",
+                  "text": "The Lorentz transformation relates the coordinates of an event in two frames moving at relative speed \\(v\\): \\(x' = \\gamma(x - vt)\\) and \\(t' = \\gamma(t - vx/c^2)\\), with \\(\\beta = v/c\\) and Lorentz factor \\(\\gamma = 1/\\sqrt{1-\\beta^2}\\). For speeds much smaller than \\(c\\), \\(\\gamma \\approx 1\\) and the Galilean transformation is recovered."
+                },
+                {
+                  "id": "em-4-1-c",
+                  "text": "Events that are simultaneous in one inertial frame are generally not simultaneous in another frame moving relative to it. This relativity of simultaneity follows directly from the \\(vx/c^2\\) term in the transformation of time and resolves apparent paradoxes such as the pole-in-the-barn problem."
+                }
+              ]
+            },
+            {
+              "key": "em-4-2",
+              "title": "4.2 Time dilation and length contraction",
+              "blocks": [
+                {
+                  "id": "em-4-2-a",
+                  "text": "A clock moving relative to an observer runs slow: if \\(\\Delta t_0\\) is the proper time between two ticks in the clock's rest frame, the observer measures \\(\\Delta t = \\gamma\\Delta t_0\\). Muons created in the upper atmosphere reach the ground in large numbers only because their short lifetime is stretched by this time dilation."
+                },
+                {
+                  "id": "em-4-2-b",
+                  "text": "An object moving along its length is measured to be shorter than its proper length \\(L_0\\): \\(L = L_0/\\gamma\\). This length contraction applies only to the dimension parallel to the motion; perpendicular dimensions are unchanged."
+                },
+                {
+                  "id": "em-4-2-c",
+                  "text": "The space-time interval \\(s^2 = c^2\\Delta t^2 - \\Delta x^2\\) has the same value in every inertial frame, even though observers disagree about \\(\\Delta t\\) and \\(\\Delta x\\) separately. Intervals with \\(s^2 > 0\\) are timelike and can connect cause and effect; spacelike intervals cannot."
+                }
+              ]
+            },
+            {
+              "key": "em-4-3",
+              "title": "4.3 Relativistic momentum and energy",
+              "blocks": [
+                {
+                  "id": "em-4-3-a",
+                  "text": "A body at rest has rest energy \\(E_0 = mc^2\\). A moving body has total energy \\(E = \\gamma mc^2\\) and momentum \\(p = \\gamma m v\\), and the two are related by \\(E^2 = (pc)^2 + (mc^2)^2\\). For a massless particle such as a photon, the relation reduces to \\(E = pc\\)."
+                },
+                {
+                  "id": "em-4-3-b",
+                  "text": "Mass–energy equivalence explains the energy released in nuclear reactions. The mass of a helium-4 nucleus is about 0.7 percent smaller than the combined mass of the hydrogen nuclei that fuse to form it in the Sun, and the missing mass appears as the binding energy carried away by radiation and particles."
+                },
+                {
+                  "id": "em-4-3-c",
+                  "text": "Kinetic energy in relativity is \\(K = (\\gamma - 1)mc^2\\). At low speed this reduces to the familiar \\(\\tfrac{1}{2}mv^2\\), but as \\(v\\) approaches \\(c\\) the kinetic energy grows without bound, so no amount of work can accelerate a massive particle to the speed of light."
+                }
+              ]
+            }
+          ],
+          "problems": [
+            "Problem {n}. A spacecraft passes Earth at {x:0.50-0.99}c. (a) Find the Lorentz factor. (b) A clock on board ticks once per second in its own frame; how long between ticks does Earth measure? (c) How long does Earth measure the {i:50-300} m craft to be?",
+            "Problem {n}. An electron is accelerated through {i:10-900} kV. Find its kinetic energy, its total energy, and its speed as a fraction of c.",
+            "Problem {n}. Two events occur {i:100-9000} m apart and {x:1.0-20.0} μs apart in one frame. Is the interval between them timelike or spacelike, and could one have caused the other?"
+          ]
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "thermal-lex-01",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "zeroth law of thermodynamics",
+      "gold": [
+        "th-1-1-a"
+      ]
+    },
+    {
+      "id": "thermal-lex-02",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "triple point of water 273.16 K",
+      "gold": [
+        "th-1-1-b"
+      ]
+    },
+    {
+      "id": "thermal-lex-03",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "van der Waals equation",
+      "gold": [
+        "th-1-2-b"
+      ]
+    },
+    {
+      "id": "thermal-lex-04",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "Maxwell–Boltzmann distribution",
+      "gold": [
+        "th-1-3-b"
+      ]
+    },
+    {
+      "id": "thermal-lex-05",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "Mayer's relation between heat capacities",
+      "gold": [
+        "th-2-2-a"
+      ]
+    },
+    {
+      "id": "thermal-lex-06",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "Kelvin–Planck statement",
+      "gold": [
+        "th-3-1-a"
+      ]
+    },
+    {
+      "id": "thermal-lex-07",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "Reynolds number turbulent",
+      "gold": [
+        "th-4-2-c"
+      ]
+    },
+    {
+      "id": "thermal-lex-08",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "global warming potential of methane",
+      "gold": [
+        "th-4-3-c"
+      ]
+    },
+    {
+      "id": "thermal-lex-09",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "radiative forc",
+      "gold": [
+        "th-4-3-b"
+      ],
+      "form": "partial-word"
+    },
+    {
+      "id": "thermal-lex-10",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "thermal",
+      "query": "Stefan-Boltz law",
+      "gold": [
+        "th-4-3-d"
+      ],
+      "form": "partial-word"
+    },
+    {
+      "id": "thermal-par-01",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "why does a thermometer give one reading for many objects that touch it",
+      "gold": [
+        "th-1-1-a"
+      ]
+    },
+    {
+      "id": "thermal-par-02",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "temperature tells you how fast the molecules jiggle",
+      "gold": [
+        "th-1-3-a"
+      ]
+    },
+    {
+      "id": "thermal-par-03",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "gas spreading into a vacuum keeps the same temperature",
+      "gold": [
+        "th-2-1-c"
+      ]
+    },
+    {
+      "id": "thermal-par-04",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "why oceans heat up more slowly than land",
+      "gold": [
+        "th-2-2-b"
+      ]
+    },
+    {
+      "id": "thermal-par-05",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "largest possible fraction of heat an engine can turn into useful work",
+      "gold": [
+        "th-3-1-b"
+      ]
+    },
+    {
+      "id": "thermal-par-06",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "heat cannot move by itself from cold things to hot things",
+      "gold": [
+        "th-3-1-c"
+      ]
+    },
+    {
+      "id": "thermal-par-07",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "disorder counts the number of ways particles can be arranged",
+      "gold": [
+        "th-3-3-a"
+      ]
+    },
+    {
+      "id": "thermal-par-08",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "a narrow pipe makes the fluid faster and lowers its pressure",
+      "gold": [
+        "th-4-1-a"
+      ]
+    },
+    {
+      "id": "thermal-par-09",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "why nitrogen and oxygen do not trap heat radiation",
+      "gold": [
+        "th-4-3-a"
+      ]
+    },
+    {
+      "id": "thermal-par-10",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "thermal",
+      "query": "you can never cool something all the way to absolute zero",
+      "gold": [
+        "th-3-3-b"
+      ]
+    },
+    {
+      "id": "thermal-sym-01",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "pV = nRT",
+      "gold": [
+        "th-1-2-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-02",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "ΔU = Q − W",
+      "gold": [
+        "th-2-1-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-03",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "pV^γ constant",
+      "gold": [
+        "th-2-3-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-04",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "η = 1 − T_c/T_h",
+      "gold": [
+        "th-3-1-b"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-05",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "dS = δQ/T",
+      "gold": [
+        "th-3-2-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-06",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "S = k_B ln Ω",
+      "gold": [
+        "th-3-3-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-07",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "∂ρ/∂t + ∇·(ρv) = 0",
+      "gold": [
+        "th-4-1-b"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "thermal-sym-08",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "μ∇²v viscous term",
+      "gold": [
+        "th-4-2-b"
+      ]
+    },
+    {
+      "id": "thermal-sym-09",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "CO₂ doubling 3.7 W/m²",
+      "gold": [
+        "th-4-3-b"
+      ]
+    },
+    {
+      "id": "thermal-sym-10",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "thermal",
+      "query": "σT⁴",
+      "gold": [
+        "th-4-3-d"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-lex-01",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "Coulomb's law inverse square",
+      "gold": [
+        "em-1-1-a"
+      ]
+    },
+    {
+      "id": "em-lex-02",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "elementary charge quantised",
+      "gold": [
+        "em-1-1-b"
+      ]
+    },
+    {
+      "id": "em-lex-03",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "Faraday cage",
+      "gold": [
+        "em-1-2-b"
+      ]
+    },
+    {
+      "id": "em-lex-04",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "cyclotron frequency",
+      "gold": [
+        "em-2-1-b"
+      ]
+    },
+    {
+      "id": "em-lex-05",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "Lenz's law eddy currents",
+      "gold": [
+        "em-2-2-b"
+      ]
+    },
+    {
+      "id": "em-lex-06",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "displacement current",
+      "gold": [
+        "em-3-1-a"
+      ]
+    },
+    {
+      "id": "em-lex-07",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "Poynting vector",
+      "gold": [
+        "em-3-3-a"
+      ]
+    },
+    {
+      "id": "em-lex-08",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "muons time dilation",
+      "gold": [
+        "em-4-2-a"
+      ]
+    },
+    {
+      "id": "em-lex-09",
+      "split": "dev",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "self-induct",
+      "gold": [
+        "em-2-3-a"
+      ],
+      "form": "partial-word"
+    },
+    {
+      "id": "em-lex-10",
+      "split": "holdout",
+      "stratum": "lexical",
+      "doc": "em",
+      "query": "electromagn spectrum",
+      "gold": [
+        "em-3-2-b"
+      ],
+      "form": "partial-word"
+    },
+    {
+      "id": "em-par-01",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "why a metal box blocks outside electric fields",
+      "gold": [
+        "em-1-2-b"
+      ]
+    },
+    {
+      "id": "em-par-02",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "magnetic force can bend a particle's path but cannot speed it up",
+      "gold": [
+        "em-2-1-a"
+      ]
+    },
+    {
+      "id": "em-par-03",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "two wires with current flowing the same way pull together",
+      "gold": [
+        "em-2-1-c"
+      ]
+    },
+    {
+      "id": "em-par-04",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "a magnet falling through a copper tube slows down",
+      "gold": [
+        "em-2-2-b"
+      ]
+    },
+    {
+      "id": "em-par-05",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "light is made of oscillating electric and magnetic fields",
+      "gold": [
+        "em-3-2-a"
+      ]
+    },
+    {
+      "id": "em-par-06",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "light pushes on the surfaces it hits",
+      "gold": [
+        "em-3-3-b"
+      ]
+    },
+    {
+      "id": "em-par-07",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "the speed of light is the same for everyone",
+      "gold": [
+        "em-4-1-a"
+      ]
+    },
+    {
+      "id": "em-par-08",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "moving objects get shorter in the direction they travel",
+      "gold": [
+        "em-4-2-b"
+      ]
+    },
+    {
+      "id": "em-par-09",
+      "split": "dev",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "the sun shines because mass turns into energy during fusion",
+      "gold": [
+        "em-4-3-b"
+      ]
+    },
+    {
+      "id": "em-par-10",
+      "split": "holdout",
+      "stratum": "paraphrase",
+      "doc": "em",
+      "query": "no particle with mass can ever reach light speed",
+      "gold": [
+        "em-4-3-c"
+      ]
+    },
+    {
+      "id": "em-sym-01",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "∇·E = ρ/ε₀",
+      "gold": [
+        "em-1-2-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-02",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "E = −∇V",
+      "gold": [
+        "em-1-3-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-03",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "q(E + v × B)",
+      "gold": [
+        "em-2-1-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-04",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "ε = −dΦ_B/dt",
+      "gold": [
+        "em-2-2-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-05",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "ω₀ = 1/√(LC)",
+      "gold": [
+        "em-2-3-b"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-06",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "c = 1/√(μ₀ε₀)",
+      "gold": [
+        "em-3-2-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-07",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "∇·B = 0",
+      "gold": [
+        "em-3-1-b"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-08",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "γ = 1/√(1−β²)",
+      "gold": [
+        "em-4-1-b"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-09",
+      "split": "dev",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "\\(E = mc^2\\)",
+      "gold": [
+        "em-4-3-a"
+      ],
+      "form": "formula"
+    },
+    {
+      "id": "em-sym-10",
+      "split": "holdout",
+      "stratum": "symbolic",
+      "doc": "em",
+      "query": "E² = (pc)² + (mc²)²",
+      "gold": [
+        "em-4-3-a"
+      ],
+      "form": "formula"
+    }
+  ]
+}

@@ -16,8 +16,10 @@ import { displayTitle } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
 import { db } from './db.ts'
 import { deleteJudgments, latestJudgment, linkedNodeIds, nodeNotes } from './entries.ts'
+import { headOf, queryWindow } from './judge.ts'
 import type { Source } from './judge.ts'
 import { nodes, noteNodes, notes, webSources } from './schema.ts'
+import { ensureWebSourceIndexed } from './sourceIndex.ts'
 import { sqlLike } from './sqlLike.ts'
 import { extractWebArticle } from './webCapture.ts'
 import type { WebArticle } from './webCapture.ts'
@@ -369,18 +371,18 @@ export function getWebSource(id: string): Article | null {
     : null
 }
 
-/** The Web Source as a judge Source, so Note Judgments cite its `lgp-<n>` paragraphs. */
-export function loadWebSource(id: string): Source | null {
+/**
+ * The Web Source as a judge Source, so Note Judgments cite its `lgp-<n>` paragraphs. One at or
+ * under MAX_ARTICLE_CHARS goes whole. A longer one goes as the sourceWindow that `queries` pick
+ * from its block index, or as its head when there are no queries.
+ */
+export function loadWebSource(id: string, queries: Array<string> = []): Source | null {
   const row = db.select().from(webSources).where(eq(webSources.id, id)).get()
-  return row
-    ? {
-        title: row.title,
-        revision: null,
-        paragraphs: articleParagraphs(row.html),
-        webSourceId: row.id,
-        contentHash: row.contentHash,
-      }
-    : null
+  if (!row) { return null }
+  const paragraphs = articleParagraphs(row.html)
+  const head = headOf(paragraphs)
+  const window = head.length < paragraphs.length && queries.length > 0 ? queryWindow(ensureWebSourceIndexed(row.id), queries) : null
+  return window ?? { title: row.title, revision: null, paragraphs: head, webSourceId: row.id, contentHash: row.contentHash }
 }
 
 export function webSourceNotes(id: string) {
