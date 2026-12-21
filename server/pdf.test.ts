@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -482,5 +483,46 @@ await test('createPdfStore reports one creator among concurrent puts and stores 
     assert.deepEqual(await store.get(stored.hash), TWO_COLUMN)
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+function sendSidecarOk(res: http.ServerResponse) {
+  if (res.writableEnded || res.destroyed) { return }
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ title: 'Sidecar OK', total_pages: 1, markdown: '## Intro\n\nGauss law relates electric flux to enclosed charge.' }))
+}
+
+await test('createHttpSidecarParser default node:http transport posts multipart and honors timeoutMs', async () => {
+  let receivedContentType = ''
+  let receivedBody = ''
+  let delayMs = 0
+  const server = http.createServer((req, res) => {
+    receivedContentType = String(req.headers['content-type'] ?? '')
+    const chunks: Array<Buffer> = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      receivedBody = Buffer.concat(chunks).toString('utf8')
+      if (delayMs > 0) { setTimeout(() => { sendSidecarOk(res) }, delayMs).unref() }
+      else { sendSidecarOk(res) }
+    })
+  })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const baseUrl = `http://127.0.0.1:${address.port}`
+  try {
+    const okParser = createHttpSidecarParser({ baseUrl, timeoutMs: 5000 })
+    const parsed = await okParser.parse(PAPER, { filename: 'paper.pdf' })
+    assert.match(receivedContentType, /^multipart\/form-data; boundary=/)
+    assert.match(receivedBody, /name="filename"/)
+    assert.match(receivedBody, /paper\.pdf/)
+    assert.equal(parsed.title, 'Sidecar OK')
+    assert.equal(articleParagraphs(parsed.html).length, 1)
+
+    delayMs = 400
+    const fastTimeout = createHttpSidecarParser({ baseUrl, timeoutMs: 40 })
+    await assert.rejects(fastTimeout.parse(PAPER), PdfSidecarError)
+  } finally {
+    await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
   }
 })

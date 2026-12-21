@@ -1,9 +1,55 @@
+import http from 'node:http'
+import https from 'node:https'
 import { z } from 'zod'
 import { assembleParsedPdf, pdfTitle } from './assemble.ts'
 import { resolvePageRange, validatePageRange } from './chunk.ts'
 import { markdownToHtml } from './markdown.ts'
 import { PdfSidecarError } from './types.ts'
 import type { ParsedPdf, PdfParseOptions, PdfParser, PdfWarning } from './types.ts'
+
+async function postMultipart(urlString: string, form: FormData, timeoutMs: number): Promise<Response> {
+  const target = new URL(urlString)
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    throw new TypeError(`Unsupported sidecar protocol: ${target.protocol}`)
+  }
+  const encoded = new Response(form)
+  const contentType = encoded.headers.get('content-type')
+  const body = Buffer.from(await encoded.arrayBuffer())
+  const transport = target.protocol === 'https:' ? https : http
+
+  const requestHeaders: http.OutgoingHttpHeaders = { 'content-length': String(body.length) }
+  if (contentType) { requestHeaders['content-type'] = contentType }
+
+  return new Promise((resolve, reject) => {
+    const req = transport.request(
+      target,
+      {
+        method: 'POST',
+        headers: requestHeaders,
+        signal: AbortSignal.timeout(timeoutMs),
+        timeout: 0,
+      },
+      (res) => {
+        const chunks: Array<Buffer> = []
+        res.on('data', (chunk: Buffer) => chunks.push(chunk))
+        res.on('end', () => {
+          const headers = new Headers()
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (typeof v === 'string') { headers.append(k, v) }
+            else if (Array.isArray(v)) {
+              for (const item of v) { headers.append(k, item) }
+            }
+          }
+          resolve(new Response(Buffer.concat(chunks), { status: res.statusCode ?? 500, headers }))
+        })
+        res.on('error', reject)
+      },
+    )
+    req.setTimeout(0)
+    req.on('error', reject)
+    req.end(body)
+  })
+}
 
 const SidecarResponse = z.object({
   title: z.string().nullish(),
@@ -27,7 +73,7 @@ export interface HttpSidecarParserOptions {
  * Sends the PDF to a local parsing service (services/pdf-parser) and sanitizes what it returns.
  * The service answers with HTML or Markdown, for the whole range, page by page, or both.
  */
-export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImpl = fetch }: HttpSidecarParserOptions): PdfParser {
+export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImpl }: HttpSidecarParserOptions): PdfParser {
   const url = `${baseUrl.replace(/\/$/, '')}/parse`
   return {
     name: 'http_sidecar',
@@ -43,7 +89,11 @@ export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImp
 
       let response: Response
       try {
-        response = await fetchImpl(url, { method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs) })
+        // Default uses node:http(s) with socket timeout disabled so undici's 300s headersTimeout
+        // never aborts a long-running textbook OCR job before timeoutMs.
+        response = fetchImpl
+          ? await fetchImpl(url, { method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs) })
+          : await postMultipart(url, form, timeoutMs)
       } catch (error) {
         throw new PdfSidecarError(`PDF sidecar at ${url} did not answer: ${error instanceof Error ? error.message : String(error)}`, null, { cause: error })
       }

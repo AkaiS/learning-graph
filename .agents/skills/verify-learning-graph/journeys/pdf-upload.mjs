@@ -1,0 +1,125 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { sqliteRows, stubNoteJudge } from '../scripts/webFixture.mjs'
+
+const TITLE = 'Gauss Law Verification Notes'
+const QUOTE = 'Gauss law states that electric flux through a closed surface depends only on the enclosed charge.'
+const NOTE = 'Electric flux through a closed surface depends only on enclosed charge.'
+
+// Minimal valid 1-page PDF with no text layer so the heuristic gate routes to the OCR sidecar.
+function minimalPdfBytes() {
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n',
+  ]
+  let out = '%PDF-1.4\n'
+  const offsets = [0]
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(out, 'utf8'))
+    out += obj
+  }
+  const xrefAt = Buffer.byteLength(out, 'utf8')
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (let i = 1; i < offsets.length; i++) {
+    out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`
+  }
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`
+  return Buffer.from(out, 'utf8')
+}
+
+const run = loadRun(process.argv[2])
+const s = await session(run, 'pdf-upload', { viewport: { width: 1280, height: 800 } })
+const { page, step } = s
+let ok = false
+
+const pdfPath = path.join(run.RUN_DIR, 'state', 'sample.pdf')
+fs.writeFileSync(pdfPath, minimalPdfBytes())
+
+try {
+  const judge = await stubNoteJudge(page.context(), run, step)
+  judge.quotes = [QUOTE]
+
+  await page.goto(run.WEB_URL)
+
+  step('open Saved articles and upload sample.pdf')
+  await page.getByRole('button', { name: 'Articles', exact: true }).click()
+  await page.getByRole('heading', { name: 'Saved articles' }).waitFor()
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Upload PDF' }).click(),
+  ])
+  await chooser.setFiles(pdfPath)
+
+  await page.waitForURL((url) => url.searchParams.has('src'), { timeout: 15000 })
+  await page.locator('article h1').filter({ hasText: TITLE }).waitFor({ timeout: 15000 })
+  await s.capture('pdf-reader-open')
+
+  step('check ArticleMeta, KaTeX math rendering, and Open original PDF endpoint')
+  await page.getByText(/PDF · 2 pages · OCR/).waitFor()
+  const mathCheck = await page.evaluate(() => ({
+    katexCount: document.querySelectorAll('article .katex').length,
+    katexErrors: document.querySelectorAll('article .katex-error').length,
+    displayCount: document.querySelectorAll('article .katex-display').length,
+  }))
+  expect(
+    mathCheck.katexCount >= 2 && mathCheck.displayCount >= 1 && mathCheck.katexErrors === 0,
+    `KaTeX rendered inline + display math with 0 errors (got ${JSON.stringify(mathCheck)})`,
+  )
+
+  const sources = await s.api('/web-sources')
+  expect(sources.length === 1 && sources[0].title === TITLE && sources[0].captureMethod === 'pdf_upload', `one PDF source saved (got ${JSON.stringify(sources)})`)
+  const sourceId = sources[0].id
+
+  const openOriginal = page.getByRole('link', { name: 'Open original' })
+  const href = await openOriginal.getAttribute('href')
+  expect(href === `/api/web-sources/${sourceId}/pdf`, `Open original href matches PDF route (got ${href})`)
+  const pdfResp = await fetch(`${run.WEB_URL}${href}`)
+  expect(pdfResp.status === 200, `GET ${href} returned ${pdfResp.status}`)
+  expect((pdfResp.headers.get('content-type') ?? '').includes('application/pdf'), `content-type is application/pdf (got ${pdfResp.headers.get('content-type')})`)
+  expect(pdfResp.headers.get('x-content-type-options') === 'nosniff', `nosniff header present`)
+  const rawHead = Buffer.from(await pdfResp.arrayBuffer()).subarray(0, 5).toString('utf8')
+  expect(rawHead === '%PDF-', `raw PDF bytes start with %PDF- (got ${rawHead})`)
+
+  step('verify Indexing P1 populated source_docs and source_blocks in SQLite')
+  const docs = sqliteRows(run, `SELECT id, kind, block_count FROM source_docs WHERE web_source_id = '${sourceId}'`)
+  expect(docs.length === 1 && docs[0].kind === 'pdf' && docs[0].block_count >= 1, `PDF auto-indexed in source_docs (got ${JSON.stringify(docs)})`)
+
+  step('write a Note on the PDF and verify stubbed Note Judgment')
+  await page.getByRole('button', { name: 'Notes', exact: true }).click()
+  const composer = page.getByPlaceholder('Write what you understood from this page…')
+  await composer.fill(NOTE)
+  await composer.press('Enter')
+  await page.getByText(NOTE).waitFor()
+  await page.getByText('Correct').first().waitFor()
+  expect(judge.calls === 1, `judge stub answered once (got ${judge.calls})`)
+  await s.capture('pdf-note-judged')
+
+  step('return to Saved articles, confirm PDF row, and delete with raw-file cleanup')
+  await page.getByRole('button', { name: 'Articles', exact: true }).click()
+  await page.getByText('PDF · 2 pages').waitFor()
+  await s.capture('saved-articles-list')
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: `Delete ${TITLE}` }).click()
+  await page.getByText('No saved articles yet.').waitFor({ timeout: 10000 })
+
+  const afterSources = await s.api('/web-sources')
+  expect(afterSources.length === 0, `GET /api/web-sources is [] after delete (got ${afterSources.length})`)
+  const afterDocs = sqliteRows(run, `SELECT id FROM source_docs WHERE web_source_id = '${sourceId}'`)
+  expect(afterDocs.length === 0, `source_docs cascaded on delete (got ${afterDocs.length})`)
+  const pdfDir = path.join(path.dirname(run.LG_DB_PATH), 'pdfs')
+  const remainingPdfs = fs.existsSync(pdfDir) ? fs.readdirSync(pdfDir).filter((f) => f.endsWith('.pdf')) : []
+  expect(remainingPdfs.length === 0, `raw PDF cleaned up from disk (remaining: ${JSON.stringify(remainingPdfs)})`)
+  await s.capture('pdf-deleted')
+
+  ok = true
+} catch (error) {
+  step(`ERROR ${error.stack ?? error}`)
+  await s.capture('failure').catch(() => {})
+} finally {
+  await s.close(ok)
+  console.log(ok ? 'RESULT pass' : 'RESULT fail')
+  process.exitCode = ok ? 0 : 1
+}
