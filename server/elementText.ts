@@ -23,7 +23,7 @@ export function isElement(node: Node): node is HTMLElement {
 
 // classList is wrong for an element whose data-mw value holds `class="…"` of its own, as a
 // citation's does: node-html-parser then reports that inner class.
-function hasClass(el: HTMLElement, name: string): boolean {
+export function hasClass(el: HTMLElement, name: string): boolean {
   return (el.getAttribute('class') ?? '').split(/\s+/).includes(name)
 }
 

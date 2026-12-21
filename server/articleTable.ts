@@ -1,5 +1,5 @@
 import type { HTMLElement } from 'node-html-parser'
-import { elementText, isElement, nearestId, SKIPPED_BOXES } from './elementText.ts'
+import { elementText, hasClass, isElement, nearestId, SKIPPED_BOXES } from './elementText.ts'
 
 /** One cell of a table row as a prompt prints it: `label` is added context, `text` is the cell's own text. */
 export interface LabelledText {
@@ -11,6 +11,7 @@ export interface TableRow {
   id: string
   text: string
   labelled: Array<LabelledText>
+  caption?: string
 }
 
 interface Cell {
@@ -28,7 +29,14 @@ interface Row {
   cells: Array<Cell>
 }
 
-const PROSE_WORDS = 6
+const FURNITURE_CLASSES = [
+  'infobox', 'navbox', 'navbox-inner', 'navbox-subgroup', 'navbox-columns-table', 'navbox-vertical', 'vertical-navbox', 'sidebar',
+  'metadata', 'ambox', 'mbox', 'tmbox', 'ombox', 'cmbox', 'fmbox', 'side-box', 'sistersitebox', 'portalbox',
+  'succession-box', 'noprint', 'clade', 'tree-chart', 'bar-chart', 'chart', 'toccolours', 'multicol', 'col-begin',
+]
+
+const PROSE_WORDS = 5
+const MIN_PROSE_LOWERCASE_SHARE = 0.4
 const MAX_NUMERIC_SHARE = 0.5
 const MIN_EXPLAINED_ROWS = 0.5
 const MIN_SHARED_VALUE_SHARE = 0.5
@@ -44,6 +52,7 @@ const MAX_SPAN = 1000
  */
 export function conceptTableRows(table: HTMLElement): Array<TableRow> {
   if (table.closest(SKIPPED_BOXES) || table.parentNode.closest('table') || table.querySelector('table')) { return [] }
+  if (FURNITURE_CLASSES.some((c) => hasClass(table, c))) { return [] }
   if (table.getAttribute('role') === 'presentation') { return [] }
   const rows = grid(table)
   const headerCount = rows.findIndex((r) => r.cells.some((c) => !c.header))
@@ -53,13 +62,25 @@ export function conceptTableRows(table: HTMLElement): Array<TableRow> {
   const width = Math.max(...rows.map((r) => r.cells.reduce((n, c) => Math.max(n, c.col + c.width), 0)))
   if (width < 2 || body.length < 2 || !statesConcepts(body)) { return [] }
 
+  const captionEl = table.childNodes.find((n): n is HTMLElement => isElement(n) && n.tagName === 'CAPTION')
+  const caption = captionEl ? elementText(captionEl) || undefined : undefined
   const labels = columnLabels(header, width)
   const out: Array<TableRow> = []
   for (const row of body) {
     const id = nearestId(row.tr)
-    const labelled = row.cells.filter((c) => c.text).map((c) => labelledCell(c, labels[c.col]))
+    let prevHeader = ''
+    const labelled = row.cells
+      .filter((c) => c.text)
+      .map((c) => {
+        const headerLabel = labels[c.col] ?? ''
+        const shownLabel = headerLabel && headerLabel !== prevHeader ? headerLabel : ''
+        prevHeader = headerLabel
+        return labelledCell(c, shownLabel)
+      })
     const text = labelled.map((c) => c.text).filter(Boolean).join(' ')
-    if (id && text) { out.push({ id, text, labelled }) }
+    if (id && text) {
+      out.push(out.length === 0 && caption ? { id, text, labelled, caption } : { id, text, labelled })
+    }
   }
   return out
 }
@@ -127,7 +148,10 @@ function isNumeric(text: string): boolean {
 }
 
 function isProse(text: string): boolean {
-  return !isNumeric(text) && text.split(' ').length >= PROSE_WORDS
+  if (isNumeric(text)) { return false }
+  const words = text.split(' ').filter((w) => /^\p{L}/u.test(w))
+  if (words.length < PROSE_WORDS) { return false }
+  return words.filter((w) => /^\p{Ll}/u.test(w)).length / words.length >= MIN_PROSE_LOWERCASE_SHARE
 }
 
 function isLinkOnly(cell: Cell): boolean {

@@ -52,7 +52,8 @@ export function setVerifiedHighlights(root: HTMLElement, passages: Array<Pick<So
     const para = paragraph(root, paragraphId)
     const range = locate(root, quote, para)
     if (range) { ranges.push(range) }
-    const marked = para ?? (range ? closestBlock(range) : null)
+    const block = range ? closestBlock(range) : null
+    const marked = para && !isContainerBlock(para) ? para : (block ?? para)
     marked?.setAttribute(VERIFIED_ATTR, 'true')
     if (range || para) { found++ }
   }
@@ -65,7 +66,11 @@ export function clearVerifiedHighlights(root: HTMLElement | null) {
   root?.querySelectorAll(`[${VERIFIED_ATTR}]`).forEach((el) => el.removeAttribute(VERIFIED_ATTR))
 }
 
+function isContainerBlock(el: Element): boolean {
+  return el.matches('dl, table, tbody, thead, tfoot, ul, ol')
+}
+
 function closestBlock(range: Range): Element | null {
   const start = isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement
-  return start?.closest('p, li, blockquote, dd, td') ?? null
+  return start?.closest('p, li, blockquote, dd, td, th') ?? null
 }

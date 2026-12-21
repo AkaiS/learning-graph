@@ -105,7 +105,10 @@ export async function loadSources(titles: Array<string>): Promise<Array<Source>>
     if (!article || seen.has(article.title)) { continue }
     seen.add(article.title)
     let total = 0
-    const paragraphs = articleParagraphs(article.html).filter((p) => (total += p.text.length) <= MAX_ARTICLE_CHARS)
+    const paragraphs = articleParagraphs(article.html).filter((p) => {
+      const shown = promptText(p).length + (p.caption ? p.caption.length + 8 : 0)
+      return (total += shown) <= MAX_ARTICLE_CHARS
+    })
     out.push({ title: article.title, revision: article.revision, paragraphs })
   }
   return out
@@ -119,6 +122,7 @@ export function renderSource(s: Source): string {
       section = p.section
       lines.push(`\n## ${section}`)
     }
+    if (p.caption) { lines.push(`Table: ${p.caption}`) }
     lines.push(`[${p.id}] ${promptText(p)}`)
   }
   return `<article title="${s.title}">${lines.join('\n')}\n</article>`

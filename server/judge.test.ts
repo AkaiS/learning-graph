@@ -72,6 +72,7 @@ const http: Source = {
     {
       id: 'mwGet',
       section: 'Method',
+      caption: 'Properties of request methods',
       text: 'GET Yes Yes',
       labelled: [{ label: 'Method: ', text: 'GET' }, { label: 'RFC: RFC 9110', text: '' }, { label: 'Safe: ', text: 'Yes' }, { label: 'Idempotent: ', text: 'Yes' }],
     },
@@ -92,6 +93,7 @@ GET is safe.
 [mwP] HTTP defines methods to indicate the desired action.
 [mwDl] GET: The request is for a representation of a resource.
 [mwDl] HEAD: The request is like a GET except that no body is returned.
+Table: Properties of request methods
 [mwGet] Method: GET | RFC: RFC 9110 | Safe: Yes | Idempotent: Yes
 </article>`,
   )

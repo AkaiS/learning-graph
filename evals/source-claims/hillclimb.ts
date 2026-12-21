@@ -577,7 +577,7 @@ function parseArticleMetadata(
 
   const selfNorm = articleTitle.replaceAll('_', ' ').toLowerCase()
   const paragraphLinks = new Map<string, Array<string>>()
-  for (const el of root.querySelectorAll('p[id], li[id]')) {
+  for (const el of root.querySelectorAll('p[id], li[id], dd[id], tr[id]')) {
     const id = el.getAttribute('id')
     if (!id) { continue }
     const seen = new Set<string>()
@@ -611,6 +611,7 @@ function renderSourceWithLinks(
       const notes = hatnotes.get(section)
       lines.push(notes ? `\n## ${section} [${notes.join(' | ')}]` : `\n## ${section}`)
     }
+    if (p.caption) { lines.push(`Table: ${p.caption}`) }
     lines.push(`[${p.id}] ${promptText(p)}`)
     const links = paragraphLinks.get(p.id)
     if (links && links.length > 0) {

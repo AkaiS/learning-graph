@@ -286,9 +286,9 @@ void describe('concept tables', () => {
     </tbody></table></section>`
     const paragraphs = articleParagraphs(html)
     assert.deepEqual(shown(html), [
-      '[r7] Layer: Host layers | Layer: 7 | Layer: Application | Protocol data unit: Data | Function: High-level protocols such as for resource sharing.',
-      '[r6] Layer: Host layers | Layer: 6 | Layer: Presentation | Protocol data unit: Data | Function: Translation of data between a networking service and an application',
-      '[r4] Layer: Media layers | Layer: 1 | Layer: Physical | Protocol data unit: Bit | Function: Transmission and reception of raw bit streams over a medium',
+      '[r7] Layer: Host layers | 7 | Application | Protocol data unit: Data | Function: High-level protocols such as for resource sharing.',
+      '[r6] Layer: Host layers | 6 | Presentation | Protocol data unit: Data | Function: Translation of data between a networking service and an application',
+      '[r4] Layer: Media layers | 1 | Physical | Protocol data unit: Bit | Function: Transmission and reception of raw bit streams over a medium',
     ])
     assert.equal(paragraphs[0].text, 'Host layers 7 Application Data High-level protocols such as for resource sharing.')
     assert.equal(paragraphs[1].text, '6 Presentation Translation of data between a networking service and an application', 'a rowspan cell from the row above is not this row’s text')
@@ -370,11 +370,31 @@ void describe('concept tables', () => {
       ${row(th('<a>1938</a>'), td('<a>France</a>'), td('<a>Italy</a>'), td('<a>4–2</a>'), td('<a>Hungary</a>'))}</table>`],
     ['a grid of linked symbols', `<table>${row(th('Group'), th('1'), th('2'), th('18'))}
       ${row(th('Period 1'), td('<a>Hydrogen 1 H</a>'), td(''), td('<a>Helium 2 He</a>'))}${row(th('2'), td('<a>Lithium 3 Li</a>'), td('<a>Beryllium 4 Be</a>'), td('<a>Neon 10 Ne</a>'))}</table>`],
+    ['a proper-noun list table', `<table class="wikitable">${row(th('Region'), th('Members'))}
+      ${row(td('Europe'), td('France, Germany, Italy, Spain, Poland, Sweden'))}
+      ${row(td('Asia'), td('Japan, South Korea, India, Thailand, Vietnam, Indonesia'))}</table>`],
+    ['an infobox whose data-mw holds an inner class attribute', `<table class="infobox" data-mw="${escapeAttr(JSON.stringify({ body: { html: '<span class="Z3988"></span>' } }))}">${row(th('Name'), th('Meaning'))}${row(td('Alpha'), td(prose))}${row(td('Beta'), td(prose))}</table>`],
   ] as const) {
     void it(`reads nothing from ${name}`, () => {
       assert.deepEqual(articleParagraphs(html), [])
     })
   }
+
+  void it('keeps a table caption on the first row and collapses repeated column headers', () => {
+    const html = `<table id="osi" class="wikitable">
+      <caption>OSI model</caption>
+      ${row(th('Layer', 'colspan="3"'), th('Function'))}
+      <tr id="l7">${td('Host layers', 'rowspan="2"')}${td('7')}${td('Application')}${td('High-level protocols such as for resource sharing or remote file access.')}</tr>
+      <tr id="l6">${td('6')}${td('Presentation')}${td('Translation of data between a networking service and an application.')}</tr>
+    </table>`
+    const rows = articleParagraphs(html)
+    assert.equal(rows.length, 2)
+    assert.equal(rows[0].caption, 'OSI model')
+    assert.equal(rows[1].caption, undefined)
+    assert.equal(promptText(rows[0]), 'Layer: Host layers | 7 | Application | Function: High-level protocols such as for resource sharing or remote file access.')
+    assert.equal(promptText(rows[1]), 'Layer: Host layers | 6 | Presentation | Function: Translation of data between a networking service and an application.')
+    assert.equal(verbatimQuote(rows[1], promptText(rows[1])), rows[1].text)
+  })
 })
 
 void describe('verbatimQuote', () => {

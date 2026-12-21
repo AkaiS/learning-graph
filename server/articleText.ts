@@ -20,6 +20,7 @@ export interface Paragraph {
   section: string
   text: string
   labelled?: Array<LabelledText>
+  caption?: string
 }
 
 const MIN_TEXT_CHARS = 20
