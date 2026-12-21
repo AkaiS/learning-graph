@@ -1,7 +1,9 @@
+import type Database from 'better-sqlite3'
 import { normalize } from '../articleText.ts'
 import type { Paragraph } from '../articleText.ts'
 import { db } from '../db.ts'
 import type { Source } from '../judge.ts'
+import type { SourcePassage } from '../../shared/types.ts'
 import type { SourceBlockType, SourceSectionRole } from '../schema.ts'
 import { searchText, toMatch } from './searchText.ts'
 
@@ -62,11 +64,14 @@ export interface SearchResult {
 const BLOCK_COLUMNS = `b.id, b.doc_id AS docId, b.section_id AS sectionId, b.ordinal, b.block_id AS blockId, b.type,
   b.label, b.text, b.heading, b.page_start AS pageStart, b.page_end AS pageEnd, b.char_count AS charCount`
 
-const sqlite = () => db.$client
+/** A SQLite connection to the index. The MCP tools pass their own read-only one. */
+export type IndexConnection = Database.Database
+
+const sqlite = (): IndexConnection => db.$client
 
 /** Blocks in reading order, streamed so a caller that stops early never loads a whole book. */
-function blocksBetween(docId: string, from: number, to: number): IterableIterator<IndexedBlock> {
-  return sqlite()
+export function blocksBetween(docId: string, from: number, to: number, conn = sqlite()): IterableIterator<IndexedBlock> {
+  return conn
     .prepare<[string, number, number], IndexedBlock>(
       `SELECT ${BLOCK_COLUMNS} FROM source_blocks b WHERE b.doc_id = ? AND b.ordinal BETWEEN ? AND ? ORDER BY b.ordinal`,
     )
@@ -79,8 +84,8 @@ interface SectionRange {
   last: number
 }
 
-function sectionRange(sectionId: number): SectionRange | undefined {
-  return sqlite()
+function sectionRange(sectionId: number, conn = sqlite()): SectionRange | undefined {
+  return conn
     .prepare<[number], SectionRange>(
       'SELECT doc_id AS docId, first_block_ordinal AS first, last_block_ordinal AS last FROM source_sections WHERE id = ?',
     )
@@ -92,7 +97,7 @@ interface ScopeSql {
   params: Array<string | number>
 }
 
-function scopeSql(scope: SearchScope): ScopeSql | null {
+function scopeSql(scope: SearchScope, conn: IndexConnection): ScopeSql | null {
   const where: Array<string> = []
   const params: Array<string | number> = []
   if (scope.docIds) {
@@ -101,7 +106,7 @@ function scopeSql(scope: SearchScope): ScopeSql | null {
     params.push(...scope.docIds)
   }
   if (scope.sectionId !== undefined) {
-    const range = sectionRange(scope.sectionId)
+    const range = sectionRange(scope.sectionId, conn)
     if (!range) { return null }
     where.push('b.doc_id = ? AND b.ordinal BETWEEN ? AND ?')
     params.push(range.docId, range.first, range.last)
@@ -116,8 +121,8 @@ function scopeSql(scope: SearchScope): ScopeSql | null {
   return { where: where.join(' AND '), params }
 }
 
-function ftsRanked(match: string, scope: ScopeSql): Array<IndexedBlock> {
-  return sqlite()
+function ftsRanked(match: string, scope: ScopeSql, conn: IndexConnection): Array<IndexedBlock> {
+  return conn
     .prepare<Array<string | number>, IndexedBlock>(
       `SELECT ${BLOCK_COLUMNS}
        FROM source_blocks_fts
@@ -130,8 +135,8 @@ function ftsRanked(match: string, scope: ScopeSql): Array<IndexedBlock> {
     .all(match, ...scope.params, CANDIDATES_PER_QUERY)
 }
 
-function substringRanked(needle: string, scope: ScopeSql): Array<IndexedBlock> {
-  return sqlite()
+function substringRanked(needle: string, scope: ScopeSql, conn: IndexConnection): Array<IndexedBlock> {
+  return conn
     .prepare<Array<string | number>, IndexedBlock>(
       `SELECT ${BLOCK_COLUMNS}
        FROM source_blocks b
@@ -144,9 +149,9 @@ function substringRanked(needle: string, scope: ScopeSql): Array<IndexedBlock> {
 }
 
 /** Terms that appear in no indexed block. The vocab table holds stems, so a miss there is confirmed through FTS5. */
-function unknownTerms(terms: Array<string>): Array<string> {
-  const inVocab = sqlite().prepare<[string], unknown>('SELECT 1 FROM source_blocks_vocab WHERE term = ?')
-  const inIndex = sqlite().prepare<[string], unknown>('SELECT 1 FROM source_blocks_fts WHERE source_blocks_fts MATCH ? LIMIT 1')
+function unknownTerms(terms: Array<string>, conn: IndexConnection): Array<string> {
+  const inVocab = conn.prepare<[string], unknown>('SELECT 1 FROM source_blocks_vocab WHERE term = ?')
+  const inIndex = conn.prepare<[string], unknown>('SELECT 1 FROM source_blocks_fts WHERE source_blocks_fts MATCH ? LIMIT 1')
   return [...new Set(terms)].filter((t) => !inVocab.get(t) && !inIndex.get(`"${t}"`))
 }
 
@@ -155,24 +160,29 @@ function unknownTerms(terms: Array<string>): Array<string> {
  * Reciprocal Rank Fusion (k = 60). FTS5 ranks by bm25 with heading and math terms weighted
  * above body text.
  */
-export function searchBlocks(scope: SearchScope, queries: Array<string>, { limit = 8, exact = false }: SearchOptions = {}): SearchResult {
-  const sql = scopeSql(scope)
+export function searchBlocks(
+  scope: SearchScope,
+  queries: Array<string>,
+  { limit = 8, exact = false }: SearchOptions = {},
+  conn = sqlite(),
+): SearchResult {
+  const sql = scopeSql(scope, conn)
   const lists: Array<Array<IndexedBlock>> = []
   const terms: Array<string> = []
   let relaxed = false
   for (const query of queries) {
     if (exact) {
       const needle = normalize(query)
-      if (needle && sql) { lists.push(substringRanked(needle, sql)) }
+      if (needle && sql) { lists.push(substringRanked(needle, sql, conn)) }
       continue
     }
     const fts = toMatch(query)
     if (!fts) { continue }
     terms.push(...fts.terms)
     if (!sql) { continue }
-    let ranked = ftsRanked(fts.match, sql)
+    let ranked = ftsRanked(fts.match, sql, conn)
     if (ranked.length === 0 && fts.relaxed !== fts.match) {
-      ranked = ftsRanked(fts.relaxed, sql)
+      ranked = ftsRanked(fts.relaxed, sql, conn)
       relaxed ||= ranked.length > 0
     }
     lists.push(ranked)
@@ -189,7 +199,7 @@ export function searchBlocks(scope: SearchScope, queries: Array<string>, { limit
   const hits = [...fused.values()]
     .sort((a, b) => b.score - a.score || a.docId.localeCompare(b.docId) || a.ordinal - b.ordinal)
     .slice(0, limit)
-  return { hits, relaxed, unknownTerms: exact ? [] : unknownTerms(terms) }
+  return { hits, relaxed, unknownTerms: exact ? [] : unknownTerms(terms, conn) }
 }
 
 export interface ReadResult {
@@ -208,23 +218,24 @@ export function readBlocks(
   docId: string,
   start: ReadStart,
   { before = 0, maxChars = 8000 }: { before?: number; maxChars?: number } = {},
+  conn = sqlite(),
 ): ReadResult {
   let from: number
   let to: number
   if ('blockId' in start) {
-    const row = sqlite()
+    const row = conn
       .prepare<[string, string], { ordinal: number }>('SELECT ordinal FROM source_blocks WHERE doc_id = ? AND block_id = ?')
       .get(docId, start.blockId)
     if (!row) { return { blocks: [], next: null } }
     from = row.ordinal
     to = Number.MAX_SAFE_INTEGER
   } else {
-    const range = sectionRange(start.sectionId)
+    const range = sectionRange(start.sectionId, conn)
     if (range?.docId !== docId) { return { blocks: [], next: null } }
     from = range.first
     to = range.last
   }
-  const rows = blocksBetween(docId, Math.max(0, from - before), to)
+  const rows = blocksBetween(docId, Math.max(0, from - before), to, conn)
   const blocks: Array<IndexedBlock> = []
   let used = 0
   let next: string | null = null
@@ -253,8 +264,12 @@ export interface OutlineSection {
 }
 
 /** Sections down to `depth` levels: the top of the document, or the descendants of one section. */
-export function outline(docId: string, { sectionId, depth = 2 }: { sectionId?: number; depth?: number } = {}): Array<OutlineSection> {
-  const sections = sqlite()
+export function outline(
+  docId: string,
+  { sectionId, depth = 2 }: { sectionId?: number; depth?: number } = {},
+  conn = sqlite(),
+): Array<OutlineSection> {
+  const sections = conn
     .prepare<[string], OutlineSection & { ordinal: number }>(
       `SELECT id, parent_id AS parentId, depth, title, path, role, page_start AS pageStart, page_end AS pageEnd,
          char_count AS charCount, max(0, last_block_ordinal - first_block_ordinal + 1) AS blockCount, ordinal
@@ -275,35 +290,56 @@ export function outline(docId: string, { sectionId, depth = 2 }: { sectionId?: n
 }
 
 export interface QuoteMatch {
+  /** The base block ID: a split block's pieces `X~2`, `X~3` all cite `X`. */
   blockId: string
   /** The quote after normalize(), as it appears in the block. */
   quote: string
+  /** The block's section path. */
+  heading: string
 }
 
+/** A block the agent already read in full, keyed by its source_blocks.block_id. */
+export interface ObservedBlock {
+  text: string
+  heading: string
+}
+
+/** `X~2` is the second piece of block `X`, split at index time. */
+export const baseBlockId = (blockId: string) => blockId.replace(/~\d+$/u, '')
+
 /**
- * Finds the block that holds a quote verbatim: first the named block in `observed` (blockId to
- * text the caller already read), then the named block in the index, then any block in the
- * document that FTS5 finds for the quote's first eight words.
+ * Finds the block that holds a quote verbatim: first the named block in `observed` (blocks the
+ * caller already read), then the named block in the index with its split pieces joined back,
+ * then any block in the document that FTS5 finds for the quote's first eight words. A quote
+ * may name either a base block ID or one of its `~<n>` pieces. The match cites the base ID.
  */
 export function validateQuote(
   docId: string,
   blockId: string,
   rawQuote: string,
-  observed?: ReadonlyMap<string, string>,
+  observed?: ReadonlyMap<string, ObservedBlock>,
 ): QuoteMatch | null {
   const quote = normalize(rawQuote)
   if (!quote) { return null }
-  if (observed?.get(blockId)?.includes(quote)) { return { blockId, quote } }
-  const named = sqlite()
-    .prepare<[string, string], { text: string }>('SELECT text FROM source_blocks WHERE doc_id = ? AND block_id = ?')
-    .get(docId, blockId)
-  if (named?.text.includes(quote)) { return { blockId, quote } }
+  const base = baseBlockId(blockId)
+  for (const seen of [observed?.get(blockId), observed?.get(base)]) {
+    if (seen?.text.includes(quote)) { return { blockId: base, quote, heading: seen.heading } }
+  }
+  const pieces = sqlite()
+    .prepare<[string, string, string, string], { text: string; heading: string }>(
+      `SELECT text, heading FROM source_blocks
+       WHERE doc_id = ? AND (block_id = ? OR block_id BETWEEN ? AND ?) ORDER BY ordinal`,
+    )
+    .all(docId, base, `${base}~0`, `${base}~:`)
+  if (pieces.length > 0 && pieces.map((p) => p.text).join(' ').includes(quote)) {
+    return { blockId: base, quote, heading: pieces[0].heading }
+  }
 
   const words = searchText(quote).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, QUOTE_PHRASE_TOKENS)
   if (words.length === 0) { return null }
   const candidates = sqlite()
-    .prepare<[string, string, number], { blockId: string; text: string }>(
-      `SELECT b.block_id AS blockId, b.text
+    .prepare<[string, string, number], { blockId: string; text: string; heading: string }>(
+      `SELECT b.block_id AS blockId, b.text, b.heading
        FROM source_blocks_fts
        JOIN source_blocks b ON b.id = source_blocks_fts.rowid
        WHERE source_blocks_fts MATCH ? AND b.doc_id = ?
@@ -312,21 +348,50 @@ export function validateQuote(
     )
     .all(`search_text : "${words.join(' ')}"`, docId, QUOTE_CANDIDATES)
   const hit = candidates.find((c) => c.text.includes(quote))
-  return hit ? { blockId: hit.blockId, quote } : null
+  return hit ? { blockId: baseBlockId(hit.blockId), quote, heading: hit.heading } : null
 }
 
-interface DocRow {
-  kind: 'wikipedia' | 'web' | 'pdf'
-  webSourceId: string | null
-  title: string
-  contentVersion: string
+/** A quote the agent cited, as a SourcePassage of this document, or null when no block holds it verbatim. */
+export function indexedPassage(
+  docId: string,
+  blockId: string,
+  rawQuote: string,
+  observed?: ReadonlyMap<string, ObservedBlock>,
+): SourcePassage | null {
+  const doc = indexedDoc(docId)
+  const match = doc ? validateQuote(docId, blockId, rawQuote, observed) : null
+  if (!doc || !match) { return null }
+  const passage: SourcePassage = { articleTitle: doc.title, sectionTitle: match.heading, paragraphId: match.blockId, quote: match.quote }
+  if (doc.webSourceId) { passage.webSourceId = doc.webSourceId }
+  return passage
+}
+
+/** An indexed document's judge Source identity (no paragraphs) and its size. */
+export interface IndexedDoc extends Omit<Source, 'paragraphs'> {
   charCount: number
 }
 
-const baseBlockId = (blockId: string) => blockId.replace(/~\d+$/u, '')
+export function indexedDoc(docId: string): IndexedDoc | null {
+  const doc = sqlite()
+    .prepare<[string], { kind: string; webSourceId: string | null; title: string; contentVersion: string; charCount: number }>(
+      `SELECT kind, web_source_id AS webSourceId, title, content_version AS contentVersion, char_count AS charCount
+       FROM source_docs WHERE id = ?`,
+    )
+    .get(docId)
+  if (!doc) { return null }
+  const identity = {
+    title: doc.title,
+    revision: doc.kind === 'wikipedia' && /^\d+$/u.test(doc.contentVersion) ? Number(doc.contentVersion) : null,
+    charCount: doc.charCount,
+  }
+  return doc.webSourceId ? { ...identity, webSourceId: doc.webSourceId, contentHash: doc.contentVersion } : identity
+}
 
-/** Paragraphs for a judge Source, with the pieces of a split block joined back into one paragraph. */
-function paragraphsOf(blocks: Array<IndexedBlock>): Array<Paragraph> {
+/**
+ * Paragraphs for a judge Source, with the pieces of a split block joined back into one
+ * paragraph. Every paragraph carries its base block ID, even a lone `X~2` piece.
+ */
+export function paragraphsOf(blocks: Array<IndexedBlock>): Array<Paragraph> {
   const out: Array<Paragraph> = []
   let previous: IndexedBlock | undefined
   for (const b of blocks) {
@@ -336,7 +401,7 @@ function paragraphsOf(blocks: Array<IndexedBlock>): Array<Paragraph> {
     if (continues && last) {
       last.text = `${last.text} ${b.text}`
     } else {
-      out.push({ id: b.blockId, section: b.heading, text: b.text })
+      out.push({ id: base, section: b.heading, text: b.text })
     }
     previous = b
   }
@@ -345,57 +410,252 @@ function paragraphsOf(blocks: Array<IndexedBlock>): Array<Paragraph> {
 
 const charsOf = (paragraphs: Array<Paragraph>) => paragraphs.reduce((n, p) => n + p.text.length, 0)
 
+function sourceOf(doc: IndexedDoc, paragraphs: Array<Paragraph>): Source {
+  const { charCount: _, ...identity } = doc
+  return { ...identity, paragraphs }
+}
 
-/**
- * The judge Source for an indexed document. At or under INLINE_BUDGET_CHARS it is the whole
- * document. Above, it is the lead section, then the top searchBlocks hits for `queries` with one
- * neighbor on each side, in reading order up to the budget; with no hits, the head of the document.
- */
-export function sourceWindow(docId: string, queries: Array<string>): Source | null {
-  const doc = sqlite()
-    .prepare<[string], DocRow>(
-      `SELECT kind, web_source_id AS webSourceId, title, content_version AS contentVersion, char_count AS charCount
-       FROM source_docs WHERE id = ?`,
-    )
-    .get(docId)
-  if (!doc) { return null }
-  const identity = {
-    title: doc.title,
-    revision: doc.kind === 'wikipedia' && /^\d+$/u.test(doc.contentVersion) ? Number(doc.contentVersion) : null,
+interface Picker {
+  take: (block: IndexedBlock | undefined) => void
+  readonly used: number
+  readonly left: number
+}
+
+/** Adds blocks to `picked` by ordinal while their characters fit `budget`, skipping any that would overflow it. */
+function picker(picked: Map<number, IndexedBlock>, budget: number): Picker {
+  let used = 0
+  return {
+    take: (block) => {
+      if (!block || picked.has(block.ordinal) || used + block.charCount > budget) { return }
+      picked.set(block.ordinal, block)
+      used += block.charCount
+    },
+    get used() {
+      return used
+    },
+    get left() {
+      return budget - used
+    },
   }
-  const source = (paragraphs: Array<Paragraph>): Source =>
-    doc.webSourceId ? { ...identity, paragraphs, webSourceId: doc.webSourceId, contentHash: doc.contentVersion } : { ...identity, paragraphs }
+}
 
-  if (doc.charCount <= INLINE_BUDGET_CHARS) {
+const inReadingOrder = (picked: Map<number, IndexedBlock>) => [...picked.values()].sort((a, b) => a.ordinal - b.ordinal)
+
+function windowSource(doc: IndexedDoc, docId: string, queries: Array<string>, budget: number): Source {
+  if (doc.charCount <= budget) {
     const whole = paragraphsOf([...blocksBetween(docId, 0, Number.MAX_SAFE_INTEGER)])
-    if (charsOf(whole) <= INLINE_BUDGET_CHARS) { return source(whole) }
+    if (charsOf(whole) <= budget) { return sourceOf(doc, whole) }
   }
 
   const picked = new Map<number, IndexedBlock>()
-  let used = 0
-  const take = (block: IndexedBlock | undefined) => {
-    if (!block || picked.has(block.ordinal) || used + block.charCount > INLINE_BUDGET_CHARS) { return }
-    picked.set(block.ordinal, block)
-    used += block.charCount
-  }
+  const pick = picker(picked, budget)
+  // The lead section's own blocks: a PDF chapter's intro, not its subsections.
   const lead = sqlite()
-    .prepare<[string], { first: number; last: number }>(
-      'SELECT first_block_ordinal AS first, last_block_ordinal AS last FROM source_sections WHERE doc_id = ? ORDER BY ordinal LIMIT 1',
+    .prepare<[string, string], IndexedBlock>(
+      `SELECT ${BLOCK_COLUMNS} FROM source_blocks b
+       WHERE b.doc_id = ? AND b.section_id = (SELECT id FROM source_sections WHERE doc_id = ? ORDER BY role = 'body' DESC, ordinal LIMIT 1)
+       ORDER BY b.ordinal`,
     )
-    .get(docId)
-  if (lead) {
-    for (const block of blocksBetween(docId, lead.first, lead.last)) { take(block) }
-  }
+    .iterate(docId, docId)
+  for (const block of lead) { pick.take(block) }
 
   const { hits } = searchBlocks({ docIds: [docId] }, queries, { limit: WINDOW_HITS })
   for (const hit of hits) {
-    for (const block of blocksBetween(docId, hit.ordinal - 1, hit.ordinal + 1)) { take(block) }
+    for (const block of blocksBetween(docId, hit.ordinal - 1, hit.ordinal + 1)) { pick.take(block) }
   }
   if (hits.length === 0) {
     for (const block of blocksBetween(docId, 0, Number.MAX_SAFE_INTEGER)) {
-      if (used + block.charCount > INLINE_BUDGET_CHARS) { break }
-      take(block)
+      if (block.charCount > pick.left) { break }
+      pick.take(block)
     }
   }
-  return source(paragraphsOf([...picked.values()].sort((a, b) => a.ordinal - b.ordinal)))
+  return sourceOf(doc, paragraphsOf(inReadingOrder(picked)))
+}
+
+/**
+ * The judge Source for an indexed document. At or under INLINE_BUDGET_CHARS it is the whole
+ * document. Above, it is the lead section (the own blocks of the first `body` section), then the top searchBlocks
+ * hits for `queries` with one neighbor on each side, in reading order up to the budget; with no
+ * hits, the head of the document.
+ */
+export function sourceWindow(docId: string, queries: Array<string>): Source | null {
+  const doc = indexedDoc(docId)
+  return doc ? windowSource(doc, docId, queries, INLINE_BUDGET_CHARS) : null
+}
+
+/** Where the learner was reading. Any field may be missing. */
+export interface SectionAnchor {
+  sectionId?: number | null
+  page?: number | null
+  readingBlockId?: string | null
+}
+
+export interface SectionWindowOptions extends SectionAnchor {
+  queries: Array<string>
+  sectionBudgetChars?: number
+  chapterSupplementChars?: number
+}
+
+const SMALL_SECTION_CHARS = 6000
+const PARENT_INTRO_CHARS = 4000
+const SIBLING_CHARS = 4000
+const SECTION_HIT_NEIGHBORS = 2
+
+interface SectionRow {
+  id: number
+  path: string
+  parentId: number | null
+  ordinal: number
+  depth: number
+  first: number
+  last: number
+}
+
+const SECTION_COLUMNS = `id, path, parent_id AS parentId, ordinal, depth, first_block_ordinal AS first, last_block_ordinal AS last`
+
+function sectionRow(docId: string, where: string, ...params: Array<string | number | null>): SectionRow | undefined {
+  return sqlite()
+    .prepare<Array<string | number | null>, SectionRow>(`SELECT ${SECTION_COLUMNS} FROM source_sections WHERE doc_id = ? AND ${where}`)
+    .get(docId, ...params)
+}
+
+/** The path of the section sectionWindow anchors on, or null when it falls back to sourceWindow. */
+export function anchorSectionPath(docId: string, anchor: SectionAnchor): string | null {
+  return resolveAnchor(docId, anchor)?.section.path ?? null
+}
+
+/** The anchor section, and the ordinal of the block the learner was reading when it is known. */
+function resolveAnchor(docId: string, anchor: SectionAnchor): { section: SectionRow; at: number | null } | null {
+  const { sectionId = null, page = null, readingBlockId } = anchor
+  const reading = readingBlockId
+    ? sqlite()
+        .prepare<[string, string], { sectionId: number; ordinal: number }>(
+          'SELECT section_id AS sectionId, ordinal FROM source_blocks WHERE doc_id = ? AND block_id = ?',
+        )
+        .get(docId, readingBlockId)
+    : undefined
+  const onPage =
+    !reading && page !== null
+      ? sqlite()
+          .prepare<[string, number, number], { sectionId: number; ordinal: number }>(
+            `SELECT section_id AS sectionId, ordinal FROM source_blocks
+             WHERE doc_id = ? AND page_start <= ? AND coalesce(page_end, page_start) >= ? ORDER BY ordinal LIMIT 1`,
+          )
+          .get(docId, page, page)
+      : undefined
+  const position = reading ?? onPage
+  const section =
+    (sectionId !== null ? sectionRow(docId, 'id = ?', sectionId) : undefined) ??
+    (position ? sectionRow(docId, 'id = ?', position.sectionId) : undefined) ??
+    (page !== null
+      ? sectionRow(docId, 'page_start <= ? AND coalesce(page_end, page_start) >= ? ORDER BY depth DESC, ordinal LIMIT 1', page, page)
+      : undefined)
+  if (!section) { return null }
+  const at = position && position.ordinal >= section.first && position.ordinal <= section.last ? position.ordinal : null
+  return { section, at }
+}
+
+/** The section's blocks that sit in `body` sections, plus the section's own blocks whatever its role. */
+function bodyBlocks(docId: string, section: SectionRow): Array<IndexedBlock> {
+  return sqlite()
+    .prepare<[string, number, number, number], IndexedBlock>(
+      `SELECT ${BLOCK_COLUMNS} FROM source_blocks b JOIN source_sections s ON s.id = b.section_id
+       WHERE b.doc_id = ? AND b.ordinal BETWEEN ? AND ? AND (s.role = 'body' OR s.id = ?) ORDER BY b.ordinal`,
+    )
+    .all(docId, section.first, section.last, section.id)
+}
+
+/** A page-local window around `at`, two parts before it to one part after; a side that runs out of blocks gives its share to the other. */
+function takeAround(blocks: Array<IndexedBlock>, at: number | null, pick: Picker, chars: number): void {
+  const found = at === null ? 0 : blocks.findIndex((b) => b.ordinal >= at)
+  const start = found < 0 ? blocks.length : found
+  let after = Math.round(chars / 3)
+  let before = chars - after
+  let next = start
+  let prev = start - 1
+  const forward = () => {
+    while (next < blocks.length && blocks[next].charCount <= after) {
+      after -= blocks[next].charCount
+      pick.take(blocks[next++])
+    }
+  }
+  const backward = () => {
+    while (prev >= 0 && blocks[prev].charCount <= before) {
+      before -= blocks[prev].charCount
+      pick.take(blocks[prev--])
+    }
+  }
+  forward()
+  if (next >= blocks.length) { before += after }
+  backward()
+  if (prev < 0) {
+    after += before
+    forward()
+  }
+}
+
+/**
+ * The judge Source for a Note read inside one section of a long document (Path (a)). An anchor
+ * section up to `sectionBudgetChars` goes in whole (its `body` blocks); a short one gets its
+ * parent's intro and the end of the preceding sibling section before it. A longer one gets a
+ * window around the reading position plus in-section search hits with two neighbors each. Then
+ * up to `chapterSupplementChars` of search hits from the rest of the chapter. Falls back to
+ * sourceWindow capped at the same total when nothing names a section.
+ */
+export function sectionWindow(
+  docId: string,
+  { queries, sectionBudgetChars = 24_000, chapterSupplementChars = 12_000, ...anchor }: SectionWindowOptions,
+): Source | null {
+  const doc = indexedDoc(docId)
+  if (!doc) { return null }
+  const total = sectionBudgetChars + chapterSupplementChars
+  const fallback = () => ({ ...windowSource(doc, docId, queries, total), window: 'section' as const })
+  const resolved = resolveAnchor(docId, anchor)
+  if (!resolved) { return fallback() }
+  const { section, at } = resolved
+
+  const picked = new Map<number, IndexedBlock>()
+  const inSection = picker(picked, sectionBudgetChars)
+  const body = bodyBlocks(docId, section)
+  const bodyChars = body.reduce((n, b) => n + b.charCount, 0)
+  if (bodyChars <= sectionBudgetChars) {
+    for (const block of body) { inSection.take(block) }
+    if (bodyChars < SMALL_SECTION_CHARS) {
+      const intro = picker(picked, Math.min(PARENT_INTRO_CHARS, inSection.left))
+      const parent = section.parentId === null ? undefined : sectionRow(docId, 'id = ?', section.parentId)
+      if (parent) {
+        for (const block of blocksBetween(docId, parent.first, section.first - 1)) {
+          if (block.sectionId !== parent.id) { continue }
+          if (block.charCount > intro.left) { break }
+          intro.take(block)
+        }
+      }
+      const sibling = sectionRow(docId, 'parent_id IS ? AND ordinal < ? ORDER BY ordinal DESC LIMIT 1', section.parentId, section.ordinal)
+      const tail = picker(picked, Math.min(SIBLING_CHARS, inSection.left - intro.used))
+      for (const block of sibling ? bodyBlocks(docId, sibling).toReversed() : []) {
+        if (block.charCount > tail.left) { break }
+        tail.take(block)
+      }
+    }
+  } else {
+    takeAround(body, at, inSection, Math.floor(sectionBudgetChars / 2))
+    const byOrdinal = new Map(body.map((b) => [b.ordinal, b]))
+    const { hits } = searchBlocks({ docIds: [docId], sectionId: section.id }, queries, { limit: WINDOW_HITS })
+    for (const hit of hits) {
+      for (let o = hit.ordinal - SECTION_HIT_NEIGHBORS; o <= hit.ordinal + SECTION_HIT_NEIGHBORS; o++) { inSection.take(byOrdinal.get(o)) }
+    }
+  }
+
+  const chapter = section.depth === 1 ? section : sectionRow(docId, 'depth = 1 AND ordinal < ? ORDER BY ordinal DESC LIMIT 1', section.ordinal)
+  if (chapter) {
+    const supplement = picker(picked, chapterSupplementChars)
+    const { hits } = searchBlocks({ docIds: [docId], sectionId: chapter.id }, queries, { limit: WINDOW_HITS })
+    for (const hit of hits) {
+      for (const block of blocksBetween(docId, Math.max(chapter.first, hit.ordinal - 1), Math.min(chapter.last, hit.ordinal + 1))) {
+        supplement.take(block)
+      }
+    }
+  }
+  if (picked.size === 0) { return fallback() }
+  return { ...sourceOf(doc, paragraphsOf(inReadingOrder(picked))), window: 'section' }
 }

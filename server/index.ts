@@ -14,7 +14,7 @@ import { db, dbPath } from './db.ts'
 import { deleteNode } from './deleteNode.ts'
 import { deleteJudgments, JudgmentTargetGoneError, latestJudgment, nodeHasNotes, runJudge, toQuestionEntry } from './entries.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
-import { answerQuestion } from './answer.ts'
+import { answerIndexedQuestion, answerQuestion } from './answer.ts'
 import { checkNodeUnderstanding, invalidateNode, prefetchSourceClaims } from './sourceClaims.ts'
 import { loadSources } from './judge.ts'
 import { noteRoutes } from './noteRoutes.ts'
@@ -272,8 +272,10 @@ app.post('/questions/:id/answer', async (c) => {
   const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
   if (!node) { return c.json({ error: 'Node not found' }, 404) }
   try {
-    const title = await nodeArticle(node)
-    const result = await answerQuestion(entry.text, node.term, title ? [title] : [])
+    const title = entry.sourceDocId ? null : await nodeArticle(node)
+    const result = entry.sourceDocId
+      ? await answerIndexedQuestion(entry.text, node.term, entry.sourceDocId, entry.sourceSectionId ?? undefined)
+      : await answerQuestion(entry.text, node.term, title ? [title] : [])
     const row = db
       .update(questions)
       .set({ answer: result.text, answerSourcePassages: result.sourcePassages, answeredAt: now() })

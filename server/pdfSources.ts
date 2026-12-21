@@ -7,6 +7,7 @@ import { db, dbPath } from './db.ts'
 import { createHttpSidecarParser, createPdfjsParser, createPdfStore, createRoutedPdfParser, probePdf, validatePageRange } from './pdf/index.ts'
 import type { ParsedPdf, PdfPageRange, PdfParseOptions, PdfParser, PdfStore, PdfWarning } from './pdf/index.ts'
 import { notes, webSources } from './schema.ts'
+import { ensureWebSourceIndexed } from './sourceIndex.ts'
 import { summaryColumns, summaryOf, WebSourceInputError } from './webSources.ts'
 
 export interface PdfSourceDeps {
@@ -106,8 +107,9 @@ export async function capturePdfSource(input: PdfUploadInput, deps: PdfSourceDep
     warnings: parsed.warnings.map(warningText),
   }
   const columns = { title: parsed.title, html: parsed.html, contentHash: parsed.contentHash, pdfMeta, capturedAt: new Date().toISOString() }
+  let capture: WebSourceCapture
   try {
-    return db.transaction((tx): WebSourceCapture => {
+    capture = db.transaction((tx): WebSourceCapture => {
       const existing = tx.select(summaryColumns).from(webSources).where(eq(webSources.urlKey, urlKey)).get()
       if (!existing) {
         const row = tx
@@ -137,6 +139,9 @@ export async function capturePdfSource(input: PdfUploadInput, deps: PdfSourceDep
     if (stored.created) { await cleanupOrphanPdf(stored.hash, deps.store) }
     throw error
   }
+  // After the commit, so a failed index never orphans the stored PDF. Does nothing when the index is current.
+  ensureWebSourceIndexed(capture.source.id)
+  return capture
 }
 
 /** The raw PDF of a Web Source made by `capturePdfSource`, or null for a web page or a missing file. */

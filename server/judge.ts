@@ -35,7 +35,7 @@ Passages:
 
 The statement may have been dictated through speech-to-text. Ignore filler words, homophones, and transcription slips when they do not change the meaning.`
 
-const SCHEMA = z.object({
+export const JUDGE_SCHEMA = z.object({
   verdict: Verdict,
   passages: z.array(z.object({ paragraphId: z.string(), quote: z.string() })),
 })
@@ -46,6 +46,9 @@ export interface Source {
   paragraphs: Array<Paragraph>
   webSourceId?: string
   contentHash?: string
+  parseHash?: string
+  /** How much of an indexed document the judge saw: all of it, a section window, or what its tools read. */
+  window?: JudgedSource['window']
 }
 
 export interface JudgeResult {
@@ -69,14 +72,19 @@ ${statement}
 ${sources.map(renderSource).join('\n\n')}`
 }
 
-export async function judgeAgainst(statement: string, context: string, sources: Array<Source>): Promise<JudgeResult> {
+export async function judgeAgainst(
+  statement: string,
+  context: string,
+  sources: Array<Source>,
+  ask: typeof askAgent = askAgent,
+): Promise<JudgeResult> {
   if (sources.length === 0) { throw new Error('No source article to check against') }
 
   const prompt = judgePrompt(statement, context, sources)
 
   let feedback = ''
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askAgent(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
+    const raw = await ask(SYSTEM_PROMPT, JUDGE_SCHEMA, prompt + feedback)
     const { valid, invalid } = checkPassages(raw.passages, sources)
     if (valid.length > 0 || raw.verdict === 'not_addressed') {
       return {
@@ -93,8 +101,11 @@ export async function judgeAgainst(statement: string, context: string, sources: 
   throw new Error('The judge did not return a passage that matches the article text')
 }
 
-function judgedSource({ title, revision, webSourceId, contentHash }: Source): JudgedSource {
-  return webSourceId ? { title, revision, webSourceId, contentHash } : { title, revision }
+export function judgedSource({ title, revision, webSourceId, contentHash, parseHash, window }: Source): JudgedSource {
+  const out: JudgedSource = webSourceId ? { title, revision, webSourceId, contentHash } : { title, revision }
+  if (parseHash) { out.parseHash = parseHash }
+  if (window) { out.window = window }
+  return out
 }
 
 export async function loadSources(titles: Array<string>): Promise<Array<Source>> {
@@ -124,7 +135,7 @@ export function renderSource(s: Source): string {
   return `<article title="${s.title}">${lines.join('\n')}\n</article>`
 }
 
-type RawJudgment = z.infer<typeof SCHEMA>
+type RawJudgment = z.infer<typeof JUDGE_SCHEMA>
 
 // A structured-output call whose first StructuredOutput call validates takes 2 turns:
 // the tool call, then the closing turn. More turns mean the SDK rejected an output and asked again.
@@ -213,6 +224,8 @@ export interface AgentExtraOptions extends AgentCallOptions {
   allowedTools?: Array<string>
   maxTurns?: number
   spawnClaudeCodeProcess?: NonNullable<Parameters<typeof query>[0]['options']>['spawnClaudeCodeProcess']
+  /** Span attributes read when the call ends, such as `agent.tool_calls` from a tool server. */
+  telemetry?: () => Record<string, number>
 }
 
 export async function askAgentWithUsage<S extends z.ZodType>(
@@ -277,7 +290,10 @@ export async function askAgentWithUsage<S extends z.ZodType>(
                   'gen_ai.usage.input_tokens': message.usage.input_tokens,
                   'gen_ai.usage.output_tokens': message.usage.output_tokens,
                 })
-                if (message.subtype !== 'success' || message.num_turns > CLEAN_TURNS) {
+                if (extraOptions?.telemetry) { span.setAttributes(extraOptions.telemetry()) }
+                // A call with tools takes a turn per tool call, so only a failure counts as a retry.
+                const retried = extraOptions?.mcpServers ? message.subtype !== 'success' : message.subtype !== 'success' || message.num_turns > CLEAN_TURNS
+                if (retried) {
                   recordRetry(span, { model, subtype: message.subtype, numTurns: message.num_turns, systemPrompt, prompt, transcript })
                 }
                 if (message.subtype !== 'success') { throw new Error(`Agent call failed: ${message.subtype}`) }
@@ -322,9 +338,9 @@ export async function askAgent<S extends z.ZodType>(
   schema: S,
   prompt: string,
   model: string = JUDGE_MODEL,
-  callOptions?: AgentCallOptions,
+  extraOptions?: AgentExtraOptions,
 ): Promise<z.infer<S>> {
-  return (await askAgentWithUsage(systemPrompt, schema, prompt, model, callOptions)).output
+  return (await askAgentWithUsage(systemPrompt, schema, prompt, model, extraOptions)).output
 }
 
 export function locatePassage(paragraphId: string, rawQuote: string, sources: Array<Source>): SourcePassage | null {

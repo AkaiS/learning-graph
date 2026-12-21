@@ -15,9 +15,11 @@ import {
   toNoteEntry,
 } from './entries.ts'
 import { loadSources } from './judge.ts'
-import type { Source } from './judge.ts'
+import type { judgeAgainst, Source } from './judge.ts'
+import { judgePdfNote } from './pdfJudge.ts'
 import { noteNodes, nodes, notes, webSources } from './schema.ts'
 import { prefetchSourceClaims } from './sourceClaims.ts'
+import { ensureWebSourceIndexed } from './sourceIndex.ts'
 import { nodeArticle } from './sources.ts'
 import { loadWebSource } from './webSources.ts'
 
@@ -150,21 +152,44 @@ noteRoutes.delete('/notes/:id', (c) => {
   return c.body(null, 204)
 })
 
+interface JudgeInput {
+  context: string
+  sources: Array<Source>
+  /** Replaces judgeAgainst for a PDF Source, which is judged through its block index. */
+  judge?: typeof judgeAgainst
+}
+
 /**
  * What a Note is judged against. A Note written on a Web Source is judged only against that
- * Web Source. Any other Note is judged against the Wikipedia article of the Concept Node it was
- * first linked to, with the same context sentence as before Web Sources existed.
+ * Web Source; a PDF Source is indexed first and judged through judgePdfNote, which picks the
+ * window of the PDF. Any other Note is judged against the Wikipedia article of the Concept Node
+ * it was first linked to, with the same context sentence as before Web Sources existed.
  */
-export async function noteJudgeInput(note: NoteRow): Promise<{ context: string; sources: Array<Source> } | Failure> {
+export async function noteJudgeInput(note: NoteRow): Promise<JudgeInput | Failure> {
   const firstNodeId = linkedNodeIds([note.id]).get(note.id)?.[0]
   const node = firstNodeId ? db.select().from(nodes).where(eq(nodes.id, firstNodeId)).get() : undefined
   if (note.webSourceId) {
+    const readingContext = (title: string) =>
+      node
+        ? `The statement is the learner's note about the concept "${node.term}", written while reading the web article "${title}".`
+        : `The statement is the learner's note written while reading the web article "${title}".`
+    const row = db
+      .select({ title: webSources.title, captureMethod: webSources.captureMethod })
+      .from(webSources)
+      .where(eq(webSources.id, note.webSourceId))
+      .get()
+    const docId = row?.captureMethod === 'pdf_upload' ? ensureWebSourceIndexed(note.webSourceId) : null
+    if (row && docId) {
+      const anchor = { sectionId: note.sourceSectionId, page: note.sourcePage, readingBlockId: note.readingBlockId }
+      return {
+        context: readingContext(row.title),
+        sources: [],
+        judge: (statement, context) => judgePdfNote(statement, context, docId, anchor),
+      }
+    }
     const source = loadWebSource(note.webSourceId)
     if (!source) { return { error: 'Web source not found', status: 404 } }
-    const context = node
-      ? `The statement is the learner's note about the concept "${node.term}", written while reading the web article "${source.title}".`
-      : `The statement is the learner's note written while reading the web article "${source.title}".`
-    return { context, sources: [source] }
+    return { context: readingContext(source.title), sources: [source] }
   }
   if (!node) { return { error: 'Node not found', status: 404 } }
   const title = await nodeArticle(node)
@@ -178,7 +203,7 @@ noteRoutes.post('/notes/:id/judge', async (c) => {
   try {
     const input = await noteJudgeInput(note)
     if ('error' in input) { return c.json({ error: input.error }, input.status) }
-    return c.json(await runJudge('note', note.id, note.text, input.context, input.sources))
+    return c.json(await runJudge('note', note.id, note.text, input.context, input.sources, input.judge))
   } catch (error) {
     if (error instanceof JudgmentTargetGoneError) { return c.json({ error: error.message }, 404) }
     return c.json({ error: errorMessage(error) }, 502)

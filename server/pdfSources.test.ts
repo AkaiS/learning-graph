@@ -12,7 +12,7 @@ import { buildPdf } from './testPdf.ts'
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-pdf-sources-')), 'test.db')
 delete process.env.PDF_PARSER_URL
 const { db } = await import('./db.ts')
-const { webSources } = await import('./schema.ts')
+const { sourceBlocks, sourceDocs, webSources } = await import('./schema.ts')
 const { capturePdfSource } = await import('./pdfSources.ts')
 const { webSourceRoutes } = await import('./webSourceRoutes.ts')
 const ws = await import('./webSources.ts')
@@ -80,6 +80,18 @@ await test('an uploaded PDF becomes a Web Source the reader and the judge can re
   const judged = ws.loadWebSource(source.id)
   assert.ok(judged && judged.paragraphs.length > 0)
   assert.ok(judged.paragraphs.some((p) => p.text.includes('elects one leader per term')))
+
+  const indexed = db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, source.id)).get()
+  assert.ok(indexed)
+  assert.deepEqual([indexed.kind, indexed.refKey, indexed.contentVersion], ['pdf', `pdf:${source.id}`, judged.contentHash])
+  const blocks = db.select().from(sourceBlocks).where(eq(sourceBlocks.docId, indexed.id)).orderBy(sourceBlocks.ordinal).all()
+  assert.deepEqual(
+    blocks.map((b) => ({ id: b.blockId, section: b.heading, text: b.text })),
+    judged.paragraphs,
+  )
+  const again = await capturePdfSource({ bytes })
+  assert.equal(again.created, false)
+  assert.equal(db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, source.id)).get()?.indexedAt, indexed.indexedAt)
 })
 
 await test('uploading the same bytes again returns the saved Web Source', async () => {

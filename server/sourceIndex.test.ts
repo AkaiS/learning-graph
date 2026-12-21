@@ -16,18 +16,27 @@ const { loadSources, renderSource } = await import('./judge.ts')
 const { loadWebSource } = await import('./webSources.ts')
 const index = await import('./sourceIndex.ts')
 const {
+  BUDGET_USED,
+  buildSeedPrompt,
+  createSourceTools,
   ensureWebSourceIndexed,
   ensureWikipediaIndexed,
   indexSource,
   INLINE_BUDGET_CHARS,
   MAX_BLOCK_CHARS,
   mathTerms,
+  openReadOnlyIndex,
   outline,
   readBlocks,
   SEARCH_TEXT_VERSION,
   searchBlocks,
   searchText,
+  sectionWindow,
+  SOURCE_TOOL_NAMES,
   sourceWindow,
+  TOOL_BUDGET_CALLS,
+  TOOL_MAX_TURNS,
+  TOOL_RESULT_CHARS,
   toMatch,
   validateQuote,
 } = index
@@ -328,12 +337,17 @@ await test('validateQuote checks observed blocks, then the named block, then an 
       [top('s', 'Quantum')],
     ),
   )
-  const observed = new Map([['seen', 'A block the agent read: waves interfere.']])
-  assert.deepEqual(validateQuote(docId, 'seen', 'waves  interfere', observed), { blockId: 'seen', quote: 'waves interfere' })
-  assert.deepEqual(validateQuote(docId, 'p1', 'light arrives in discrete quanta'), { blockId: 'p1', quote: 'light arrives in discrete quanta' })
+  const observed = new Map([['seen', { text: 'A block the agent read: waves interfere.', heading: 'Quantum' }]])
+  assert.deepEqual(validateQuote(docId, 'seen', 'waves  interfere', observed), { blockId: 'seen', quote: 'waves interfere', heading: 'Quantum' })
+  assert.deepEqual(validateQuote(docId, 'p1', 'light arrives in discrete quanta'), {
+    blockId: 'p1',
+    quote: 'light arrives in discrete quanta',
+    heading: 'Quantum',
+  })
   assert.deepEqual(validateQuote(docId, 'p1', 'Einstein explained the photoelectric effect in 1905'), {
     blockId: 'p2',
     quote: 'Einstein explained the photoelectric effect in 1905',
+    heading: 'Quantum',
   })
   assert.equal(validateQuote(docId, 'p1', 'Einstein invented the photoelectric effect'), null)
   assert.equal(validateQuote(docId, 'p1', '   '), null)
@@ -411,4 +425,301 @@ await test('sourceWindow above INLINE_BUDGET_CHARS keeps the lead section and qu
 
   const head = sourceWindow(docId, [])
   assert.deepEqual(head?.paragraphs.slice(0, 3).map((p) => p.id), ['lead', 'f0', 'f1'])
+})
+
+// A nested book above INLINE_BUDGET_CHARS: front matter, chapter 1 with a short, a small, a
+// huge (> 24,000 chars), and a normal section, then chapter 2 with a block split into pieces.
+const prose = (tag: string, i: number, n = 900) => {
+  const unit = `${tag} paragraph ${i} covers routine measured quantities and their units in plain language. `
+  return unit.repeat(Math.ceil(n / unit.length)).slice(0, n).trim()
+}
+const longText = [
+  'Kinetic energy grows with the square of speed.',
+  ...Array.from({ length: 118 }, (_, i) => sentence(i)),
+  'Entropy measures the disorder of a closed system.',
+].join(' ')
+const bookId = indexSource(
+  source(
+    [
+      block('pre', 'fm', 'This preface thanks the reviewers who read early drafts of the book.'),
+      block('c1i', 'ch1', prose('intro', 0, 600)),
+      block('v1', 's11', 'Velocity is the rate of change of displacement with respect to time.'),
+      block('v2', 's11', prose('velocity', 2, 800)),
+      block('a1', 's12', prose('acceleration', 1)),
+      block('a2', 's12', prose('acceleration', 2)),
+      ...Array.from({ length: 40 }, (_, i) =>
+        block(
+          `m${i}`,
+          's13',
+          i === 30
+            ? `Gyroscopic precession turns the spin axis slowly. ${prose('forces', i, 850)}`
+            : i === 5
+              ? `Newton wrote F = m a for a constant mass. ${prose('forces', i, 850)}`
+              : prose('forces', i),
+          { pageStart: 10 + Math.floor(i / 4), pageEnd: 10 + Math.floor(i / 4) },
+        ),
+      ),
+      ...Array.from({ length: 10 }, (_, i) => block(`t${i}`, 's14', i === 3 ? `Torque twists a lever about its pivot. ${prose('turning', i, 850)}` : prose('turning', i))),
+      block('long', 'ch2', longText),
+      ...Array.from({ length: 30 }, (_, i) => block(`e${i}`, 'ch2', prose('energy', i, 1000))),
+    ],
+    [
+      top('fm', 'Preface', { role: 'front_matter' }),
+      top('ch1', '1 Motion'),
+      { key: 's11', parentKey: 'ch1', title: '1.1 Velocity' },
+      { key: 's12', parentKey: 'ch1', title: '1.2 Acceleration' },
+      { key: 's13', parentKey: 'ch1', title: '1.3 Forces', pageStart: 10, pageEnd: 19 },
+      { key: 's14', parentKey: 'ch1', title: '1.4 Torque' },
+      top('ch2', '2 Energy'),
+    ],
+  ),
+)
+const bookSection = (title: string) => {
+  const row = db.select().from(sourceSections).where(eq(sourceSections.title, title)).all().find((s) => s.docId === bookId)
+  assert.ok(row, title)
+  return row.id
+}
+const bookBlock = (blockId: string) => {
+  const row = blocksOf(bookId).find((b) => b.blockId === blockId)
+  assert.ok(row, blockId)
+  return row
+}
+const range = (prefix: string, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `${prefix}${from + i}`)
+const windowIds = (s: { paragraphs: Array<{ id: string }> } | null) => s?.paragraphs.map((p) => p.id) ?? []
+const windowChars = (s: { paragraphs: Array<{ text: string }> } | null) => s?.paragraphs.reduce((n, p) => n + p.text.length, 0) ?? 0
+
+await test('sourceWindow leads with the first body section, never front matter, and cites a split block by its base ID', () => {
+  assert.ok((docOf(bookId)?.charCount ?? 0) > INLINE_BUDGET_CHARS)
+  const window = sourceWindow(bookId, ['lever pivot'])
+  assert.deepEqual(windowIds(window).slice(0, 4), ['c1i', 't2', 't3', 't4'])
+  assert.equal(windowIds(window).includes('pre'), false)
+
+  const pieces = blocksOf(bookId).filter((b) => b.blockId.startsWith('long'))
+  assert.deepEqual(pieces.map((b) => b.blockId), ['long', 'long~2', 'long~3'])
+  const entropy = sourceWindow(bookId, ['entropy disorder'])
+  assert.ok(entropy)
+  assert.equal(windowIds(entropy).indexOf('e0'), windowIds(entropy).indexOf('long') + 1)
+  const joined = entropy.paragraphs.find((p) => p.id === 'long')
+  assert.equal(joined?.text, `${pieces[1].text} ${pieces[2].text}`)
+  assert.ok(windowIds(entropy).every((id) => !id.includes('~')))
+})
+
+const expected = (quote: string) => ({ blockId: 'long', quote, heading: '2 Energy' })
+
+await test('validateQuote accepts a base block ID or any ~n piece and cites the base ID', () => {
+  const pieces = blocksOf(bookId).filter((b) => b.blockId.startsWith('long'))
+  const inThird = 'Entropy measures the disorder of a closed system.'
+  const spanning = `${pieces[1].text.slice(-30)} ${pieces[2].text.slice(0, 30)}`
+  assert.deepEqual(validateQuote(bookId, 'long', inThird), expected(inThird))
+  assert.deepEqual(validateQuote(bookId, 'long~3', inThird), expected(inThird))
+  assert.deepEqual(validateQuote(bookId, 'long~2', spanning), expected(normalize(spanning)))
+  assert.deepEqual(validateQuote(bookId, 'long~3', inThird, new Map([['long~3', { text: pieces[2].text, heading: '2 Energy' }]])), expected(inThird))
+})
+
+await test('sectionWindow takes a normal section whole, plus same-chapter hits with one neighbor', () => {
+  const window = sectionWindow(bookId, { sectionId: bookSection('1.4 Torque'), queries: ['gyroscopic precession'] })
+  assert.equal(window?.window, 'section')
+  assert.deepEqual(windowIds(window), [...range('m', 29, 31), ...range('t', 0, 9)])
+  assert.equal(window?.title, 'Physics')
+})
+
+await test('sectionWindow puts the parent intro and the preceding sibling before a section under 6,000 chars', () => {
+  const window = sectionWindow(bookId, { sectionId: bookSection('1.2 Acceleration'), queries: ['acceleration'] })
+  assert.deepEqual(windowIds(window), ['c1i', 'v1', 'v2', 'a1', 'a2', 'm0'])
+})
+
+await test('sectionWindow reads a huge section around the reading position, 2:1 toward earlier blocks, plus in-section hits', () => {
+  const s13 = bookSection('1.3 Forces')
+  const expected = [...range('m', 12, 23), ...range('m', 28, 32)]
+  const byBlock = sectionWindow(bookId, { readingBlockId: 'm20', queries: ['gyroscopic precession'] })
+  assert.deepEqual(windowIds(byBlock), expected)
+  assert.ok(windowChars(byBlock) <= 24_000)
+  assert.deepEqual(windowIds(sectionWindow(bookId, { sectionId: s13, page: 15, queries: ['gyroscopic precession'] })), expected)
+  assert.deepEqual(windowIds(sectionWindow(bookId, { page: 15, queries: ['gyroscopic precession'] })), expected)
+  assert.deepEqual(windowIds(sectionWindow(bookId, { sectionId: s13, queries: [] })), range('m', 0, 12))
+})
+
+await test('sectionWindow falls back to sourceWindow capped at 36,000 chars when nothing names a section', () => {
+  const fallback = sectionWindow(bookId, { queries: ['entropy disorder'] })
+  assert.equal(fallback?.window, 'section')
+  assert.ok(windowChars(fallback) <= 36_000)
+  assert.equal(windowIds(fallback)[0], 'c1i')
+  assert.ok(windowIds(fallback).includes('long'))
+  assert.deepEqual(sectionWindow(bookId, { sectionId: 999_999, readingBlockId: 'nope', page: 999, queries: ['entropy disorder'] }), fallback)
+  assert.equal(sectionWindow('missing', { queries: [] }), null)
+})
+
+const wideId = indexSource(
+  source(
+    Array.from({ length: 10 }, (_, c) =>
+      Array.from({ length: 20 }, (_, s) => block(`w${c}-${s}`, `c${c}s${s}`, `Wide chapter ${c} subsection ${s} holds one short paragraph.`)),
+    ).flat(),
+    Array.from({ length: 10 }, (_, c) => [
+      top(`c${c}`, `Chapter ${c}`),
+      ...Array.from({ length: 20 }, (_, s) => ({ key: `c${c}s${s}`, parentKey: `c${c}`, title: `Subsection ${c}.${s}` })),
+    ]).flat(),
+    { title: 'Wide' },
+  ),
+)
+
+await test('the search tool returns capped, renderSource-formatted hits and records short blocks as observed', () => {
+  const tools = createSourceTools({ docs: [bookId] })
+  try {
+    const short = tools.handlers.search({ queries: ['displacement'] })
+    assert.match(short, /^<search hits="1" relaxed="false" budget_left="calls=11 chars=60000">/)
+    assert.match(short, /<hit doc="d1">\n<article title="Physics">\n## 1 Motion › 1\.1 Velocity\n\[v1\] Velocity is the rate/)
+    assert.deepEqual(tools.observedBlocks.get('v1'), { text: bookBlock('v1').text, heading: '1 Motion › 1.1 Velocity' })
+
+    assert.match(tools.handlers.search({ queries: ['gyroscopic precession'] }), /\[m30\] Gyroscopic/)
+    assert.equal(tools.observedBlocks.has('m30'), false)
+    assert.match(tools.handlers.search({ queries: ['kinetic'] }), /\[long\] Kinetic energy[^\n]*\.\.\. \[cut; read this block for the rest\]/)
+    assert.match(tools.handlers.search({ queries: ['gyroscopic'], beforeOrd: bookBlock('m30').ordinal }), /^<search hits="0"/)
+    assert.match(tools.handlers.search({ queries: ['gyroscopic zzyzxq'] }), /unknown_terms="zzyzxq"/)
+    assert.match(tools.handlers.search({ queries: ['F = m a'], exact: true }), /\[m5\] Newton wrote F = m a/)
+    assert.match(tools.handlers.search({ queries: ['forces paragraph'], limit: 2 }), /^<search hits="2"/)
+    const capped = tools.handlers.search({ queries: ['forces paragraph routine'], limit: 12 })
+    assert.ok(capped.length <= TOOL_RESULT_CHARS)
+    assert.ok((capped.match(/<hit /g) ?? []).length < 12)
+    assert.match(capped, /<\/search>$/)
+  } finally {
+    tools.close()
+  }
+})
+
+await test('the read tool pages whole blocks with <next> and <end/>, and cites split pieces by their base ID', () => {
+  const tools = createSourceTools({ docs: [bookId] })
+  try {
+    const first = tools.handlers.read({ sectionId: bookSection('1.3 Forces') })
+    const left = blocksOf(bookId).filter((b) => b.ordinal >= bookBlock('m8').ordinal && b.ordinal <= bookBlock('m39').ordinal)
+    assert.deepEqual([...first.matchAll(/^\[(m\d+)\]/gm)].map((m) => m[1]), range('m', 0, 7))
+    assert.match(first, new RegExp(`<next blockId="m8" section_chars_left="${left.reduce((n, b) => n + b.charCount, 0)}"/>\n</read>$`))
+    assert.ok(range('m', 0, 7).every((id) => tools.observedBlocks.get(id)?.text === bookBlock(id).text))
+
+    const next = tools.handlers.read({ blockId: 'm8', before: 1 })
+    assert.match(next, /^<read doc="d1">\n<article title="Physics">\n## 1 Motion › 1\.3 Forces\n\[m7\]/)
+    assert.match(tools.handlers.read({ blockId: 'e29' }), /\[e29\][^\n]*\n<\/article>\n<end\/>\n<\/read>$/)
+
+    const piece = tools.handlers.read({ blockId: 'long~3' })
+    assert.match(piece, /\[long\] [^\n]*Entropy measures/)
+    assert.equal(piece.includes('long~3'), false)
+    assert.equal(tools.observedBlocks.get('long~3')?.text, bookBlock('long~3').text)
+    assert.deepEqual(validateQuote(bookId, 'long~3', 'Entropy measures the disorder', tools.observedBlocks), {
+      blockId: 'long',
+      quote: 'Entropy measures the disorder',
+      heading: '2 Energy',
+    })
+
+    assert.equal(tools.handlers.read({ blockId: 'm1', sectionId: 1 }), 'Give exactly one of blockId or sectionId.')
+    assert.equal(tools.handlers.read({}), 'Give exactly one of blockId or sectionId.')
+    assert.equal(tools.handlers.read({ blockId: 'nope' }), 'No block "nope" in d1.')
+  } finally {
+    tools.close()
+  }
+})
+
+await test('the outline tool lists sections and drops a depth when it would pass 150 lines', () => {
+  const tools = createSourceTools({ docs: [bookId, wideId] })
+  try {
+    const book = tools.handlers.outline({ doc: 'd1' })
+    assert.match(book, /^<outline doc="d1" title="Physics">\n\[section \d+\] Preface \{front_matter\} \(\d+ chars, 1 blocks\)\n\[section \d+\] 1 Motion/)
+    assert.match(book, new RegExp(`\n  \\[section ${bookSection('1.3 Forces')}\\] 1\\.3 Forces \\(pp\\. 10-19, \\d+ chars, 40 blocks\\)`))
+    const chapter = tools.handlers.outline({ doc: 'd1', sectionId: bookSection('1 Motion'), depth: 1 })
+    assert.deepEqual([...chapter.matchAll(/\] (1\.\d \w+)/g)].map((m) => m[1]), ['1.1 Velocity', '1.2 Acceleration', '1.3 Forces', '1.4 Torque'])
+
+    const wide = tools.handlers.outline({ doc: 'd2' })
+    assert.equal(wide.split('\n').length, 12)
+    assert.equal(/\n {2}\[section/.test(wide), false)
+    assert.equal(tools.handlers.outline({ doc: 'd2', depth: 1 }), wide)
+  } finally {
+    tools.close()
+  }
+})
+
+await test('the tools name documents only by alias and keep each read inside its own document', () => {
+  const tools = createSourceTools({ docs: [bookId, wideId] })
+  try {
+    const outputs = [
+      tools.handlers.read({ sectionId: bookSection('1.1 Velocity') }),
+      tools.handlers.read({ doc: 'd3', blockId: 'v1' }),
+      tools.handlers.read({ doc: 'd2', sectionId: bookSection('1.1 Velocity') }),
+      tools.handlers.read({ doc: 'd2', blockId: 'v1' }),
+      tools.handlers.outline({ doc: 'd2', sectionId: bookSection('1 Motion') }),
+      tools.handlers.search({ queries: ['displacement', 'subsection'], limit: 12 }),
+      tools.handlers.search({ doc: 'd2', queries: ['displacement'] }),
+    ]
+    assert.deepEqual(outputs.slice(0, 5), [
+      'Name a doc: d1, d2.',
+      'Unknown doc "d3". Use one of: d1, d2.',
+      `No section ${bookSection('1.1 Velocity')} in d2.`,
+      'No block "v1" in d2.',
+      `Section ${bookSection('1 Motion')} has no subsections in d2.`,
+    ])
+    assert.match(outputs[5], /<hit doc="d1">[\s\S]*<hit doc="d2">/)
+    assert.match(outputs[6], /^<search hits="0"/)
+    assert.ok(outputs.every((o) => !o.includes(bookId) && !o.includes(wideId)))
+  } finally {
+    tools.close()
+  }
+})
+
+await test('the tools stop querying once 12 calls or 60,000 chars are used, and report what they used', () => {
+  const tools = createSourceTools({ docs: [bookId] })
+  try {
+    assert.deepEqual(tools.extraOptions.allowedTools, SOURCE_TOOL_NAMES)
+    assert.deepEqual(SOURCE_TOOL_NAMES, ['mcp__sources__search', 'mcp__sources__read', 'mcp__sources__outline'])
+    assert.equal(tools.extraOptions.maxTurns, TOOL_MAX_TURNS)
+    assert.equal(TOOL_MAX_TURNS, 16)
+    assert.equal(tools.extraOptions.mcpServers?.sources.name, 'sources')
+    const results = Array.from({ length: TOOL_BUDGET_CALLS + 1 }, () => tools.handlers.outline({}))
+    assert.ok(results.slice(0, TOOL_BUDGET_CALLS).every((r) => r.startsWith('<outline')))
+    assert.equal(results.at(-1), BUDGET_USED)
+    assert.equal(tools.getStats().calls, TOOL_BUDGET_CALLS)
+    assert.deepEqual(tools.extraOptions.telemetry?.(), { 'agent.tool_calls': 12, 'agent.tool_chars': tools.getStats().chars })
+  } finally {
+    tools.close()
+  }
+
+  const reader = createSourceTools({ docs: [bookId] })
+  try {
+    const reads = Array.from({ length: TOOL_BUDGET_CALLS }, () => reader.handlers.read({ sectionId: bookSection('1.3 Forces') }))
+    const stop = reads.indexOf(BUDGET_USED)
+    assert.ok(stop > 0 && stop < TOOL_BUDGET_CALLS, `stopped at ${stop}`)
+    assert.ok(reads.slice(stop).every((r) => r === BUDGET_USED))
+    assert.equal(reader.getStats().calls, stop)
+    assert.ok(reader.getStats().chars >= 60_000)
+    assert.equal(reader.handlers.search({ queries: ['gyroscopic'] }), BUDGET_USED)
+  } finally {
+    reader.close()
+  }
+})
+
+await test('the tools read through a read-only connection that close() shuts', () => {
+  const readOnly = openReadOnlyIndex()
+  assert.equal(readOnly.readonly, true)
+  assert.throws(() => readOnly.prepare('DELETE FROM source_blocks').run(), /readonly/i)
+  readOnly.close()
+
+  const tools = createSourceTools({ docs: [bookId] })
+  tools.close()
+  assert.doesNotThrow(() => tools.close())
+  assert.throws(() => tools.handlers.outline({}), /not open/)
+  assert.ok(blocksOf(bookId).length > 0)
+})
+
+await test('buildSeedPrompt gives the outline, the top hits with neighbors, the checked section, and the asked-in section', () => {
+  const seed = buildSeedPrompt(bookId, 'gyroscopic precession', {
+    alreadyCheckedSectionPath: '1 Motion › 1.4 Torque',
+    focusSectionId: bookSection('1.1 Velocity'),
+  })
+  assert.match(seed, /^<source doc="d1" title="Physics">\n<outline>\n\[section \d+\] Preface/)
+  assert.match(seed, /\n {2}\[section \d+\] 1\.3 Forces/)
+  assert.match(seed, /<top_search_hits>\n<article title="Physics">\n## 1 Motion › 1\.3 Forces\n\[m29\][^\n]*\n\[m30\][^\n]*\n\[m31\]/)
+  assert.match(seed, /<already_checked>The section "1 Motion › 1\.4 Torque" was already read in full/)
+  assert.match(seed, /<asked_in_section>\n<article title="Physics">\n## 1 Motion › 1\.1 Velocity\n\[v1\]/)
+  assert.ok(seed.endsWith('</source>'))
+  assert.equal(seed.includes(bookId), false)
+
+  const wide = buildSeedPrompt(wideId, 'subsection')
+  assert.equal(/\n {2}\[section/.test(wide), false)
+  assert.ok(wide.length < 6000 + 12_000 + 500)
 })
