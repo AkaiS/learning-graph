@@ -12,6 +12,7 @@ import type {
   Verdict,
   WebCaptureMethod,
 } from '../shared/types.ts'
+import type { PdfInline, PdfLine, PdfRegion } from '../shared/pdfTypes.ts'
 import type { SafeSourceUrl } from '../shared/webUrl.ts'
 import type { DefaultSchedulerCard } from 'ts-fsrs'
 
@@ -71,6 +72,22 @@ export const webSources = sqliteTable(
     pdfMeta: text('pdf_meta', { mode: 'json' }).$type<PdfSourceMeta>(),
   },
   (t) => [uniqueIndex('web_sources_url_key').on(t.urlKey), index('web_sources_pdf_hash').on(t.pdfHash)],
+)
+
+/** Line and region geometry of a PDF block, for highlighting it on the page. Replaced whenever the PDF is parsed again. */
+export const pdfBlockGeometry = sqliteTable(
+  'pdf_block_geometry',
+  {
+    webSourceId: text('web_source_id')
+      .notNull()
+      .references(() => webSources.id, { onDelete: 'cascade' }),
+    /** `PdfBlock.id`, a 'pb-<12 hex>' ID. */
+    blockId: text('block_id').notNull(),
+    linesJson: text('lines_json', { mode: 'json' }).notNull().$type<Array<PdfLine>>(),
+    regionsJson: text('regions_json', { mode: 'json' }).notNull().$type<Array<PdfRegion>>(),
+    inlineJson: text('inline_json', { mode: 'json' }).notNull().$type<Array<PdfInline>>(),
+  },
+  (t) => [primaryKey({ columns: [t.webSourceId, t.blockId] })],
 )
 
 // A Note needs a Web Source or at least one note_nodes row. SQLite CHECK cannot

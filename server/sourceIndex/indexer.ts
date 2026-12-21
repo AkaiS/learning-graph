@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { articleParagraphs, normalize } from '../articleText.ts'
+import type { PdfBlock, StructuredParsedPdf } from '../../shared/pdfTypes.ts'
 import { db } from '../db.ts'
+import { pdfSectionLabel } from '../pdf/html.ts'
+import { ROOT_SECTION_ID } from '../pdf/ids.ts'
 import { sourceBlocks, sourceDocs, sourceSections, webSources } from '../schema.ts'
 import type { SourceBlockType, SourceDocKind, SourceSectionRole } from '../schema.ts'
 import { getArticle } from '../wikipedia.ts'
@@ -259,22 +262,77 @@ function htmlSource(html: string, doc: Omit<ParsedSource, 'sections' | 'blocks'>
   return { ...doc, sections, blocks }
 }
 
-/** Indexes a Web Source or PDF Source from its stored html. Returns null when the row does not exist. */
-export function ensureWebSourceIndexed(webSourceId: string): string | null {
+const PDF_BLOCK_TYPES: Partial<Record<PdfBlock['kind'], SourceBlockType>> = {
+  paragraph: 'paragraph',
+  list_item: 'list_item',
+  equation: 'equation',
+  caption: 'caption',
+  table: 'table',
+  code: 'code',
+  footnote: 'footnote',
+}
+
+/**
+ * Sections and blocks of a structured PDF parse, keeping each block's `pb-` ID, kind, callout,
+ * label, and pages. `ps-root` becomes a top-level section titled like `articleParagraphs` names it,
+ * and its child sections are top-level too. Headings and figures have no text of their own to search.
+ */
+function pdfSource(ir: StructuredParsedPdf, doc: Omit<ParsedSource, 'sections' | 'blocks'>): ParsedSource {
+  const sections = ir.sections.map((s): ParsedSection => ({
+    key: s.id,
+    parentKey: s.parentId === ROOT_SECTION_ID ? null : s.parentId,
+    title: pdfSectionLabel(s),
+    role: s.role,
+    pageStart: s.pageStart,
+    pageEnd: s.pageEnd,
+  }))
+  const calloutById = new Map(ir.callouts.map((c) => [c.id, c]))
+  const blocks = ir.blocks.flatMap((b): Array<ParsedBlock> => {
+    const type = PDF_BLOCK_TYPES[b.kind]
+    if (!type) { return [] }
+    const callout = b.calloutId === null ? undefined : calloutById.get(b.calloutId)
+    return [{
+      id: b.id,
+      sectionKey: b.sectionId,
+      type,
+      text: b.kind === 'table' && b.rows ? b.rows.map((row) => row.join(' | ')).join('\n') : b.text,
+      label: (b.kind === 'equation' || b.kind === 'caption' ? b.label : null) ?? '',
+      calloutKind: callout?.kind ?? null,
+      calloutLabel: callout?.label ?? null,
+      pageStart: b.pageStart,
+      pageEnd: b.pageEnd,
+    }]
+  })
+  return { ...doc, sections, blocks }
+}
+
+/**
+ * Indexes a Web Source or PDF Source. A PDF Source whose `pdfMeta.parseHash` matches `structured`
+ * is indexed from that parse, at content version `<pdf_hash>:<parseHash>`. Without the parse, an
+ * index already current for that version is kept, and anything else is indexed from the stored
+ * html. Returns null when the row does not exist.
+ */
+export function ensureWebSourceIndexed(webSourceId: string, structured?: { ir: StructuredParsedPdf; parseHash: string }): string | null {
   const row = db.select().from(webSources).where(eq(webSources.id, webSourceId)).get()
   if (!row) { return null }
   const kind = row.captureMethod === 'pdf_upload' ? 'pdf' : 'web'
   const range = row.pdfMeta?.pageRange
-  return indexSource(
-    htmlSource(row.html, {
-      kind,
-      refKey: `${kind}:${row.id}`,
-      webSourceId: row.id,
-      title: row.title,
-      contentVersion: row.contentHash,
-      pageCount: range ? range.end - range.start + 1 : null,
-    }),
-  )
+  const doc = {
+    kind,
+    refKey: `${kind}:${row.id}`,
+    webSourceId: row.id,
+    title: row.title,
+    contentVersion: row.contentHash,
+    pageCount: range ? range.end - range.start + 1 : null,
+  } satisfies Omit<ParsedSource, 'sections' | 'blocks'>
+  const parseHash = row.pdfMeta?.parseHash
+  if (parseHash !== undefined && row.pdfHash !== null) {
+    const contentVersion = `${row.pdfHash}:${parseHash}`
+    if (structured?.parseHash === parseHash) { return indexSource(pdfSource(structured.ir, { ...doc, contentVersion })) }
+    const indexed = db.select().from(sourceDocs).where(eq(sourceDocs.refKey, doc.refKey)).get()
+    if (indexed?.contentVersion === contentVersion && indexed.searchVersion === SEARCH_TEXT_VERSION) { return indexed.id }
+  }
+  return indexSource(htmlSource(row.html, doc))
 }
 
 /** Indexes a Wikipedia article, fetching it if it is not cached. Returns null when Wikipedia has no such article. */

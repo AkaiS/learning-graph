@@ -169,6 +169,13 @@
       "when": 1797622392818,
       "tag": "0023_source_index_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797893822783,
+      "tag": "0024_pdf_block_geometry",
+      "breakpoints": true
     }
   ]
 }

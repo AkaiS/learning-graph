@@ -1,3 +1,5 @@
+import type { StructuredParsedPdf } from '../../shared/pdfTypes.ts'
+
 /** 1-based, inclusive on both ends. */
 export interface PdfPageRange {
   start: number
@@ -55,7 +57,7 @@ export type GateDecision =
 
 export interface ParsedPdfPage {
   pageNumber: number
-  /** Sanitized HTML whose `lgp-<n>` ids match the same paragraphs in `ParsedPdf.html`. */
+  /** HTML whose block ids match the same paragraphs in `ParsedPdf.html`. */
   html: string
   charCount: number
 }
@@ -74,6 +76,8 @@ export interface ParsedPdf {
   parser: PdfParserName
   warnings: Array<PdfWarning>
   pages: Array<ParsedPdfPage>
+  /** The structured parse `html` was rendered from, with its canonical hash. Absent on legacy Markdown parses. */
+  structured?: { ir: StructuredParsedPdf; parseHash: string }
 }
 
 export interface PdfParseOptions {

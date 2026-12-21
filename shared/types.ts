@@ -83,13 +83,21 @@ export type EntryKind = 'notes' | 'questions'
 export const WebCaptureMethod = z.enum(['browser_dom', 'server_fetch', 'pdf_upload'])
 export type WebCaptureMethod = z.infer<typeof WebCaptureMethod>
 
-/** How an uploaded PDF became a Web Source. `pageRange` is the part of the PDF that was parsed. */
+/**
+ * How an uploaded PDF became a Web Source. `pageRange` is the part of the PDF that was parsed.
+ * The structured parse sets the last four fields; legacy rows have none of them.
+ */
 export const PdfSourceMeta = z.object({
   totalPages: z.number(),
   pageRange: z.object({ start: z.number(), end: z.number() }),
   parser: z.enum(['pdfjs', 'http_sidecar']),
   filename: z.nullable(z.string()),
   warnings: z.array(z.string()),
+  parserVersion: z.optional(z.string()),
+  /** `canonicalParseHash` of the structured parse; source_docs.content_version is `<pdf_hash>:<parseHash>`. */
+  parseHash: z.optional(z.string()),
+  engines: z.optional(z.array(z.object({ name: z.string(), version: z.string() }))),
+  outlineSource: z.optional(z.enum(['pdf_outline', 'detected_headings', 'none'])),
 })
 export type PdfSourceMeta = z.infer<typeof PdfSourceMeta>
 

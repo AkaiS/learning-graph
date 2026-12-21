@@ -12,7 +12,7 @@ import { buildPdf } from './testPdf.ts'
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-pdf-sources-')), 'test.db')
 delete process.env.PDF_PARSER_URL
 const { db } = await import('./db.ts')
-const { sourceBlocks, sourceDocs, webSources } = await import('./schema.ts')
+const { pdfBlockGeometry, sourceBlocks, sourceDocs, webSources } = await import('./schema.ts')
 const { capturePdfSource } = await import('./pdfSources.ts')
 const { webSourceRoutes } = await import('./webSourceRoutes.ts')
 const ws = await import('./webSources.ts')
@@ -64,13 +64,20 @@ await test('an uploaded PDF becomes a Web Source the reader and the judge can re
   assert.equal(source.captureMethod, 'pdf_upload')
   assert.equal(source.url, `pdf://sha256/${hash}`)
   assert.equal(source.title, 'Raft in Brief')
-  assert.deepEqual(source.pdfMeta && { ...source.pdfMeta, warnings: [] }, {
+  const parseHash = source.pdfMeta?.parseHash ?? ''
+  assert.match(parseHash, /^[0-9a-f]{64}$/)
+  assert.deepEqual(source.pdfMeta && { ...source.pdfMeta, warnings: [], engines: [] }, {
     totalPages: 3,
     pageRange: { start: 1, end: 3 },
     parser: 'pdfjs',
     filename: 'raft.pdf',
     warnings: [],
+    parserVersion: '1.0.0',
+    parseHash,
+    engines: [],
+    outlineSource: 'detected_headings',
   })
+  assert.deepEqual(source.pdfMeta?.engines?.map((e) => e.name), ['pdfjs-dist'])
   assert.deepEqual(fs.readFileSync(storedFile(hash)), Buffer.from(bytes))
   assert.equal(urlKeyOf(source.id), `pdf:${hash}`)
 
@@ -83,15 +90,37 @@ await test('an uploaded PDF becomes a Web Source the reader and the judge can re
 
   const indexed = db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, source.id)).get()
   assert.ok(indexed)
-  assert.deepEqual([indexed.kind, indexed.refKey, indexed.contentVersion], ['pdf', `pdf:${source.id}`, judged.contentHash])
+  assert.deepEqual([indexed.kind, indexed.refKey, indexed.contentVersion], ['pdf', `pdf:${source.id}`, `${hash}:${parseHash}`])
   const blocks = db.select().from(sourceBlocks).where(eq(sourceBlocks.docId, indexed.id)).orderBy(sourceBlocks.ordinal).all()
   assert.deepEqual(
     blocks.map((b) => ({ id: b.blockId, section: b.heading, text: b.text })),
     judged.paragraphs,
   )
+  assert.ok(blocks.every((b) => /^pb-[0-9a-f]{12}$/.test(b.blockId)))
+  assert.deepEqual(blocks.map((b) => [b.type, b.pageStart, b.pageEnd]), [
+    ['paragraph', 1, 1],
+    ['paragraph', 1, 1],
+    ['paragraph', 2, 2],
+    ['paragraph', 2, 2],
+    ['paragraph', 3, 3],
+  ])
+
+  const geometry = db.select().from(pdfBlockGeometry).where(eq(pdfBlockGeometry.webSourceId, source.id)).all()
+  assert.equal(geometry.length, 7, 'two headings and five paragraphs')
+  const first = geometry.find((g) => g.blockId === blocks[0].blockId)
+  assert.deepEqual(first?.linesJson.map((l) => [l.page, l.join]), [[1, 'space'], [1, 'end']])
+  assert.deepEqual(first?.regionsJson.map((r) => r.page), [1])
   const again = await capturePdfSource({ bytes })
   assert.equal(again.created, false)
   assert.equal(db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, source.id)).get()?.indexedAt, indexed.indexedAt)
+})
+
+await test('deleting a PDF Web Source deletes its block geometry', async () => {
+  const { source } = await capturePdfSource({ bytes: paper('Zab') })
+  const rows = () => db.select().from(pdfBlockGeometry).where(eq(pdfBlockGeometry.webSourceId, source.id)).all().length
+  assert.ok(rows() > 0)
+  assert.equal((await request('DELETE', `/web-sources/${source.id}`)).status, 204)
+  assert.equal(rows(), 0)
 })
 
 await test('uploading the same bytes again returns the saved Web Source', async () => {

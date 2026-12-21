@@ -6,8 +6,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { parse } from 'node-html-parser'
+import { normalize } from '../shared/articleText.ts'
+import { StructuredParsedPdf } from '../shared/pdfTypes.ts'
 import { articleParagraphs } from './articleText.ts'
+import { buildVocabulary, joinPieces } from './pdf/dehyphenate.ts'
 import {
+  canonicalParseHash,
   createHttpSidecarParser,
   createPdfjsParser,
   createPdfStore,
@@ -16,6 +20,11 @@ import {
   DEFAULT_MAX_CHUNK_CHARS,
   evaluatePdfGate,
   markdownToHtml,
+  middleJsonToPdf,
+  pdfArticleHtml,
+  PDF_ID_PATTERN,
+  pdfMatchKey,
+  pdfParagraphs,
   PdfSidecarError,
   planPageRanges,
   probePdf,
@@ -128,7 +137,8 @@ await test('createPdfjsParser builds sectioned, numbered, sanitized HTML across 
   const root = parse(parsed.html)
   assert.deepEqual(root.querySelectorAll('section > h2').map((h) => h.text), ['Consensus Basics', 'Log Replication'])
   const paragraphs = articleParagraphs(parsed.html)
-  assert.deepEqual(paragraphs.map((p) => p.id), ['lgp-1', 'lgp-2', 'lgp-3', 'lgp-4', 'lgp-5'])
+  assert.equal(paragraphs.length, 5)
+  assert.ok(paragraphs.every((p) => /^pb-[0-9a-f]{12}$/.test(p.id)), paragraphs.map((p) => p.id).join())
   assert.equal(paragraphs[0].text, 'Raft is a consensus algorithm that is designed to be easy to understand, and it elects one leader per term.')
   assert.equal(paragraphs[0].section, 'Consensus Basics')
   assert.equal(paragraphs[2].section, 'Consensus Basics', 'a section continues across the page break')
@@ -525,4 +535,352 @@ await test('createHttpSidecarParser default node:http transport posts multipart 
   } finally {
     await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
   }
+})
+
+const twoDecimals = (n: number) => Math.round(n * 100) / 100 === n
+
+/**
+ * Contract §3 invariants. I9 is checked for the parsed range: `pages` lists the parsed pages,
+ * and `document.pageCount` is the whole PDF.
+ */
+function assertInvariants(ir: StructuredParsedPdf, range = { start: 1, end: ir.document.pageCount }): void {
+  const pageOf = new Map(ir.pages.map((p) => [p.page, p]))
+  const inPage = (page: number, [x0, y0, x1, y1]: ReadonlyArray<number>) => {
+    const p = pageOf.get(page)
+    return p !== undefined && x0 >= 0 && y0 >= 0 && x1 <= p.width && y1 <= p.height && x0 <= x1 && y0 <= y1
+  }
+  const ids = [...ir.blocks.map((b) => b.id), ...ir.sections.map((s) => s.id), ...ir.callouts.map((c) => c.id)]
+  assert.equal(new Set(ids).size, ids.length, 'I3: unique IDs')
+  for (const id of ids) { assert.match(id, PDF_ID_PATTERN, 'I3') }
+
+  ir.blocks.forEach((block, i) => {
+    const where = `${block.id} (${block.kind}) ${JSON.stringify(block.text.slice(0, 40))}`
+    assert.equal(normalize(block.text), block.text, `I1 ${where}`)
+    assert.equal(block.ord, i, `I2 ${where}`)
+    assert.ok(block.pageStart <= block.pageEnd, `I2 ${where}`)
+    if (i > 0) { assert.ok(ir.blocks[i - 1].pageStart <= block.pageStart, `I2 ${where}`) }
+    if (block.lines.length) {
+      assert.equal(block.lines[0].start, 0, `I4 ${where}`)
+      const last = block.lines.at(-1)
+      assert.deepEqual([last?.end, last?.join], [block.text.length, 'end'], `I4 ${where}`)
+      block.lines.slice(0, -1).forEach((line, j) => {
+        const next = block.lines[j + 1]
+        if (line.join === 'space') {
+          assert.equal(next.start, line.end + 1, `I4 ${where}`)
+          assert.equal(block.text[line.end], ' ', `I4 ${where}`)
+        } else {
+          assert.equal(next.start, line.end, `I4 ${where}`)
+        }
+      })
+    }
+    assert.ok(block.regions.length > 0, `I5 ${where}`)
+    for (const r of [...block.regions, ...block.lines]) { assert.ok(inPage(r.page, r.bbox), `I5 ${where} ${JSON.stringify(r)}`) }
+    block.inline.forEach((span, j) => {
+      assert.ok(span.end <= block.text.length, `I6 ${where}`)
+      if (j > 0) { assert.ok(block.inline[j - 1].start <= span.start, `I6 sorted ${where}`) }
+      const overlapping = block.inline.slice(0, j).some((o) => o.kind === span.kind && o.end > span.start)
+      assert.ok(!overlapping, `I6 overlap ${where}`)
+      if (span.kind === 'math' && span.fidelity === 'latex') {
+        assert.ok(span.latex !== null, `I6 ${where}`)
+        const delimited = span.display ? String.raw`\[${span.latex}\]` : String.raw`\(${span.latex}\)`
+        assert.equal(block.text.slice(span.start, span.end), delimited, `I6 ${where}`)
+      }
+    })
+  })
+
+  const [root] = ir.sections
+  assert.deepEqual([root.id, root.blockStart, root.blockEnd], ['ps-root', 0, ir.blocks.length], 'I7 root')
+  const byId = new Map(ir.sections.map((s) => [s.id, s]))
+  ir.sections.forEach((section, i) => {
+    if (section.parentId === null) { return }
+    const parent = byId.get(section.parentId)
+    assert.ok(parent && ir.sections.indexOf(parent) < i, `I7 preorder ${section.id}`)
+    assert.ok(parent.blockStart <= section.blockStart && section.blockEnd <= parent.blockEnd, `I7 nested ${section.id}`)
+    const prevSibling = ir.sections.slice(0, i).findLast((s) => s.parentId === section.parentId)
+    if (prevSibling) { assert.ok(prevSibling.blockEnd <= section.blockStart, `I7 siblings ${section.id}`) }
+  })
+  ir.blocks.forEach((block, i) => {
+    const deepest = ir.sections.findLast((s) => s.blockStart <= i && i < s.blockEnd)
+    assert.equal(block.sectionId, deepest?.id, `I7 deepest ${block.id}`)
+  })
+
+  const lineTexts = new Set(ir.blocks.flatMap((b) => b.lines.map((l) => b.text.slice(l.start, l.end))))
+  for (const page of ir.pages) {
+    for (const f of page.furniture) {
+      assert.ok(!lineTexts.has(f.text), `I8 furniture ${JSON.stringify(f.text)} is in a block`)
+      assert.ok(inPage(page.page, f.bbox), 'I5 furniture')
+    }
+  }
+
+  assert.deepEqual(ir.pages.map((p) => p.page), Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i), 'I9')
+  const codes = ir.warnings.map((w) => w.code)
+  assert.deepEqual(codes, [...new Set(codes)].toSorted(), 'I10')
+
+  const json = JSON.stringify(ir)
+  const roundTripped = StructuredParsedPdf.safeParse(JSON.parse(json))
+  assert.ok(roundTripped.success, `I11 ${roundTripped.error?.message}`)
+  assert.equal(canonicalParseHash(roundTripped.data), canonicalParseHash(ir), 'I11 survives JSON')
+  for (const page of ir.pages) { assert.ok(twoDecimals(page.width) && twoDecimals(page.height), 'I11') }
+  for (const b of ir.blocks) {
+    for (const r of [...b.regions, ...b.lines]) { assert.ok(r.bbox.every(twoDecimals), `I11 ${b.id}`) }
+  }
+}
+
+/** The html/paragraph contract: the reader HTML holds exactly the judge paragraphs. */
+function assertHtmlContract(ir: StructuredParsedPdf): void {
+  assert.deepEqual(articleParagraphs(pdfArticleHtml(ir)), pdfParagraphs(ir.blocks, ir.sections, ir.callouts))
+}
+
+await test('the pdfjs structured parse meets the contract invariants', async () => {
+  const parsed = await createPdfjsParser().parse(PAPER, { filename: 'raft.pdf' })
+  const ir = parsed.structured?.ir
+  assert.ok(ir)
+  assertInvariants(ir)
+  assertHtmlContract(ir)
+  assert.equal(parsed.structured?.parseHash, canonicalParseHash(ir))
+  assert.equal(ir.document.sourceHash, sha256(PAPER))
+  assert.deepEqual([ir.document.title, ir.document.titleSource, ir.document.outlineSource], ['Raft in Brief', 'info', 'detected_headings'])
+  assert.deepEqual(ir.sections.map((s) => [s.title, s.level, s.pageStart, s.pageEnd]), [
+    ['Raft in Brief', 0, 1, 3],
+    ['Consensus Basics', 1, 1, 2],
+    ['Log Replication', 1, 2, 3],
+  ])
+  assert.equal(ir.blocks[1].text, 'Raft is a consensus algorithm that is designed to be easy to understand, and it elects one leader per term.')
+  assert.deepEqual(ir.blocks[1].lines.map((l) => l.join), ['dehyphenated', 'end'])
+  assert.deepEqual(articleParagraphs(parsed.html), pdfParagraphs(ir.blocks, ir.sections, ir.callouts))
+
+  const again = await createPdfjsParser().parse(PAPER.slice(), { filename: 'raft.pdf' })
+  assert.equal(again.structured?.parseHash, parsed.structured?.parseHash, 'I10: the same bytes and options give the same parse')
+
+  const ranged = await createPdfjsParser().parse(PAPER, { pageRange: { start: 2, end: 3 } })
+  assert.ok(ranged.structured)
+  assertInvariants(ranged.structured.ir, { start: 2, end: 3 })
+  assert.equal(ranged.structured.ir.document.pageCount, 3)
+})
+
+const runningLines = (n: number): Array<TextLine> => [
+  [72, 760, 9, 'Distributed Systems Notes'],
+  [300, 40, 9, String(n)],
+]
+
+await test('pdfjs drops running headers and page numbers, and joins a paragraph split across pages', async () => {
+  // N6 needs the line on 3 of the 8 nearest same-parity pages, so eight pages is the smallest test.
+  const body: Array<Array<TextLine>> = [
+    [[72, 700, 18, 'Leases'], [72, 670, 11, 'A lease gives its holder the right to act for a bounded time, so a']],
+    [[72, 700, 11, 'crashed holder cannot block the others for longer than the lease lasts.']],
+    ...Array.from({ length: 6 }, (_, i): Array<TextLine> => [[72, 700, 11, `Renewal ${i + 1} keeps a live holder in charge without another election.`]]),
+  ]
+  const bytes = buildPdf(body.map((lines, i) => [...runningLines(i + 1), ...lines]))
+  const parsed = await createPdfjsParser().parse(bytes)
+  const ir = parsed.structured?.ir
+  assert.ok(ir)
+  assertInvariants(ir)
+  assertHtmlContract(ir)
+  const pageNumbers = body.map((_, i) => String(i + 1))
+  assert.deepEqual(ir.pages.map((p) => p.furniture.map((f) => [f.role, f.text])), pageNumbers.map((n) => [['header', 'Distributed Systems Notes'], ['page_number', n]]))
+  assert.deepEqual(ir.pages.map((p) => [p.label, p.labelSource]), pageNumbers.map((n) => [n, 'printed_number']))
+  const split = ir.blocks.find((b) => b.text.startsWith('A lease gives'))
+  assert.equal(split?.text, 'A lease gives its holder the right to act for a bounded time, so a crashed holder cannot block the others for longer than the lease lasts.')
+  assert.deepEqual([split?.pageStart, split?.pageEnd], [1, 2])
+  assert.ok(!parsed.html.includes('Distributed Systems Notes'))
+})
+
+const bbox = (x0: number, y0: number, x1: number, y1: number) => [x0, y0, x1, y1]
+const span = (content: string, styles?: Array<string>) => ({ type: 'text', content, ...(styles && { styles }) })
+const textBlock = (index: number, box: Array<number>, content: Array<unknown>, extra: { continues_prev?: boolean } = {}) => ({ type: 'text', index, bbox: box, content, ...extra })
+
+/** The last text block on page 1, which the first block on page 2 continues. */
+function hookeBlock(math = 'F = -kx', before = "A mass on a spring obeys Hooke's law, ", after = ', so it swings back and forth at a fixed fre-') {
+  return textBlock(6, bbox(0.1, 0.8, 0.9, 0.9), [span(before), { type: 'equation_inline', content: math }, span(after)])
+}
+
+/** A three-page `docvortex.middle` 2.0 document shaped like MinerU 4.4.6 `--format middle_json` output. */
+function docvortexFixture() {
+  const furniture = (n: number) => [
+    { type: 'header', index: 0, bbox: bbox(0.1, 0.03, 0.6, 0.05), content: [span('Journal of Examples')] },
+    { type: 'page_number', index: 99, bbox: bbox(0.48, 0.95, 0.52, 0.97), content: [span(String(n))] },
+  ]
+  return {
+    schema: 'docvortex.middle',
+    schema_version: '2.0',
+    is_full_document: true,
+    metadata: {
+      file_suffix: 'pdf',
+      producer: { name: 'mineru', version: '4.4.6' },
+      document: { title: null, authors: ['A. Author'], subject: null, keywords: [], languages: ['en'], publisher: null, created_at: null, modified_at: null, creator_application: 'LaTeX', producer_application: 'pdfTeX', page_count: 3, page_count_kind: 'pages' },
+    },
+    extensions: {
+      mineru: {},
+      docvortex_layout: { version: '1', pages: [0, 1, 2].map((page_idx) => ({ page_idx, width_pt: 612, height_pt: 792 })) },
+    },
+    pages: [
+      {
+        page_idx: 0,
+        blocks: [
+          furniture(1)[0],
+          { type: 'doc_title', index: 1, level: 1, bbox: bbox(0.1, 0.08, 0.9, 0.12), content: [span('Waves and Oscillations')] },
+          { type: 'paragraph_title', index: 2, level: 2, bbox: bbox(0.1, 0.14, 0.9, 0.17), content: [span('1 Simple Harmonic Motion')] },
+          textBlock(3, bbox(0.1, 0.18, 0.9, 0.21), [span('The displacement of the mass satisfies')]),
+          { type: 'equation', index: 4, bbox: bbox(0.3, 0.22, 0.7, 0.26), content: String.raw`x(t) = A \cos(\omega t) \tag{1.1}` },
+          textBlock(5, bbox(0.1, 0.27, 0.9, 0.3), [span('where '), { type: 'equation_inline', content: 'A' }, span(' is the '), span('amplitude', ['italic']), span(' of the motion.')]),
+          hookeBlock(),
+          furniture(1)[1],
+        ],
+      },
+      {
+        page_idx: 1,
+        blocks: [
+          furniture(2)[0],
+          textBlock(1, bbox(0.1, 0.08, 0.9, 0.12), [span('quency set by the stiffness and the mass; the frequency does not depend on the amplitude.')], { continues_prev: true }),
+          { type: 'paragraph_title', index: 2, level: 2, bbox: bbox(0.1, 0.14, 0.9, 0.17), content: [span('2 Damping')] },
+          {
+            type: 'list',
+            index: 3,
+            sub_type: 'ordered',
+            bbox: bbox(0.1, 0.18, 0.9, 0.26),
+            content: [
+              textBlock(0, bbox(0.1, 0.18, 0.9, 0.22), [span('1. Light damping lets the oscillation run for many cycles.')]),
+              textBlock(1, bbox(0.1, 0.22, 0.9, 0.26), [span('2. Heavy damping returns the mass to rest without swinging.')]),
+            ],
+          },
+          textBlock(4, bbox(0.1, 0.28, 0.9, 0.31), [span('The energy stored in the spring at full stretch is constant.')]),
+          { type: 'equation', index: 5, bbox: bbox(0.3, 0.32, 0.7, 0.36), content: String.raw`E = \frac{1}{2} k A^2 \tag{2.1}` },
+          {
+            type: 'image',
+            index: 6,
+            bbox: bbox(0.2, 0.4, 0.8, 0.7),
+            content: [
+              { type: 'image_body', bbox: bbox(0.2, 0.4, 0.8, 0.65), content: 'images/fig1.jpg' },
+              { type: 'image_caption', bbox: bbox(0.2, 0.66, 0.8, 0.7), content: [span('Figure 1. A damped oscillation decays over time.')] },
+            ],
+          },
+          furniture(2)[1],
+        ],
+      },
+      {
+        page_idx: 2,
+        blocks: [
+          furniture(3)[0],
+          { type: 'paragraph_title', index: 1, level: 2, bbox: bbox(0.1, 0.08, 0.9, 0.11), content: [span('References')] },
+          { type: 'ref_text', index: 2, bbox: bbox(0.1, 0.12, 0.9, 0.15), content: [span('[1] A. Author, Waves and their uses, Example Press, 1999.')] },
+          furniture(3)[1],
+        ],
+      },
+    ],
+  }
+}
+
+const MIDDLE_CONTEXT = { sourceHash: 'a'.repeat(64), byteLength: 1000, totalPages: 3, pageRange: { start: 1, end: 3 }, filename: 'waves.pdf' }
+
+await test('middleJsonToPdf reads a docvortex.middle 2.0 document and meets the contract invariants', () => {
+  const ir = middleJsonToPdf(docvortexFixture(), MIDDLE_CONTEXT)
+  assertInvariants(ir)
+  assertHtmlContract(ir)
+  assert.deepEqual([ir.parser.name, ir.parser.engines, ir.document.title, ir.document.titleSource], ['mineru', [{ name: 'mineru', version: '4.4.6' }], 'Waves and Oscillations', 'first_heading'])
+  assert.deepEqual(ir.sections.map((s) => [s.title, s.number, s.level, s.role, s.parentId === null ? null : ir.sections.find((p) => p.id === s.parentId)?.title]), [
+    ['Waves and Oscillations', null, 0, 'body', null],
+    ['Waves and Oscillations', null, 1, 'body', 'Waves and Oscillations'],
+    ['Simple Harmonic Motion', '1', 2, 'body', 'Waves and Oscillations'],
+    ['Damping', '2', 2, 'body', 'Waves and Oscillations'],
+    ['References', null, 2, 'references', 'Waves and Oscillations'],
+  ])
+
+  // continues_prev joins the paragraph across the page break, and the hyphen goes because "frequency" is in the document.
+  const hooke = ir.blocks.find((b) => b.text.startsWith('A mass on a spring'))
+  assert.equal(hooke?.text, String.raw`A mass on a spring obeys Hooke's law, \(F = -kx\), so it swings back and forth at a fixed frequency set by the stiffness and the mass; the frequency does not depend on the amplitude.`)
+  assert.deepEqual([hooke?.pageStart, hooke?.pageEnd, hooke?.flags], [1, 2, []])
+  assert.deepEqual(hooke?.lines.map((l) => [l.page, l.join]), [[1, 'dehyphenated'], [2, 'end']])
+  assert.deepEqual(hooke?.inline.map((s) => s.kind), ['math'])
+
+  // N8: the display equation inside a sentence stays in its paragraph, with its \tag as the label.
+  const sentence = ir.blocks.find((b) => b.text.startsWith('The displacement'))
+  assert.equal(sentence?.text, String.raw`The displacement of the mass satisfies \[x(t) = A \cos(\omega t)\] where \(A\) is the amplitude of the motion.`)
+  assert.deepEqual(sentence?.inline.flatMap((s) => (s.kind === 'math' ? [[s.display, s.label]] : [[s.kind]])), [[true, '(1.1)'], [false, null], ['style']])
+  assert.ok(articleParagraphs(pdfArticleHtml(ir)).some((p) => p.text === sentence?.text))
+
+  const standalone = ir.blocks.find((b) => b.kind === 'equation')
+  assert.deepEqual(standalone?.kind === 'equation' && [standalone.text, standalone.label, standalone.fidelity, standalone.pageStart], [String.raw`\[E = \frac{1}{2} k A^2\]`, '(2.1)', 'latex', 2])
+
+  const items = ir.blocks.filter((b) => b.kind === 'list_item')
+  assert.deepEqual(items.map((b) => b.kind === 'list_item' && [b.marker, b.ordered, b.text]), [
+    ['1.', true, 'Light damping lets the oscillation run for many cycles.'],
+    ['2.', true, 'Heavy damping returns the mass to rest without swinging.'],
+  ])
+  const figure = ir.blocks.find((b) => b.kind === 'figure')
+  const caption = ir.blocks.find((b) => b.kind === 'caption')
+  assert.deepEqual(caption?.kind === 'caption' && [caption.label, caption.targetBlockId], ['1', figure?.id])
+
+  assert.deepEqual(ir.pages.map((p) => [p.label, p.textSource, p.furniture.map((f) => f.role)]), [1, 2, 3].map((n) => [String(n), 'ocr', ['header', 'page_number']]))
+  assert.ok(ir.blocks.every((b) => !b.text.includes('Journal of Examples')))
+  assert.ok(!pdfParagraphs(ir.blocks, ir.sections, ir.callouts).some((p) => p.text.includes('Example Press')), 'references are not judge paragraphs')
+  assert.equal(canonicalParseHash(middleJsonToPdf(docvortexFixture(), MIDDLE_CONTEXT)), canonicalParseHash(ir))
+})
+
+await test('middleJsonToPdf rejects another schema and pages outside the parsed range', () => {
+  assert.throws(() => middleJsonToPdf({ ...docvortexFixture(), schema_version: '1.0' }, MIDDLE_CONTEXT), PdfSidecarError)
+  assert.throws(() => middleJsonToPdf({ pdf_info: [] }, MIDDLE_CONTEXT), PdfSidecarError)
+  assert.throws(() => middleJsonToPdf(docvortexFixture(), { ...MIDDLE_CONTEXT, pageRange: { start: 1, end: 2 } }), PdfSidecarError)
+})
+
+const idOf = (ir: StructuredParsedPdf, prefix: string) => ir.blocks.find((b) => b.text.startsWith(prefix))?.id
+
+await test('block IDs survive LaTeX, punctuation, and hyphenation changes', async () => {
+  const base = middleJsonToPdf(docvortexFixture(), MIDDLE_CONTEXT)
+
+  const relatexed = docvortexFixture()
+  relatexed.pages[0].blocks[6] = hookeBlock(String.raw`\vec F=-k\,\vec x`, "A mass on a spring obeys Hooke's law ", '; so it swings back and forth, at a fixed fre-')
+  const changed = middleJsonToPdf(relatexed, MIDDLE_CONTEXT)
+  assert.notEqual(changed.blocks.find((b) => b.text.startsWith('A mass'))?.text, base.blocks.find((b) => b.text.startsWith('A mass'))?.text)
+  assert.equal(idOf(changed, 'A mass'), idOf(base, 'A mass'))
+  assert.equal(idOf(changed, 'The energy'), idOf(base, 'The energy'), 'other blocks keep their IDs')
+
+  assert.equal(pdfMatchKey(String.raw`Energy \(E = mc^2\) is conserved.`, [{ kind: 'math', start: 7, end: 20, latex: 'E = mc^2', latexOrigin: 'reconstructed', fidelity: 'latex', display: false, label: null, regions: [] }]), 'energyisconserved')
+
+  const hyphenated = await createPdfjsParser().parse(PAPER)
+  const oneLine = await createPdfjsParser().parse(buildPdf([
+    [
+      [72, 720, 20, 'Consensus Basics'],
+      [72, 690, 11, 'Raft is a consensus algorithm that is designed to be easy to understand, and it'],
+      [72, 676, 11, 'elects one leader per term.'],
+    ],
+  ]))
+  assert.ok(hyphenated.structured && oneLine.structured)
+  assert.equal(idOf(oneLine.structured.ir, 'Raft is'), idOf(hyphenated.structured.ir, 'Raft is'))
+})
+
+const piece = (text: string) => ({ page: 1, bbox: [0, 0, 10, 10] satisfies [number, number, number, number], text, inline: [] })
+
+await test('N4 keeps a hyphen the document uses and drops one it does not', () => {
+  const blocks = [['A self-evident claim needs no proof.'], ['This is self-', 'evident to all.'], ['The fre-', 'quency and the frequency agree.'], ['An unheard-of re-', 'sult.']]
+  const vocabulary = buildVocabulary(blocks)
+  assert.deepEqual(joinPieces(blocks[1].map(piece), vocabulary).text, 'This is self-evident to all.')
+  assert.deepEqual(joinPieces(blocks[2].map(piece), vocabulary).text, 'The frequency and the frequency agree.')
+  const guessed = joinPieces(blocks[3].map(piece), vocabulary)
+  assert.deepEqual([guessed.text, guessed.flags], ['An unheard-of result.', ['hyphenation_guess']])
+})
+
+await test('createHttpSidecarParser asks for middle_json and builds the structured parse from it', async () => {
+  const forms: Array<FormData> = []
+  const parser = createHttpSidecarParser({
+    baseUrl: 'http://sidecar',
+    fetchImpl: async (input, init) => {
+      forms.push(await new Request(input, init).formData())
+      return Response.json({ title: null, middle_json: docvortexFixture(), total_pages: 3, pages: [], warnings: [] })
+    },
+  })
+  const parsed = await parser.parse(PAPER, { filename: 'waves.pdf' })
+  assert.equal(forms[0].get('format'), 'middle_json')
+  assert.equal(parsed.parser, 'http_sidecar')
+  assert.equal(parsed.title, 'Waves and Oscillations')
+  const ir = parsed.structured?.ir
+  assert.ok(ir)
+  assert.equal(ir.document.sourceHash, sha256(PAPER))
+  assertInvariants(ir)
+  assert.equal(parsed.contentHash, sha256(parsed.html))
+  assert.deepEqual(articleParagraphs(parsed.html), pdfParagraphs(ir.blocks, ir.sections, ir.callouts))
+  assert.deepEqual(parsed.pages.map((p) => p.pageNumber), [1, 2, 3])
+  for (const page of parsed.pages) {
+    assert.equal(page.charCount, articleParagraphs(page.html).reduce((sum, p) => sum + p.text.length, 0))
+  }
+  await assert.rejects(sidecarAnswering({ middle_json: { schema: 'other' }, total_pages: 1 }).parse(PAPER), PdfSidecarError)
 })

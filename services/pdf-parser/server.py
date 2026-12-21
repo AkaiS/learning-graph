@@ -1,19 +1,21 @@
 """Local PDF parsing sidecar for Learning Graph.
 
-`server/pdf/httpSidecarParser.ts` posts a PDF to `POST /parse` and gets Markdown back.
+`server/pdf/httpSidecarParser.ts` posts a PDF to `POST /parse` with `format=middle_json`
+and gets MinerU's `docvortex.middle` 2.0 JSON back; `format=markdown` returns Markdown.
 Parsing runs `mineru-kit parse`, the stateless MinerU 4.x command. Page numbers are
 1-based and inclusive on both ends, the same as `PdfPageRange` on the TypeScript side.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
@@ -43,6 +45,7 @@ def parse(
     start_page: Annotated[int | None, Form(ge=1)] = None,
     end_page: Annotated[int | None, Form(ge=1)] = None,
     filename: Annotated[str | None, Form()] = None,
+    format: Annotated[Literal["markdown", "middle_json"], Form()] = "markdown",
 ) -> dict[str, Any]:
     cli = mineru_cli()
     if cli is None:
@@ -66,8 +69,9 @@ def parse(
     with tempfile.TemporaryDirectory(prefix="lg-pdf-") as tmp:
         source = Path(tmp) / "input.pdf"
         source.write_bytes(data)
-        output = Path(tmp) / "out" / "input.md"
-        command = [cli, "parse", str(source), "-o", str(output), "--pages", f"{first}-{last}"]
+        suffix = ".json" if format == "middle_json" else ".md"
+        output = Path(tmp) / "out" / f"input{suffix}"
+        command = [cli, "parse", str(source), "-o", str(output), "--pages", f"{first}-{last}", "--format", format]
         env = {**os.environ, "MINERU_UPDATE_CHECK_ENABLED": "false"}
         try:
             result = subprocess.run(
@@ -82,8 +86,22 @@ def parse(
                 status_code=502,
                 detail=f"mineru-kit exited with {result.returncode}: {result.stderr.strip()[-2000:]}",
             )
-        markdown = read_markdown(output)
+        text = read_output(output)
 
+    if format == "middle_json":
+        try:
+            middle = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise HTTPException(status_code=502, detail="mineru-kit wrote middle JSON that does not parse.") from error
+        # The caller picks the title from the document's metadata and headings.
+        return {
+            "title": None,
+            "middle_json": middle,
+            "total_pages": total_pages,
+            "pages": [],
+            "warnings": [],
+        }
+    markdown = text
     return {
         "title": first_heading(markdown) or (Path(filename).stem if filename else None),
         "markdown": markdown,
@@ -107,12 +125,12 @@ def count_pages(data: bytes) -> int:
         document.close()
 
 
-def read_markdown(output: Path) -> str:
+def read_output(output: Path) -> str:
     if output.is_file():
         return output.read_text(encoding="utf-8")
-    found = sorted(output.parent.rglob("*.md"))
+    found = sorted(output.parent.rglob(f"*{output.suffix}"))
     if not found:
-        raise HTTPException(status_code=502, detail="mineru-kit finished but wrote no Markdown file.")
+        raise HTTPException(status_code=502, detail=f"mineru-kit finished but wrote no {output.suffix} file.")
     return found[0].read_text(encoding="utf-8")
 
 

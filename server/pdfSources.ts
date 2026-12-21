@@ -6,7 +6,7 @@ import { toSafePdfUrl } from '../shared/webUrl.ts'
 import { db, dbPath } from './db.ts'
 import { createHttpSidecarParser, createPdfjsParser, createPdfStore, createRoutedPdfParser, probePdf, validatePageRange } from './pdf/index.ts'
 import type { ParsedPdf, PdfPageRange, PdfParseOptions, PdfParser, PdfStore, PdfWarning } from './pdf/index.ts'
-import { notes, webSources } from './schema.ts'
+import { notes, pdfBlockGeometry, webSources } from './schema.ts'
 import { ensureWebSourceIndexed } from './sourceIndex.ts'
 import { summaryColumns, summaryOf, WebSourceInputError } from './webSources.ts'
 
@@ -105,6 +105,12 @@ export async function capturePdfSource(input: PdfUploadInput, deps: PdfSourceDep
     parser: parsed.parser,
     filename,
     warnings: parsed.warnings.map(warningText),
+    ...(parsed.structured && {
+      parserVersion: parsed.structured.ir.parser.version,
+      parseHash: parsed.structured.parseHash,
+      engines: parsed.structured.ir.parser.engines,
+      outlineSource: parsed.structured.ir.document.outlineSource,
+    }),
   }
   const columns = { title: parsed.title, html: parsed.html, contentHash: parsed.contentHash, pdfMeta, capturedAt: new Date().toISOString() }
   let capture: WebSourceCapture
@@ -126,13 +132,16 @@ export async function capturePdfSource(input: PdfUploadInput, deps: PdfSourceDep
           })
           .returning(summaryColumns)
           .get()
+        replaceGeometry(tx, row.id, parsed)
         return { source: summaryOf(row), created: true, pageChanged: false }
       }
       const pageChanged = parsed.contentHash !== existing.contentHash
-      const reparsed = pageChanged || existing.pdfMeta?.parser !== parsed.parser
+      // A new parser version replaces the row; a parse that differs only in the upload's file name does not.
+      const reparsed = pageChanged || existing.pdfMeta?.parser !== parsed.parser || existing.pdfMeta?.parserVersion !== pdfMeta.parserVersion
       const hasNotes = !!tx.select({ id: notes.id }).from(notes).where(eq(notes.webSourceId, existing.id)).get()
       if (!reparsed || hasNotes) { return { source: summaryOf(existing), created: false, pageChanged } }
       const row = tx.update(webSources).set(columns).where(eq(webSources.id, existing.id)).returning(summaryColumns).get()
+      replaceGeometry(tx, row.id, parsed)
       return { source: summaryOf(row), created: false, pageChanged }
     })
   } catch (error) {
@@ -140,8 +149,27 @@ export async function capturePdfSource(input: PdfUploadInput, deps: PdfSourceDep
     throw error
   }
   // After the commit, so a failed index never orphans the stored PDF. Does nothing when the index is current.
-  ensureWebSourceIndexed(capture.source.id)
+  ensureWebSourceIndexed(capture.source.id, parsed.structured)
   return capture
+}
+
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+const GEOMETRY_ROWS_PER_INSERT = 500
+
+/** Swaps a Web Source's block geometry for the new parse's. A legacy parse has none. */
+function replaceGeometry(tx: DbTx, webSourceId: string, parsed: ParsedPdf): void {
+  tx.delete(pdfBlockGeometry).where(eq(pdfBlockGeometry.webSourceId, webSourceId)).run()
+  const rows = (parsed.structured?.ir.blocks ?? []).map((block) => ({
+    webSourceId,
+    blockId: block.id,
+    linesJson: block.lines,
+    regionsJson: block.regions,
+    inlineJson: block.inline,
+  }))
+  for (let i = 0; i < rows.length; i += GEOMETRY_ROWS_PER_INSERT) {
+    tx.insert(pdfBlockGeometry).values(rows.slice(i, i + GEOMETRY_ROWS_PER_INSERT)).run()
+  }
 }
 
 /** The raw PDF of a Web Source made by `capturePdfSource`, or null for a web page or a missing file. */

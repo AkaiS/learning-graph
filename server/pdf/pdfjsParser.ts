@@ -1,13 +1,18 @@
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument, PDFDateString, version as pdfjsVersion } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { normalize } from '../../shared/articleText.ts'
-import { assembleParsedPdf, escapeHtml, pdfTitle } from './assemble.ts'
+import { z } from 'zod'
+import type { PdfBBox, PdfBlockFlag, PdfDocument, PdfFurniture, PdfPage } from '../../shared/pdfTypes.ts'
+import { assembleStructuredPdf, pdfTitle, sha256 } from './assemble.ts'
 import { resolvePageRange } from './chunk.ts'
-import { signalWarnings } from './gate.ts'
+import { cleanPdfText } from './dehyphenate.ts'
+import { DEFAULT_GATE_THRESHOLDS, signalWarnings } from './gate.ts'
+import { buildStructuredPdf, PDF_PARSER_VERSION } from './structure.ts'
+import type { PendingBlock } from './structure.ts'
 import type { ParsedPdf, PdfPageRange, PdfPageSignal, PdfParseOptions, PdfParser, PdfWarning } from './types.ts'
 
 /** One line of text, rebuilt from the text items that share its baseline. */
 interface Line {
+  page: number
   text: string
   x: number
   right: number
@@ -15,19 +20,44 @@ interface Line {
   y: number
   height: number
   columnSplit: boolean
+  /** [x0, y0, x1, y1] in points from the page's top-left corner. */
+  bbox: PdfBBox
 }
 
 interface PageText {
   pageNumber: number
+  width: number
+  height: number
+  rotation: PdfPage['rotation']
   lines: Array<Line>
   isolatedSymbols: number
 }
+
+const InfoString = z.unknown().optional().transform((v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined))
+
+/** The PDF's Info dictionary entries this parser reads. A missing, empty, or non-string entry is undefined. */
+const PdfInfo = z.object({
+  Title: InfoString,
+  Author: InfoString,
+  Subject: InfoString,
+  Keywords: InfoString,
+  Language: InfoString,
+  Creator: InfoString,
+  Producer: InfoString,
+  CreationDate: InfoString,
+  ModDate: InfoString,
+  PDFFormatVersion: InfoString,
+  IsEncrypted: z.unknown().optional().transform((v) => v === true),
+})
+type PdfInfo = z.infer<typeof PdfInfo>
 
 interface PdfText {
   totalPages: number
   pageRange: PdfPageRange
   rangeWarning: PdfWarning | null
-  metadataTitle: string | null
+  info: PdfInfo
+  pageLabels: Array<string> | null
+  tagged: boolean
   pages: Array<PageText>
 }
 
@@ -54,18 +84,18 @@ export function createPdfjsParser(): PdfParser {
     name: 'pdfjs',
     async parse(pdfBytes: Uint8Array, options: PdfParseOptions = {}): Promise<ParsedPdf> {
       const text = await readPdfText(pdfBytes, options.pageRange)
-      const pages = text.pages.map((page) => ({ pageNumber: page.pageNumber, blocks: pageBlocks(page.lines) }))
-      const firstHeading = pages.flatMap((p) => p.blocks).find((b) => b.kind === 'heading')?.text
-      const warnings = signalWarnings(text.pages.map(pageSignal))
+      const signals = text.pages.map(pageSignal)
+      const structured = structuredText(text, signals, pdfBytes, options.filename ?? null)
+      const warnings = signalWarnings(signals)
       if (text.rangeWarning) { warnings.unshift(text.rangeWarning) }
-      return assembleParsedPdf({
+      return assembleStructuredPdf({
         parser: 'pdfjs',
         pdfBytes,
-        title: pdfTitle(options, text.metadataTitle, firstHeading),
+        title: pdfTitle(options, text.info.Title, structured.blocks.find((b) => b.kind === 'heading')?.text),
         totalPages: text.totalPages,
         pageRange: text.pageRange,
-        pages: pages.map((p) => ({ pageNumber: p.pageNumber, html: blocksHtml(p.blocks) })),
         warnings,
+        structured,
       })
     },
   }
@@ -78,23 +108,33 @@ async function readPdfText(pdfBytes: Uint8Array, requested: PdfPageRange | undef
     const doc = await task.promise
     const { pageRange, warning } = resolvePageRange(requested, doc.numPages)
     const { info } = await doc.getMetadata()
-    const title = typeof info === 'object' && info !== null && 'Title' in info && typeof info.Title === 'string' ? info.Title : null
+    const pageLabels = await doc.getPageLabels().catch(() => null)
+    const markInfo = await doc.getMarkInfo().catch(() => null)
     const pages: Array<PageText> = []
     for (let n = pageRange.start; n <= pageRange.end; n++) {
       const page = await doc.getPage(n)
       const { items } = await page.getTextContent()
-      const [x0, , x1] = page.view
-      pages.push(pageText(n, items, x0, x1 - x0))
+      pages.push(pageText(n, items, page))
       page.cleanup()
     }
-    return { totalPages: doc.numPages, pageRange, rangeWarning: warning, metadataTitle: title, pages }
+    return {
+      totalPages: doc.numPages,
+      pageRange,
+      rangeWarning: warning,
+      info: PdfInfo.parse(typeof info === 'object' && info !== null ? info : {}),
+      pageLabels,
+      tagged: markInfo?.Marked === true,
+      pages,
+    }
   } finally {
     await task.destroy()
   }
 }
 
-/** `x0` is the left edge of the page's box; run and line `x` are measured from it. */
-function pageText(pageNumber: number, items: Array<TextContentItem>, x0: number, pageWidth: number): PageText {
+function pageText(pageNumber: number, items: Array<TextContentItem>, page: PDFPageProxy): PageText {
+  const [x0, y0, x1, y1] = page.view
+  const pageWidth = x1 - x0
+  const pageHeight = y1 - y0
   const runs = items
     .flatMap((item) => (isText(item) ? [textRun(item, x0)] : []))
     .toSorted((a, b) => b.y - a.y || a.x - b.x)
@@ -127,12 +167,25 @@ function pageText(pageNumber: number, items: Array<TextContentItem>, x0: number,
     const right = Math.max(...sorted.map((r) => r.x + r.width))
     // A long line that starts right of center is the right-hand column of a two-column page.
     if (x > 0.45 * pageWidth && right - x > 0.3 * pageWidth) { columnSplit = true }
-    const normalized = normalize(text)
-    return normalized ? [{ text: normalized, x, right, y: sorted[0].y, height, columnSplit }] : []
+    const cleaned = cleanPdfText(text)
+    if (!cleaned) { return [] }
+    const y = sorted[0].y
+    const top = y1 - y - height
+    const bbox: PdfBBox = [clamp(x, pageWidth), clamp(top, pageHeight), clamp(right, pageWidth), clamp(y1 - y + 0.25 * height, pageHeight)]
+    return [{ page: pageNumber, text: cleaned, x, right, y, height, columnSplit, bbox }]
   })
 
   const isolatedSymbols = runs.filter((r) => ISOLATED_SYMBOL.test(r.text.trim())).length
-  return { pageNumber, lines, isolatedSymbols }
+  const rotation = ([0, 90, 180, 270] as const).find((r) => r === ((page.rotate % 360) + 360) % 360) ?? 0
+  return { pageNumber, width: round(pageWidth), height: round(pageHeight), rotation, lines, isolatedSymbols }
+}
+
+function round(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+function clamp(n: number, max: number): number {
+  return round(Math.min(Math.max(n, 0), max))
 }
 
 function isText(item: TextContentItem): item is TextItem {
@@ -162,54 +215,196 @@ function pageSignal(page: PageText): PdfPageSignal {
   }
 }
 
-interface Block {
-  kind: 'heading' | 'paragraph'
-  text: string
-  height: number
-  last: Line
-}
+const FURNITURE_BAND = 0.12
+const FURNITURE_Y_TOLERANCE = 6
+const FURNITURE_NEIGHBORS = 8
+const FURNITURE_MIN_REPEATS = 3
 
 /**
- * Splits a page's lines into headings (font clearly larger than the body) and paragraphs
- * (a vertical gap wider than the usual line spacing, or an indented first line).
+ * N6: a line in the top or bottom 12% of the page is furniture when its text, digits masked,
+ * repeats within 6 pt of the same height on at least 3 of the 8 nearest same-parity pages.
  */
-function pageBlocks(lines: Array<Line>): Array<Block> {
+function findFurniture(pages: ReadonlyArray<PageText>): Map<Line, PdfFurniture['role']> {
+  const mask = (line: Line) => line.text.replaceAll(/\d/g, '#')
+  const inBand = (line: Line, page: PageText) => line.bbox[1] < FURNITURE_BAND * page.height || line.bbox[3] > (1 - FURNITURE_BAND) * page.height
+  const found = new Map<Line, PdfFurniture['role']>()
+  for (const page of pages) {
+    const neighbors = pages
+      .filter((p) => p !== page && p.pageNumber % 2 === page.pageNumber % 2)
+      .toSorted((a, b) => Math.abs(a.pageNumber - page.pageNumber) - Math.abs(b.pageNumber - page.pageNumber) || a.pageNumber - b.pageNumber)
+      .slice(0, FURNITURE_NEIGHBORS)
+    for (const line of page.lines) {
+      if (!inBand(line, page)) { continue }
+      const key = mask(line)
+      const repeats = neighbors.filter((p) => p.lines.some((l) => mask(l) === key && Math.abs(l.bbox[1] - line.bbox[1]) <= FURNITURE_Y_TOLERANCE)).length
+      if (repeats < FURNITURE_MIN_REPEATS) { continue }
+      const role = /^(?:\d+|[ivxlcdm]+)$/i.test(line.text) ? 'page_number' : line.bbox[1] < page.height / 2 ? 'header' : 'footer'
+      found.set(line, role)
+    }
+  }
+  return found
+}
+
+interface LineBlock {
+  kind: 'heading' | 'paragraph' | 'list_item'
+  pageNumber: number
+  lines: Array<Line>
+  height: number
+  /** The first line starts right of the page's body margin. */
+  indented: boolean
+  marker: string | null
+}
+
+const LIST_MARKER = /^(?:([•◦▪‣∙·*–-])|(\(?(?:\d{1,3}|[a-z])[.)]))\s+/u
+const TERMINAL = /[.?!:]["'”’)\]]*$/u
+
+/**
+ * Splits a page's lines into headings (font clearly larger than the body), list items (a line
+ * opening with a bullet or number), and paragraphs (a vertical gap wider than the usual line
+ * spacing, or an indented first line).
+ */
+function pageBlocks(page: PageText, lines: ReadonlyArray<Line>): Array<LineBlock> {
   if (lines.length === 0) { return [] }
   const bodyHeight = median(lines.map((l) => l.height))
   const body = lines.filter((l) => Math.abs(l.height - bodyHeight) < 0.1 * bodyHeight)
   const gaps = body.slice(1).flatMap((l, i) => (body[i].y > l.y ? [body[i].y - l.y] : []))
   const lineGap = gaps.length ? median(gaps) : 1.2 * bodyHeight
   const margin = median(body.map((l) => l.x))
+  const indent = (line: Line) => line.x > margin + 1.5 * bodyHeight
 
-  const blocks: Array<Block> = []
+  const blocks: Array<LineBlock> = []
   for (const line of lines) {
-    const kind = line.height >= 1.2 * bodyHeight && line.text.length <= 200 ? 'heading' : 'paragraph'
+    const heading = line.height >= 1.2 * bodyHeight && line.text.length <= 200
+    const marker = heading ? null : LIST_MARKER.exec(line.text)
+    const kind = heading ? 'heading' : marker ? 'list_item' : 'paragraph'
     const prev = blocks.at(-1)
-    const gap = prev ? prev.last.y - line.y : 0
+    const gap = (prev?.lines.at(-1)?.y ?? line.y) - line.y
     const continues =
-      prev?.kind === kind &&
+      prev !== undefined &&
+      !marker &&
+      (prev.kind === kind || (prev.kind === 'list_item' && kind === 'paragraph')) &&
       gap > 0 &&
       gap <= 1.5 * (kind === 'heading' ? line.height * 1.2 : lineGap) &&
       Math.abs(prev.height - line.height) < 0.1 * line.height &&
-      !(kind === 'paragraph' && line.x > margin + 1.5 * bodyHeight)
+      !(kind === 'paragraph' && prev.kind === 'paragraph' && indent(line))
     if (prev && continues) {
-      prev.text = joinLines(prev.text, line.text)
-      prev.last = line
+      prev.lines.push(line)
     } else {
-      blocks.push({ kind, text: line.text, height: line.height, last: line })
+      blocks.push({ kind, pageNumber: page.pageNumber, lines: [line], height: line.height, indented: indent(line), marker: marker ? (marker[1] ?? marker[2]) : null })
     }
   }
   return blocks
 }
 
-function joinLines(before: string, after: string): string {
-  if (before.endsWith('\u00AD')) { return before.slice(0, -1) + after }
-  if (/[a-z]-$/.test(before) && /^[a-z]/.test(after)) { return before.slice(0, -1) + after }
-  return `${before} ${after}`
+/** Builds the structured parse from the text layer: furniture out, blocks joined across page breaks, headings ranked by size. */
+function structuredText(text: PdfText, signals: ReadonlyArray<PdfPageSignal>, pdfBytes: Uint8Array, filename: string | null) {
+  const furniture = findFurniture(text.pages)
+  const uncertain = new Set(signals.flatMap((s) => (s.multiColumnLineRatio > DEFAULT_GATE_THRESHOLDS.maxMultiColumnRatio ? [s.pageNumber] : [])))
+
+  const lineBlocks: Array<LineBlock> = []
+  const pages = text.pages.map((page): PdfPage => {
+    const bodyLines = page.lines.filter((l) => !furniture.has(l))
+    pageBlocks(page, bodyLines).forEach((block, i) => {
+      // N5: a paragraph that breaks across a page, unended and with the next page's first line not indented, is one block.
+      const prev = lineBlocks.at(-1)
+      const continues =
+        i === 0 &&
+        prev !== undefined &&
+        prev.pageNumber === page.pageNumber - 1 &&
+        (prev.kind === 'paragraph' || prev.kind === 'list_item') &&
+        block.kind === 'paragraph' &&
+        !block.indented &&
+        Math.abs(prev.height - block.height) <= 0.5 &&
+        !TERMINAL.test(prev.lines.at(-1)?.text ?? '.')
+      if (prev && continues) { prev.lines.push(...block.lines) }
+      else { lineBlocks.push(block) }
+    })
+    const pageFurniture = page.lines.flatMap((line): Array<PdfFurniture> => {
+      const role = furniture.get(line)
+      return role ? [{ role, text: line.text.replace(/\u00AD$/u, ''), bbox: line.bbox }] : []
+    })
+    const printed = pageFurniture.find((f) => f.role === 'page_number')?.text ?? null
+    const labeled = text.pageLabels?.[page.pageNumber - 1] ?? null
+    return {
+      page: page.pageNumber,
+      label: labeled ?? printed,
+      labelSource: labeled !== null ? 'page_labels' : printed !== null ? 'printed_number' : 'none',
+      width: page.width,
+      height: page.height,
+      rotation: page.rotation,
+      textSource: bodyLines.length ? 'text_layer' : 'none',
+      columns: bodyLines.length === 0 ? 0 : uncertain.has(page.pageNumber) ? 2 : 1,
+      furniture: pageFurniture,
+    }
+  })
+
+  // Larger heading text is a higher level: the largest size is level 1.
+  const sizeKey = (block: LineBlock) => Math.round(block.height * 2) / 2
+  const headingSizes = [...new Set(lineBlocks.flatMap((b) => (b.kind === 'heading' ? [sizeKey(b)] : [])))].toSorted((a, b) => b - a)
+  const blocks = lineBlocks.map((block): PendingBlock => {
+    const flags: Array<PdfBlockFlag> = block.lines.some((l) => uncertain.has(l.page)) ? ['reading_order_uncertain'] : []
+    const pieces = block.lines.map((line) => ({ page: line.page, bbox: line.bbox, text: line.text, inline: [] }))
+    if (block.kind === 'heading') { return { kind: 'heading', level: headingSizes.indexOf(sizeKey(block)) + 1, pieces, flags } }
+    if (block.kind === 'list_item') {
+      pieces[0].text = pieces[0].text.replace(LIST_MARKER, '')
+      return { kind: 'list_item', marker: block.marker, ordered: /\w/u.test(block.marker ?? ''), depth: 0, pieces, flags }
+    }
+    return { kind: 'paragraph', pieces, flags }
+  })
+
+  const { info } = text
+  const [title, titleSource] = documentTitle(info.Title ?? null, firstHeadingOf(blocks), filename)
+  return buildStructuredPdf({
+    parser: {
+      name: 'pdfjs',
+      version: PDF_PARSER_VERSION,
+      textContract: 1,
+      engines: [{ name: 'pdfjs-dist', version: pdfjsVersion }],
+      options: { filename, ocr: 'off' },
+    },
+    document: {
+      sourceHash: sha256(pdfBytes),
+      byteLength: pdfBytes.byteLength,
+      pdfVersion: info.PDFFormatVersion ?? null,
+      pageCount: text.totalPages,
+      title,
+      titleSource,
+      authors: info.Author ? [info.Author] : [],
+      edition: null,
+      publisher: null,
+      subject: info.Subject ?? null,
+      keywords: (info.Keywords ?? '').split(/[,;]/).map((k) => k.trim()).filter(Boolean),
+      language: info.Language ?? null,
+      license: null,
+      isbn: null,
+      doi: null,
+      creator: info.Creator ?? null,
+      producer: info.Producer ?? null,
+      createdAt: pdfDate(info.CreationDate),
+      modifiedAt: pdfDate(info.ModDate),
+      encryption: info.IsEncrypted ? 'permissions_only' : 'none',
+      tagged: text.tagged,
+    },
+    pages,
+    blocks,
+  })
 }
 
-function blocksHtml(blocks: Array<Block>): string {
-  return blocks.map((b) => (b.kind === 'heading' ? `<h2>${escapeHtml(b.text)}</h2>` : `<p>${escapeHtml(b.text)}</p>`)).join('\n')
+function firstHeadingOf(blocks: ReadonlyArray<PendingBlock>): string | null {
+  return blocks.find((b) => b.kind === 'heading')?.pieces.map((p) => p.text).join(' ') ?? null
+}
+
+function documentTitle(info: string | null, firstHeading: string | null, filename: string | null): [string, PdfDocument['titleSource']] {
+  const candidates: Array<[string | null, PdfDocument['titleSource']]> = [[info, 'info'], [firstHeading, 'first_heading'], [filename?.replace(/\.pdf$/i, '') ?? null, 'filename']]
+  for (const [candidate, source] of candidates) {
+    const title = cleanPdfText(candidate ?? '').replace(/\u00AD$/u, '')
+    if (title) { return [title, source] }
+  }
+  return ['Untitled PDF', 'filename']
+}
+
+function pdfDate(raw: string | undefined): string | null {
+  return (raw && PDFDateString.toDateObject(raw)?.toISOString()) || null
 }
 
 /** The lower median, so two line gaps give the smaller one as the usual spacing. */

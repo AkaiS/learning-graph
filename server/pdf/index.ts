@@ -3,9 +3,13 @@ export { createRoutedPdfParser, DEFAULT_GATE_THRESHOLDS, evaluatePdfGate, signal
 export type { RoutedPdfParserOptions } from './gate.ts'
 export { createHttpSidecarParser } from './httpSidecarParser.ts'
 export type { HttpSidecarParserOptions } from './httpSidecarParser.ts'
+export { pdfArticleHtml, pdfPageHtml, pdfParagraphs, pdfSectionLabel } from './html.ts'
+export { canonicalParseHash, pdfMatchKey, PDF_ID_PATTERN } from './ids.ts'
 export { markdownToHtml } from './markdown.ts'
+export { middleJsonToPdf } from './middleJson.ts'
 export { createPdfjsParser, probePdf } from './pdfjsParser.ts'
 export { createPdfStore } from './store.ts'
+export { PDF_PARSER_VERSION } from './structure.ts'
 export type { PdfStore, StoredPdf } from './store.ts'
 export { PdfSidecarError } from './types.ts'
 export type {

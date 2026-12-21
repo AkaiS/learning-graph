@@ -1,9 +1,10 @@
 import http from 'node:http'
 import https from 'node:https'
 import { z } from 'zod'
-import { assembleParsedPdf, pdfTitle } from './assemble.ts'
+import { assembleParsedPdf, assembleStructuredPdf, pdfTitle, sha256 } from './assemble.ts'
 import { resolvePageRange, validatePageRange } from './chunk.ts'
 import { markdownToHtml } from './markdown.ts'
+import { middleJsonToPdf } from './middleJson.ts'
 import { PdfSidecarError } from './types.ts'
 import type { ParsedPdf, PdfParseOptions, PdfParser, PdfWarning } from './types.ts'
 
@@ -55,6 +56,8 @@ const SidecarResponse = z.object({
   title: z.string().nullish(),
   html: z.string().nullish(),
   markdown: z.string().nullish(),
+  /** MinerU's `docvortex.middle` 2.0 document; `middleJsonToPdf` checks its shape. */
+  middle_json: z.unknown().nullish(),
   total_pages: z.number().int().positive(),
   pages: z
     .array(z.object({ page_number: z.number().int().positive(), html: z.string().nullish(), markdown: z.string().nullish() }))
@@ -70,8 +73,9 @@ export interface HttpSidecarParserOptions {
 }
 
 /**
- * Sends the PDF to a local parsing service (services/pdf-parser) and sanitizes what it returns.
- * The service answers with HTML or Markdown, for the whole range, page by page, or both.
+ * Sends the PDF to a local parsing service (services/pdf-parser). It asks for MinerU's middle JSON
+ * and builds the structured parse from it. A service that answers with HTML or Markdown instead,
+ * for the whole range, page by page, or both, gets the legacy sanitized parse.
  */
 export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImpl }: HttpSidecarParserOptions): PdfParser {
   const url = `${baseUrl.replace(/\/$/, '')}/parse`
@@ -86,6 +90,7 @@ export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImp
         form.append('end_page', String(options.pageRange.end))
       }
       if (options.filename) { form.append('filename', options.filename) }
+      form.append('format', 'middle_json')
 
       let response: Response
       try {
@@ -110,6 +115,24 @@ export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImp
         ...(warning ? [warning] : []),
         ...(body.warnings ?? []).map((message): PdfWarning => ({ code: 'sidecar_warning', message })),
       ]
+      if (body.middle_json !== undefined && body.middle_json !== null) {
+        const structured = middleJsonToPdf(body.middle_json, {
+          sourceHash: sha256(pdfBytes),
+          byteLength: pdfBytes.byteLength,
+          totalPages: body.total_pages,
+          pageRange,
+          filename: options.filename ?? null,
+        })
+        return assembleStructuredPdf({
+          parser: 'http_sidecar',
+          pdfBytes,
+          title: pdfTitle(options, body.title, structured.document.title),
+          totalPages: body.total_pages,
+          pageRange,
+          warnings,
+          structured,
+        })
+      }
       const pages = (body.pages ?? [])
         .map((page) => ({ pageNumber: page.page_number, html: page.html ?? markdownToHtml(page.markdown ?? '') }))
         .toSorted((a, b) => a.pageNumber - b.pageNumber)

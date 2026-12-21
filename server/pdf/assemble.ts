@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { parse } from 'node-html-parser'
 import { normalize } from '../../shared/articleText.ts'
 import { articleParagraphs, elementText } from '../articleText.ts'
+import type { StructuredParsedPdf } from '../../shared/pdfTypes.ts'
 import { sanitizeAndStructureHtml } from '../webCapture.ts'
+import { pdfArticleHtml, pdfPageHtml, pdfParagraphs } from './html.ts'
+import { canonicalParseHash } from './ids.ts'
 import { PdfSidecarError } from './types.ts'
 import type { ParsedPdf, PdfPageRange, PdfParserName, PdfWarning } from './types.ts'
 
@@ -56,6 +59,44 @@ export function assembleParsedPdf(input: AssembleInput): ParsedPdf {
       html,
       charCount: paragraphs.reduce((sum, p) => sum + (ids.has(p.id) ? p.text.length : 0), 0),
     })),
+  }
+}
+
+export interface AssembleStructuredInput {
+  parser: PdfParserName
+  pdfBytes: Uint8Array
+  title: string
+  totalPages: number
+  pageRange: PdfPageRange
+  warnings: Array<PdfWarning>
+  structured: StructuredParsedPdf
+}
+
+/**
+ * Renders a structured parse into the reader view. The HTML is built escaped from the IR, so it
+ * skips the web-page sanitizer and keeps the `pb-` block IDs. A page's `charCount` counts the judge
+ * paragraphs that start on it.
+ */
+export function assembleStructuredPdf(input: AssembleStructuredInput): ParsedPdf {
+  const ir = input.structured
+  const html = pdfArticleHtml(ir)
+  const paragraphs = pdfParagraphs(ir.blocks, ir.sections, ir.callouts)
+  const pageOf = new Map(ir.blocks.map((b) => [b.id, b.pageStart]))
+  return {
+    title: input.title,
+    html,
+    contentHash: sha256(html),
+    sourceHash: sha256(input.pdfBytes),
+    totalPages: input.totalPages,
+    pageRange: input.pageRange,
+    parser: input.parser,
+    warnings: input.warnings,
+    pages: ir.pages.map(({ page }) => ({
+      pageNumber: page,
+      html: pdfPageHtml(ir, page),
+      charCount: paragraphs.reduce((sum, p) => sum + (pageOf.get(p.id) === page ? p.text.length : 0), 0),
+    })),
+    structured: { ir, parseHash: canonicalParseHash(ir) },
   }
 }
 
