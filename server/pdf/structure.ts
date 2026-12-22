@@ -21,7 +21,7 @@ import type { TextPiece } from './dehyphenate.ts'
 import { blockIdFor, calloutIdFor, createIdDeduper, pdfMatchKey, ROOT_SECTION_ID, sectionIdFor } from './ids.ts'
 
 /** Bumped on any change that alters a structured parse of the same bytes. */
-export const PDF_PARSER_VERSION = '1.0.0'
+export const PDF_PARSER_VERSION = '1.0.1'
 
 /** What a parser knows about a block before its text is joined and its IDs are assigned. */
 export type PendingSpec =
@@ -95,7 +95,8 @@ function draftBlock(pending: PendingBlock, vocabulary: ReturnType<typeof buildVo
   const joined = joinPieces(pieces, vocabulary)
   const regions = pending.region ? [pending.region] : regionsOf(pieces)
   if (regions.length === 0) { return [] }
-  const flags = [...new Set([...pending.flags, ...joined.flags])].toSorted()
+  const garbled: Array<PdfBlockFlag> = garbledRatio(joined.text) > 0.1 ? ['garbled_text'] : []
+  const flags = [...new Set([...pending.flags, ...joined.flags, ...garbled])].toSorted()
   const base = {
     pageStart: Math.min(...regions.map((r) => r.page)),
     pageEnd: Math.max(...regions.map((r) => r.page)),
@@ -145,12 +146,19 @@ function regionsOf(pieces: ReadonlyArray<TextPiece>): Array<PdfRegion> {
   return regions
 }
 
+/**
+ * "Exercises", "Practice Problems", "Chapter 3 Problems", "Problems and Exercises", "Problems 2.1",
+ * "Problem Set 4", but not a topic like "Problems with Classical Mechanics".
+ */
+const EXERCISES =
+  /^(?:(?:chapter|section|unit) [\d.]+ )?(?:(?:review|practice|end-of-chapter|end of chapter|additional|supplementary) )?(?:exercises|problems)(?: and (?:exercises|problems))?(?: for (?:chapter|section)\b.*| ?[\d:–—-].*)?$|^(?:problem sets?|homework|review questions)\b/
+
 const SECTION_ROLES: Array<[PdfSectionRole, RegExp]> = [
   ['toc', /^(?:table of )?contents$/],
   ['front_matter', /^(?:preface|foreword|prologue|dedication|acknowledg(?:e)?ments?|about the authors?|copyright)$/],
   ['index', /^(?:subject |author )?index$/],
   ['glossary', /^glossary\b/],
-  ['exercises', /^(?:exercises|problems|homework|review questions|practice problems)\b/],
+  ['exercises', EXERCISES],
   ['appendix', /^appendi(?:x|ces)\b/],
 ]
 
@@ -279,6 +287,11 @@ function findCallouts(blocks: Array<PdfBlock>): Array<PdfCallout> {
 }
 
 const GARBLED = /[\uFFFD\uE000-\uF8FF]/gu
+
+/** N1: the share of characters that are U+FFFD or private-use. */
+function garbledRatio(text: string): number {
+  return text ? (text.match(GARBLED)?.length ?? 0) / text.length : 0
+}
 
 const WARNING_TEXT: Record<PdfWarningCode, { severity: PdfWarning['severity']; message: string }> = {
   outline_missing: { severity: 'info', message: 'The PDF has no outline; sections come from detected headings.' },

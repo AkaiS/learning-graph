@@ -24,11 +24,15 @@ export function cleanRun(raw: string): string {
   return raw.normalize('NFC').replaceAll(LIGATURES, (c) => c.normalize('NFKC')).replaceAll(INVISIBLE, '').replaceAll(CONTROL, ' ')
 }
 
-/** cleanRun, whitespace collapsed and trimmed, and every soft hyphen dropped except a final one. */
+/**
+ * cleanRun, every soft hyphen dropped, then whitespace collapsed and trimmed (I1). A final soft
+ * hyphen right after a word stays, to say the word continues on the next piece.
+ */
 export function cleanPdfText(raw: string): string {
   const text = normalize(cleanRun(raw))
-  const continues = text.endsWith(SOFT_HYPHEN)
-  const body = text.replaceAll(SOFT_HYPHEN, '')
+  const unhyphenated = text.replaceAll(SOFT_HYPHEN, '')
+  const body = normalize(unhyphenated)
+  const continues = text.endsWith(SOFT_HYPHEN) && /\S$/u.test(unhyphenated)
   return continues && body ? body + SOFT_HYPHEN : body
 }
 

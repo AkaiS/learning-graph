@@ -106,7 +106,7 @@ export function middleJsonToPdf(raw: unknown, ctx: MiddleJsonContext): Structure
     if (!size) { throw new PdfSidecarError(`PDF sidecar gave no size for page ${page}`) }
     lastSize = size
     const toPoints = (bbox: Array<number> | null | undefined): PdfBBox => {
-      const [x0, y0, x1, y1] = bbox ?? [0, 0, 1, 1]
+      const [x0, y0, x1, y1] = (bbox ?? [0, 0, 1, 1]).map(unit)
       return [round(x0 * size.width), round(y0 * size.height), round(x1 * size.width), round(y1 * size.height)]
     }
     const furniture: Array<PdfFurniture> = []
@@ -180,6 +180,16 @@ export function middleJsonToPdf(raw: unknown, ctx: MiddleJsonContext): Structure
   })
 }
 
+/** I5: MinerU can send a box that runs a little past the page edge. */
+function unit(n: number): number {
+  return Math.min(1, Math.max(0, n))
+}
+
+/** N1 and N2 for LaTeX: inline spans and block text must hold the same string (I6). */
+function cleanLatex(raw: string): string {
+  return normalize(cleanRun(raw).replaceAll(SOFT_HYPHEN, ''))
+}
+
 function round(n: number): number {
   return Math.round(n * 100) / 100
 }
@@ -210,7 +220,7 @@ function createBlockReader(pending: Array<PendingBlock>) {
         return
       }
       case 'equation': {
-        const latex = normalize(typeof node.content === 'string' ? node.content : plainText(node))
+        const latex = cleanLatex(typeof node.content === 'string' ? node.content : plainText(node))
         push(latex ? equation(latex, page, bbox) : { kind: 'equation', latex: null, fidelity: 'image_only', label: null, pieces: [], region, flags: ['math_degraded'] })
         // Text continued after a display equation follows it; embedDisplayEquations rejoins the sentence.
         lastFlow = null
@@ -366,7 +376,7 @@ function inlineRuns(runs: ReadonlyArray<MiddleNode>) {
   const visit = (run: MiddleNode) => {
     const content = run.content
     if (run.type === 'equation_inline' && typeof content === 'string') {
-      const latex = normalize(content)
+      const latex = cleanLatex(content)
       if (!latex) { return }
       const { start, end } = append(`\\(${latex}\\)`)
       inline.push({ kind: 'math', start, end, latex, latexOrigin: 'reconstructed', fidelity: 'latex', display: false, label: null, regions: [] })
@@ -386,7 +396,7 @@ function inlineRuns(runs: ReadonlyArray<MiddleNode>) {
     for (const style of new Set((run.styles ?? []).flatMap((s) => STYLES.get(s) ?? []))) { inline.push({ kind: 'style', start, end, style }) }
   }
   runs.forEach(visit)
-  const trimmed = text.trimEnd()
+  const trimmed = text.replace(/\s+\u00AD$/u, '').trimEnd()
   const clipped = inline.flatMap((s) => {
     const end = Math.min(s.end, trimmed.length)
     return end > s.start ? [{ ...s, end }] : []

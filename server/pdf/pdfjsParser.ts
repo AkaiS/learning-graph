@@ -310,7 +310,7 @@ function structuredText(text: PdfText, signals: ReadonlyArray<PdfPageSignal>, pd
       const continues =
         i === 0 &&
         prev !== undefined &&
-        prev.pageNumber === page.pageNumber - 1 &&
+        (prev.lines.at(-1)?.page ?? prev.pageNumber) === page.pageNumber - 1 &&
         (prev.kind === 'paragraph' || prev.kind === 'list_item') &&
         block.kind === 'paragraph' &&
         !block.indented &&

@@ -65,9 +65,13 @@ const SidecarResponse = z.object({
   warnings: z.array(z.string()).nullish(),
 })
 
+/** The sidecar's own `PDF_PARSER_TIMEOUT_SECONDS` default, so the client never gives up on a parse the sidecar is still running. */
+export const DEFAULT_SIDECAR_TIMEOUT_MS = 1_800_000
+
 export interface HttpSidecarParserOptions {
   /** e.g. `http://127.0.0.1:8765` (`PDF_PARSER_URL`). */
   baseUrl: string
+  /** Defaults to `PDF_PARSER_TIMEOUT_MS`, else DEFAULT_SIDECAR_TIMEOUT_MS. */
   timeoutMs?: number
   fetchImpl?: typeof fetch
 }
@@ -77,7 +81,7 @@ export interface HttpSidecarParserOptions {
  * and builds the structured parse from it. A service that answers with HTML or Markdown instead,
  * for the whole range, page by page, or both, gets the legacy sanitized parse.
  */
-export function createHttpSidecarParser({ baseUrl, timeoutMs = 120_000, fetchImpl }: HttpSidecarParserOptions): PdfParser {
+export function createHttpSidecarParser({ baseUrl, timeoutMs = Number(process.env.PDF_PARSER_TIMEOUT_MS) || DEFAULT_SIDECAR_TIMEOUT_MS, fetchImpl }: HttpSidecarParserOptions): PdfParser {
   const url = `${baseUrl.replace(/\/$/, '')}/parse`
   return {
     name: 'http_sidecar',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
@@ -9,7 +10,8 @@ import { parse } from 'node-html-parser'
 import { normalize } from '../shared/articleText.ts'
 import { StructuredParsedPdf } from '../shared/pdfTypes.ts'
 import { articleParagraphs } from './articleText.ts'
-import { buildVocabulary, joinPieces } from './pdf/dehyphenate.ts'
+import { buildVocabulary, cleanPdfText, joinPieces } from './pdf/dehyphenate.ts'
+import { DEFAULT_SIDECAR_TIMEOUT_MS } from './pdf/httpSidecarParser.ts'
 import {
   canonicalParseHash,
   createHttpSidecarParser,
@@ -31,6 +33,7 @@ import {
   resolvePageRange,
 } from './pdf/index.ts'
 import type { ParsedPdf, PdfPageSignal, PdfParser } from './pdf/index.ts'
+import { sectionRole } from './pdf/structure.ts'
 import { buildPdf } from './testPdf.ts'
 import type { TextLine } from './testPdf.ts'
 
@@ -883,4 +886,93 @@ await test('createHttpSidecarParser asks for middle_json and builds the structur
     assert.equal(page.charCount, articleParagraphs(page.html).reduce((sum, p) => sum + p.text.length, 0))
   }
   await assert.rejects(sidecarAnswering({ middle_json: { schema: 'other' }, total_pages: 1 }).parse(PAPER), PdfSidecarError)
+})
+
+await test('pdfjs joins a paragraph that runs across three pages into one block', async () => {
+  const bytes = buildPdf([
+    [[72, 700, 18, 'Leases'], [72, 670, 11, 'A lease gives its holder the right to act for a bounded time, so a']],
+    [[72, 700, 11, 'crashed holder cannot block the others for longer than the lease']],
+    [[72, 700, 11, 'lasts, and then another server may take over.']],
+  ])
+  const ir = (await createPdfjsParser().parse(bytes)).structured?.ir
+  assert.ok(ir)
+  assertInvariants(ir)
+  const lease = ir.blocks.filter((b) => b.kind === 'paragraph')
+  assert.deepEqual(lease.map((b) => [b.text, b.pageStart, b.pageEnd]), [
+    ['A lease gives its holder the right to act for a bounded time, so a crashed holder cannot block the others for longer than the lease lasts, and then another server may take over.', 1, 3],
+  ])
+})
+
+await test('sectionRole marks exercise sections and not chapters about problems', () => {
+  const exercises = [
+    'Exercises', 'Problems', 'Review Exercises', 'Practice Problems', 'End-of-Chapter Problems', 'Problems and Exercises',
+    'Exercises and Problems', 'Problem Set 3', 'Chapter 4 Problems', 'Section 2.3 Exercises', 'Problems 2.1', 'Exercises: Kinematics', 'Problems - Part A',
+    'Homework', 'Review Questions',
+  ]
+  for (const title of exercises) { assert.equal(sectionRole(title, 'body'), 'exercises', title) }
+  for (const title of ['Problems with Classical Mechanics', 'Problems of Measurement', 'Problems in Quantum Gravity', 'Exercise Physiology']) {
+    assert.equal(sectionRole(title, 'body'), 'body', title)
+  }
+})
+
+/** One page of `docvortex.middle` 2.0 holding `blocks`, parsed as a one-page PDF. */
+function onePage(blocks: Array<unknown>): StructuredParsedPdf {
+  return middleJsonToPdf({ ...docvortexFixture(), pages: [{ page_idx: 0, blocks }] }, { ...MIDDLE_CONTEXT, totalPages: 1, pageRange: { start: 1, end: 1 } })
+}
+
+await test('a block with more than 10% unreadable characters is flagged garbled_text and left out of the reader', () => {
+  const ir = onePage([
+    { type: 'paragraph_title', index: 0, level: 1, bbox: bbox(0.1, 0.05, 0.9, 0.08), content: [span('Garbled Fonts')] },
+    textBlock(1, bbox(0.1, 0.1, 0.9, 0.2), [span('Some words survive the font map \uFFFD\uFFFD\uFFFD \uE001\uE002\uE003 \uF8FF\uFFFD.')]),
+    textBlock(2, bbox(0.1, 0.2, 0.9, 0.3), [span('This paragraph has one stray replacement character \uFFFD and is still readable.')]),
+  ])
+  assertInvariants(ir)
+  assertHtmlContract(ir)
+  assert.deepEqual(ir.blocks.filter((b) => b.kind === 'paragraph').map((b) => b.flags), [['garbled_text'], []])
+  assert.deepEqual(ir.warnings.find((w) => w.code === 'garbled_text')?.pages, [[1, 1]])
+  assert.deepEqual(pdfParagraphs(ir.blocks, ir.sections, ir.callouts).map((p) => p.text), ['This paragraph has one stray replacement character \uFFFD and is still readable.'])
+})
+
+await test('cleanPdfText drops a soft hyphen after a space and keeps one that continues a word (I1)', () => {
+  assert.equal(cleanPdfText('Trailing space before soft hyphen \u00AD'), 'Trailing space before soft hyphen')
+  assert.equal(cleanPdfText('  the fre\u00AD '), 'the fre\u00AD')
+  const joined = joinPieces([piece(cleanPdfText('Trailing space before soft hyphen \u00AD'))], buildVocabulary([]))
+  assert.equal(joined.text, normalize(joined.text))
+})
+
+await test('middleJsonToPdf clamps boxes to the page, trims a final soft hyphen, and cleans LaTeX like the text (I1, I5, I6)', () => {
+  const ir = onePage([
+    { type: 'paragraph_title', index: 0, level: 1, bbox: bbox(-0.02, 0.05, 1.03, 0.08), content: [span('Edges and Ligatures')] },
+    textBlock(1, bbox(0.1, 0.1, 1.2, 0.2), [span('A paragraph that runs past the right edge of the page and ends before a soft hyphen \u00AD')]),
+    textBlock(2, bbox(0.1, 0.2, 0.9, 1.01), [span('The force on the coil is '), { type: 'equation_inline', content: 'F_{\uFB01eld} = q\u200Bv \\times B' }, span(' for a moving charge in a field.')]),
+    { type: 'equation', index: 3, bbox: bbox(0.3, 0.3, 0.7, 0.35), content: 'E_{\uFB02ux} = \u2060\\oint B \\cdot dA' },
+  ])
+  assertInvariants(ir)
+  assertHtmlContract(ir)
+  assert.ok(ir.blocks.every((b) => b.regions.every((r) => r.bbox[0] >= 0 && r.bbox[2] <= 612 && r.bbox[3] <= 792)))
+  assert.equal(ir.blocks[1].text, 'A paragraph that runs past the right edge of the page and ends before a soft hyphen')
+  const math = ir.blocks.flatMap((b) => b.inline.flatMap((s) => (s.kind === 'math' ? [s.latex] : [])))
+  assert.deepEqual(math, [String.raw`F_{field} = qv \times B`, String.raw`E_{flux} = \oint B \cdot dA`])
+})
+
+await test('createHttpSidecarParser waits as long as the sidecar does by default, and PDF_PARSER_TIMEOUT_MS overrides it', async () => {
+  const serverPy = readFileSync(new URL('../services/pdf-parser/server.py', import.meta.url), 'utf8')
+  const sidecarSeconds = Number(/"PDF_PARSER_TIMEOUT_SECONDS", "(\d+)"/.exec(serverPy)?.[1])
+  assert.ok(sidecarSeconds > 0)
+  assert.ok(DEFAULT_SIDECAR_TIMEOUT_MS >= sidecarSeconds * 1000)
+
+  const server = http.createServer((req, res) => {
+    req.resume()
+    req.on('end', () => { setTimeout(() => { sendSidecarOk(res) }, 400).unref() })
+  })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  process.env.PDF_PARSER_TIMEOUT_MS = '40'
+  try {
+    await assert.rejects(createHttpSidecarParser({ baseUrl: `http://127.0.0.1:${address.port}` }).parse(PAPER), PdfSidecarError)
+  } finally {
+    delete process.env.PDF_PARSER_TIMEOUT_MS
+    await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+  }
 })

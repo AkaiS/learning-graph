@@ -6,20 +6,27 @@ import path from 'node:path'
 import test from 'node:test'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod/mini'
+import type { PdfBBox } from '../shared/pdfTypes.ts'
 import { WebSourceCapture } from '../shared/types.ts'
+import type { PdfParser, PdfStore } from './pdf/index.ts'
 import { buildPdf } from './testPdf.ts'
 
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-pdf-sources-')), 'test.db')
 delete process.env.PDF_PARSER_URL
 const { db } = await import('./db.ts')
-const { pdfBlockGeometry, sourceBlocks, sourceDocs, webSources } = await import('./schema.ts')
-const { capturePdfSource } = await import('./pdfSources.ts')
+const { nodes, notes, pdfBlockGeometry, questions, sourceBlocks, sourceDocs, sourceSections, webSources } = await import('./schema.ts')
+const { capturePdfSource, cleanupOrphanPdf, defaultPdfStore } = await import('./pdfSources.ts')
+const { canonicalParseHash, createPdfjsParser } = await import('./pdf/index.ts')
 const { webSourceRoutes } = await import('./webSourceRoutes.ts')
+const { noteRoutes } = await import('./noteRoutes.ts')
+const { questionRoutes } = await import('./questionRoutes.ts')
 const ws = await import('./webSources.ts')
 const { Hono } = await import('hono')
 
 const app = new Hono().basePath('/api')
 app.route('/', webSourceRoutes)
+app.route('/', noteRoutes)
+app.route('/', questionRoutes)
 
 const pdfDir = path.join(path.dirname(process.env.LG_DB_PATH), 'pdfs')
 const storedFile = (hash: string) => path.join(pdfDir, `${hash}.pdf`)
@@ -72,7 +79,7 @@ await test('an uploaded PDF becomes a Web Source the reader and the judge can re
     parser: 'pdfjs',
     filename: 'raft.pdf',
     warnings: [],
-    parserVersion: '1.0.0',
+    parserVersion: '1.0.1',
     parseHash,
     engines: [],
     outlineSource: 'detected_headings',
@@ -199,4 +206,134 @@ await test('POST /web-sources/pdf answers 400 for a missing file, a half page ra
   ] as const) {
     assert.deepEqual([res.status, ErrorBody.parse(await res.json()).error], [400, error])
   }
+})
+
+const postJson = (route: string, body: unknown) =>
+  Promise.resolve(app.request(`http://127.0.0.1/api${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
+const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+const nudged = (bbox: PdfBBox): PdfBBox => [bbox[0] + 1, bbox[1], bbox[2] + 1, bbox[3]]
+
+/** A pdfjs parser that calls `onParse` and waits for the promise it returns before parsing. */
+function pausedParser(onParse: () => Promise<void>): PdfParser {
+  const pdfjs = createPdfjsParser()
+  return { name: 'pdfjs', parse: async (bytes, options) => { await onParse(); return pdfjs.parse(bytes, options) } }
+}
+
+await test('deleting a PDF Web Source while the same PDF uploads again keeps the raw file for the upload', async () => {
+  const bytes = paper('Bully')
+  const hash = sha256(bytes)
+  const { source } = await capturePdfSource({ bytes })
+  let parsing!: () => void
+  const started = new Promise<void>((resolve) => { parsing = resolve })
+  let resume!: () => void
+  const paused = new Promise<void>((resolve) => { resume = resolve })
+  const upload = capturePdfSource({ bytes, parser: 'pdfjs' }, { store: defaultPdfStore(), textParser: pausedParser(() => { parsing(); return paused }) })
+  await started
+
+  assert.equal((await request('DELETE', `/web-sources/${source.id}`)).status, 204)
+  assert.ok(fs.existsSync(storedFile(hash)), 'the upload in progress still needs the file')
+  resume()
+  const again = await upload
+  assert.equal(again.created, true)
+  assert.equal((await request('GET', `/web-sources/${again.source.id}/pdf`)).status, 200)
+})
+
+await test('an upload waits for a delete of the same raw PDF that already started, then stores the file again', async () => {
+  const bytes = paper('Gossip')
+  const hash = sha256(bytes)
+  const store = defaultPdfStore()
+  await store.put(bytes)
+  let finishDelete!: () => void
+  const deleteHeld = new Promise<void>((resolve) => { finishDelete = resolve })
+  const slowDelete: PdfStore = { ...store, delete: async (h) => { await deleteHeld; return store.delete(h) } }
+  const deletion = cleanupOrphanPdf(hash, slowDelete)
+
+  const upload = capturePdfSource({ bytes }, { store, textParser: createPdfjsParser() })
+  assert.equal(await Promise.race([upload.then(() => 'saved'), sleep(200).then(() => 'waiting')]), 'waiting')
+  finishDelete()
+  await deletion
+  const { source } = await upload
+  assert.ok(fs.existsSync(storedFile(hash)))
+  assert.equal((await request('GET', `/web-sources/${source.id}/pdf`)).status, 200)
+})
+
+await test('a re-upload whose parse changes only geometry replaces the geometry and re-indexes, and a rename alone does not', async () => {
+  const bytes = paper('Chord')
+  const hash = sha256(bytes)
+  const first = await capturePdfSource({ bytes, filename: 'chord.pdf' })
+  const indexedAt = () => db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, first.source.id)).get()?.indexedAt
+  const before = indexedAt()
+  const renamed = await capturePdfSource({ bytes, filename: 'renamed.pdf' })
+  assert.deepEqual([renamed.source.pdfMeta?.filename, renamed.source.pdfMeta?.parseHash, indexedAt()], ['chord.pdf', first.source.pdfMeta?.parseHash, before])
+
+  const pdfjs = createPdfjsParser()
+  const correctedGeometry: PdfParser = {
+    name: 'pdfjs',
+    parse: async (b, options) => {
+      const parsed = await pdfjs.parse(b, options)
+      assert.ok(parsed.structured)
+      const ir = { ...parsed.structured.ir, blocks: parsed.structured.ir.blocks.map((block) => ({ ...block, lines: block.lines.map((l) => ({ ...l, bbox: nudged(l.bbox) })) })) }
+      return { ...parsed, structured: { ir, parseHash: canonicalParseHash(ir) } }
+    },
+  }
+  const again = await capturePdfSource({ bytes, filename: 'chord.pdf', parser: 'pdfjs' }, { store: defaultPdfStore(), textParser: correctedGeometry })
+  const parseHash = again.source.pdfMeta?.parseHash
+  assert.equal(again.pageChanged, false)
+  assert.notEqual(parseHash, first.source.pdfMeta?.parseHash)
+  assert.equal(ws.getWebSource(first.source.id)?.pdfMeta?.parseHash, parseHash)
+  const geometry = db.select().from(pdfBlockGeometry).where(eq(pdfBlockGeometry.webSourceId, first.source.id)).all()
+  assert.ok(geometry.every((g) => g.linesJson.every((l) => l.bbox[0] === 73)))
+  assert.equal(db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, first.source.id)).get()?.contentVersion, `${hash}:${parseHash}`)
+})
+
+/** An indexed PDF Source and the id of one of its sections. */
+async function indexedPdf(topic: string) {
+  const { source } = await capturePdfSource({ bytes: paper(topic) })
+  const doc = db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, source.id)).get()
+  assert.ok(doc)
+  const section = db.select().from(sourceSections).where(eq(sourceSections.docId, doc.id)).all().find((s) => s.title.includes('Log Replication'))
+  assert.ok(section)
+  return { webSourceId: source.id, docId: doc.id, sectionId: section.id }
+}
+
+await test('POST /nodes/:id/questions saves the Source and section a PDF Question asks about', async () => {
+  const pbft = await indexedPdf('PBFT')
+  const tendermint = await indexedPdf('Tendermint')
+  const nodeId = 'node-consensus'
+  db.insert(nodes).values({ id: nodeId, term: 'Consensus', x: 0, y: 0, createdAt: new Date().toISOString() }).run()
+  const ask = async (extra: { sourceDocId?: string; sourceSectionId?: number | string }) => {
+    const res = await postJson(`/nodes/${nodeId}/questions`, { text: 'Who replicates the log?', ...extra })
+    const body = z.object({ id: z.optional(z.string()), error: z.optional(z.string()) }).parse(await res.json())
+    const row = body.id ? db.select().from(questions).where(eq(questions.id, body.id)).get() : undefined
+    return [res.status, row ? [row.sourceDocId, row.sourceSectionId] : body.error]
+  }
+
+  assert.deepEqual(await ask({ sourceDocId: pbft.docId, sourceSectionId: pbft.sectionId }), [201, [pbft.docId, pbft.sectionId]])
+  assert.deepEqual(await ask({ sourceSectionId: pbft.sectionId }), [201, [pbft.docId, pbft.sectionId]])
+  assert.deepEqual(await ask({ sourceDocId: pbft.docId }), [201, [pbft.docId, null]])
+  assert.deepEqual(await ask({}), [201, [null, null]])
+  assert.deepEqual(await ask({ sourceDocId: 'missing' }), [404, 'Source not found'])
+  assert.deepEqual(await ask({ sourceSectionId: 999_999 }), [404, 'Source section not found'])
+  assert.deepEqual(await ask({ sourceDocId: tendermint.docId, sourceSectionId: pbft.sectionId }), [400, 'sourceSectionId is not a section of sourceDocId'])
+  assert.deepEqual(await ask({ sourceSectionId: 'two' }), [400, 'sourceSectionId must be a positive integer'])
+})
+
+await test('POST /notes saves the reading position a PDF Note was written at', async () => {
+  const hotstuff = await indexedPdf('HotStuff')
+  const other = await indexedPdf('Narwhal')
+  const blockId = db.select().from(sourceBlocks).where(eq(sourceBlocks.docId, hotstuff.docId)).get()?.blockId
+  const write = async (extra: { sourceSectionId?: number; sourcePage?: number; readingBlockId?: string; webSourceId?: null; nodeIds?: Array<string> }) => {
+    const res = await postJson('/notes', { text: 'The leader replicates its log.', webSourceId: hotstuff.webSourceId, ...extra })
+    const body = z.object({ id: z.optional(z.string()), error: z.optional(z.string()) }).parse(await res.json())
+    const row = body.id ? db.select().from(notes).where(eq(notes.id, body.id)).get() : undefined
+    return [res.status, row ? [row.sourceSectionId, row.sourcePage, row.readingBlockId] : body.error]
+  }
+
+  assert.deepEqual(await write({ sourceSectionId: hotstuff.sectionId, sourcePage: 2, readingBlockId: blockId }), [201, [hotstuff.sectionId, 2, blockId]])
+  assert.deepEqual(await write({}), [201, [null, null, null]])
+  assert.deepEqual(await write({ sourceSectionId: other.sectionId }), [400, 'sourceSectionId is not a section of this web source'])
+  assert.deepEqual(await write({ sourcePage: 0 }), [400, 'sourcePage must be a positive integer'])
+  assert.deepEqual(await write({ readingBlockId: '' }), [400, 'readingBlockId must be a block id'])
+  assert.deepEqual(await write({ webSourceId: null, nodeIds: ['node-consensus'], sourcePage: 1 }), [400, 'A reading position needs a web source'])
 })
