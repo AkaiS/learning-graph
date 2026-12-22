@@ -153,6 +153,40 @@ try {
   expect(remainingPdfs.length === 0, `raw PDF cleaned up from disk (remaining: ${JSON.stringify(remainingPdfs)})`)
   await s.capture('pdf-deleted')
 
+  step('phone: upload the PDF from Saved articles')
+  const phone = await page.context().browser().newPage({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true })
+  const shot = (name) => phone.screenshot({ path: path.join(run.evidence, `pdf-upload/phone-${name}.png`) })
+  try {
+    await phone.goto(`${run.WEB_URL}/#read`)
+    await phone.getByRole('button', { name: 'Saved articles', exact: true }).tap()
+    await phone.getByText('No saved articles yet.').waitFor()
+    const phoneUpload = async (file) => {
+      const [chooser] = await Promise.all([
+        phone.waitForEvent('filechooser'),
+        phone.getByRole('button', { name: 'Upload PDF' }).tap(),
+      ])
+      await chooser.setFiles(file)
+    }
+    await phoneUpload({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('plain text') })
+    await phone.getByText('The file is not a PDF').waitFor()
+    await shot('refused')
+    await phoneUpload(pdfPath)
+    await phone.waitForURL((url) => url.searchParams.has('src'), { timeout: 15000 })
+    await phone.locator('article h1').filter({ hasText: TITLE }).waitFor({ timeout: 15000 })
+    await phone.getByText(/PDF · 2 pages · OCR/).waitFor()
+    const phoneSources = await s.api('/web-sources')
+    expect(
+      phoneSources.length === 1 && phoneSources[0].id === new URL(phone.url()).searchParams.get('src'),
+      `the phone reader shows the one saved PDF (got ${JSON.stringify(phoneSources)})`,
+    )
+    const widths = await phone.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
+    expect(widths[0] <= widths[1], `the PDF does not widen the phone page (got ${widths})`)
+    await shot('reader')
+  } catch (error) {
+    await shot('failure').catch(() => {})
+    throw error
+  }
+
   ok = true
 } catch (error) {
   step(`ERROR ${error.stack ?? error}`)

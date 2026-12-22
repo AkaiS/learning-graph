@@ -24,7 +24,12 @@ Journey: `journeys/domains.mjs`. The journey arranges its precondition through t
 
 `journeys/graph-styles.mjs` checks `domain-center` and `boundary`. It arranges the boundary by inserting a fake cached `articles` row into the run's SQLite file.
 
-The phone switchers are not driven by a journey yet.
+`journeys/domains-phone.mjs` (412×915, touch) drives both phone switchers. It arranges the two Domains through the API, each with one node that has a Note and is marked understood, so that each Domain has one Practice item.
+
+- Top bar: `getByRole('banner').getByRole('button', { name: 'Domain: Qzxv Beta', exact: true })`, then the row `getByRole('dialog', { name: 'Domains' }).getByRole('button', { name: 'Qzxv Beta 4 concepts', exact: true })`. It checks the nodes shown, the tidied ring, the Practice list for each Domain, a tap outside the panel, `All nodes` (stored positions unchanged), and the chosen Domain after a reload.
+- Read screen: `getByRole('region', { name: 'Domain', exact: true })`, its button `Domain: Qzxv Alpha. Show domains`, then the Beta row. The Graph screen then shows Beta.
+
+Not driven: the `Domains` dialog on any layout, and opening the drawer with a swipe.
 
 ## Gotchas
 

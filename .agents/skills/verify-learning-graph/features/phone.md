@@ -22,6 +22,7 @@ Under 768px wide, or with a coarse pointer under 1024px (`usePhoneLayout`), the 
 
 - `journeys/phone.mjs` opens a 412x915 page with `hasTouch: true, isMobile: true` (`session(run, feature, pageOptions)`) and uses `tap()`. It finds nodes through `graph(page).node({ term })` (`scripts/graph.mjs`).
 - `journeys/graph-phone.mjs` drives `phone-graph` in the same viewport. Pinch and pan go through `touch(page)` in `scripts/graph.mjs`, which sends CDP `Input.dispatchTouchEvent`.
+- `journeys/domains-phone.mjs` drives the Domain switchers in the top bar and in the `Domain` drawer (see [domains.md](./domains.md)). `journeys/pdf-upload.mjs` ends with a phone pass for `Upload PDF`.
 - Each screen check reads `[data-phone-screen]` slots: exactly one without `inert`, and `document.documentElement.scrollWidth <= innerWidth`. Close the `ConceptSheet` before a check that uses `elementFromPoint`: the sheet sits outside the slots.
 - Blur a focused text field (`document.activeElement.blur()`) before tapping the bottom bar; it is hidden while the field has focus.
 - Back is `history.back()`.
