@@ -29,8 +29,7 @@ interface Outcome { ok: boolean; lines: Array<string> }
 
 const MAX_ARTICLE_CHARS = 60_000
 
-// Where each `ignore` kind's tables are: by class, or every table of one section.
-const IGNORED = new Map<string, Where>(Object.entries({
+const ignoredTablesByKind = new Map<string, Where>(Object.entries({
   'infobox+navbox': { selector: 'table.infobox, table.navbox, table.navbox-vertical' },
   'sidebar+navbox': { selector: 'table.sidebar, table.navbox' },
   'ambox+tree-chart': { selector: 'table.metadata, table.tree-chart' },
@@ -42,7 +41,6 @@ const IGNORED = new Map<string, Where>(Object.entries({
   'chronological-results-wikitable': { section: 'Results' },
 }))
 
-// Mirrors src/lib/cleanArticle.ts: what the reader removes or rewrites before it shows a page.
 const READER_REMOVES = ['style', 'link', 'meta', 'script', ...REMOVED_SELECTORS].join(', ')
 
 function readerDocument(html: string): Document {
@@ -62,8 +60,7 @@ function readerDocument(html: string): Document {
   return doc
 }
 
-/** Paragraphs whose text the reader cannot find inside the element their id names. */
-function unreadable(html: string, paragraphs: Array<Paragraph>): Array<Paragraph> {
+function notFoundByReader(html: string, paragraphs: Array<Paragraph>): Array<Paragraph> {
   const doc = readerDocument(html)
   return paragraphs.filter((p) => {
     const el = doc.getElementById(p.id)
@@ -103,7 +100,7 @@ function checkKeep(k: Keep, root: HTMLElement, paragraphs: Array<Paragraph>): Ou
 }
 
 function checkIgnore(g: Ignore, root: HTMLElement, paragraphs: Array<Paragraph>): Outcome {
-  const where = IGNORED.get(g.kind)
+  const where = ignoredTablesByKind.get(g.kind)
   if (!where) { return { ok: false, lines: [`no locator for kind ${g.kind}`] } }
   const tables = tablesOf(root, where)
   const rows = tables.reduce((n, t) => n + conceptTableRows(t).length, 0)
@@ -129,7 +126,7 @@ function main(): void {
     const html = fs.readFileSync(entry.file, 'utf8')
     const paragraphs = articleParagraphs(html)
     const { ok, lines } = check(parse(html), paragraphs)
-    const lost = unreadable(html, paragraphs)
+    const lost = notFoundByReader(html, paragraphs)
     const chars = paragraphs.reduce((n, p) => n + p.text.length, 0)
     const added = paragraphs.filter((p) => p.labelled)
     const pass = ok && lost.length === 0

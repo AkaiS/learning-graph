@@ -2,42 +2,28 @@ import { NodeType } from 'node-html-parser'
 import type { HTMLElement, Node, TextNode } from 'node-html-parser'
 import {
   formatMath,
+  IMAGE_TEXT_CELLS,
   isDisplayMathElement,
   isHiddenStyle,
   LINE_START_TAGS,
   normalize,
   parseMathDataMw,
-  IMAGE_TEXT_CELLS,
+  REMOVED_CLASSES,
+  REMOVED_ROLE,
   REMOVED_SELECTORS,
 } from '../shared/articleText.ts'
 
-// Boxes the reader shows but articleParagraphs reads no paragraph from.
-const SKIPPED_CLASSES = ['infobox', 'hatnote', 'reflist', 'mw-references-wrap']
+const UNREAD_BOX_CLASSES = ['infobox', 'hatnote', 'reflist', 'mw-references-wrap']
 
-export const SKIPPED_BOXES = ['figure', ...SKIPPED_CLASSES.map((c) => `.${c}`), ...REMOVED_SELECTORS].join(', ')
+export const SKIPPED_BOXES = ['figure', ...UNREAD_BOX_CLASSES.map((c) => `.${c}`), ...REMOVED_SELECTORS].join(', ')
 export const SKIPPED_CONTAINERS = `table, ${SKIPPED_BOXES}`
 
-// REMOVED_SELECTORS as tests on an element. Each selector is a list of classes (`.a.b`) or one
-// `[attribute="value"]`. Classes are read with hasClass, which a citation's data-mw cannot fool.
-const REMOVED: ReadonlyArray<(el: HTMLElement) => boolean> = REMOVED_SELECTORS.map((selector) => {
-  const attr = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector)
-  if (attr) { return (el) => el.getAttribute(attr[1]) === attr[2] }
-  const classes = selector.split('.').slice(1)
-  if (!selector.startsWith('.') || classes.some((c) => !/^[\w-]+$/.test(c))) {
-    throw new Error(`elementText cannot match the removed selector ${selector}`)
-  }
-  return (el) => classes.every((c) => hasClass(el, c))
-})
-
-/** True for page furniture the reader removes, whose text no paragraph holds. */
 function isRemoved(el: HTMLElement): boolean {
-  return REMOVED.some((test) => test(el))
+  return el.getAttribute('role') === REMOVED_ROLE || REMOVED_CLASSES.some((classes) => classes.every((c) => hasClass(el, c)))
 }
 
-// Elements that start a new line in the page. shared/textRange.ts reads the same list.
 const LINE_STARTS = new Set(LINE_START_TAGS)
 
-// Blocks that articleParagraphs reads as units of their own, or skips.
 const NESTED_BLOCKS = new Set(['P', 'UL', 'OL', 'DL', 'TABLE', 'FIGURE'])
 
 function isText(node: Node): node is TextNode {
@@ -55,7 +41,7 @@ export function hasClass(el: HTMLElement, name: string): boolean {
 }
 
 function isNestedBlock(el: HTMLElement): boolean {
-  return NESTED_BLOCKS.has(el.tagName) || SKIPPED_CLASSES.some((c) => hasClass(el, c))
+  return NESTED_BLOCKS.has(el.tagName) || UNREAD_BOX_CLASSES.some((c) => hasClass(el, c))
 }
 
 export function elementText(el: HTMLElement): string {
@@ -75,6 +61,10 @@ export function ownTextRuns(el: HTMLElement): Array<string> {
   return runs.flatMap((run) => normalize(run) || [])
 }
 
+function tableCellImageText(img: HTMLElement): string {
+  return img.closest(IMAGE_TEXT_CELLS) ? img.getAttribute('alt') ?? '' : ''
+}
+
 function collect(node: Node, runs: Array<string>, cutAtBlocks: boolean): void {
   if (isText(node)) {
     runs[runs.length - 1] += node.text
@@ -85,10 +75,8 @@ function collect(node: Node, runs: Array<string>, cutAtBlocks: boolean): void {
   if (node.tagName === 'SUP' && hasClass(node, 'reference')) { return }
   if (hasClass(node, 'mw-ref')) { return }
   if (isRemoved(node) || isHiddenStyle(node.getAttribute('style'))) { return }
-  // An image in a table cell, such as a check mark, stands for its alt text. Elsewhere a
-  // caption beside the image already says what its alt text says.
   if (node.tagName === 'IMG') {
-    if (node.closest(IMAGE_TEXT_CELLS)) { runs[runs.length - 1] += node.getAttribute('alt') ?? '' }
+    runs[runs.length - 1] += tableCellImageText(node)
     return
   }
   if (cutAtBlocks && isNestedBlock(node)) {
@@ -97,7 +85,7 @@ function collect(node: Node, runs: Array<string>, cutAtBlocks: boolean): void {
   }
   if (node.tagName === 'MATH') {
     const latex = mathSource(node)
-    runs[runs.length - 1] += latex ? formatMath(latex, isDisplayMath(node)) : node.textContent
+    runs[runs.length - 1] += latex ? formatMath(latex, isDisplayMathElement(node)) : node.textContent
     return
   }
   if (LINE_STARTS.has(node.tagName)) { runs[runs.length - 1] += ' ' }
@@ -106,7 +94,7 @@ function collect(node: Node, runs: Array<string>, cutAtBlocks: boolean): void {
 
 // Parsoid stores each formula's LaTeX in data-mw. For a formula written inside a
 // template, data-mw is on a wrapper element that shares the formula's about id.
-export function mathSource(el: HTMLElement): string | null {
+function mathSource(el: HTMLElement): string | null {
   let holder: HTMLElement | null = el
   const about = el.getAttribute('about')
   if (!el.hasAttribute('data-mw') && about) {
@@ -115,10 +103,6 @@ export function mathSource(el: HTMLElement): string | null {
     holder = root.querySelector(`[about="${about}"][data-mw]`)
   }
   return parseMathDataMw(holder?.getAttribute('data-mw'))
-}
-
-export function isDisplayMath(el: HTMLElement): boolean {
-  return isDisplayMathElement(el)
 }
 
 export function sectionTitle(el: HTMLElement): string {
@@ -133,10 +117,9 @@ export function sectionTitle(el: HTMLElement): string {
   return 'Introduction'
 }
 
-/** The id the reader can look an element up by: its own, or its nearest ancestor's. */
 export function nearestId(el: HTMLElement): string | null {
   for (let at: HTMLElement | null = el; at; at = at.parentNode) {
-    const id = at.getAttribute?.('id')
+    const id = at.getAttribute('id')
     if (id) { return id }
   }
   return null

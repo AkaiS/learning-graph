@@ -7,7 +7,7 @@ import { Verdict } from '../shared/types.ts'
 import type { SourcePassage } from '../shared/types.ts'
 import { agentLimiter, createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
-import { articleParagraphs, normalize, promptText, verbatimQuote } from './articleText.ts'
+import { articleParagraphs, captionLine, normalize, promptText, verbatimQuote } from './articleText.ts'
 import type { Paragraph, VerbatimQuote } from './articleText.ts'
 import type { JudgedSource } from './schema.ts'
 import { getArticle } from './wikipedia.ts'
@@ -105,10 +105,7 @@ export async function loadSources(titles: Array<string>): Promise<Array<Source>>
     if (!article || seen.has(article.title)) { continue }
     seen.add(article.title)
     let total = 0
-    const paragraphs = articleParagraphs(article.html).filter((p) => {
-      const shown = promptText(p).length + (p.caption ? p.caption.length + 8 : 0)
-      return (total += shown) <= MAX_ARTICLE_CHARS
-    })
+    const paragraphs = articleParagraphs(article.html).filter((p) => (total += captionLine(p).length + promptText(p).length) <= MAX_ARTICLE_CHARS)
     out.push({ title: article.title, revision: article.revision, paragraphs })
   }
   return out
@@ -122,8 +119,7 @@ export function renderSource(s: Source): string {
       section = p.section
       lines.push(`\n## ${section}`)
     }
-    if (p.caption) { lines.push(`Table: ${p.caption}`) }
-    lines.push(`[${p.id}] ${promptText(p)}`)
+    lines.push(`${captionLine(p)}[${p.id}] ${promptText(p)}`)
   }
   return `<article title="${s.title}">${lines.join('\n')}\n</article>`
 }
@@ -334,7 +330,6 @@ export async function askAgent<S extends z.ZodType>(
 export function locatePassage(paragraphId: string, rawQuote: string, sources: Array<Source>): SourcePassage | null {
   const quote = normalize(rawQuote)
   if (!quote) { return null }
-  // Several paragraphs share an id when one page element holds more than one of them.
   const hit = holder(sources, quote, (p) => p.id === paragraphId) ?? holder(sources, quote, () => true)
   if (!hit) { return null }
   const passage: SourcePassage = { articleTitle: hit.source.title, sectionTitle: hit.paragraph.section, paragraphId: hit.found.id, quote: hit.found.quote }

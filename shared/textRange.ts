@@ -40,8 +40,8 @@ type Point = { node: DomNodeLike; offset: number } | { element: DomNodeLike }
 
 /**
  * The range of `quote` inside `scope`, matched after collapsing whitespace. Citation markers
- * and hidden elements are skipped, an image in a table cell matches its alt text, and a rendered formula
- * matches the LaTeX token the judge quoted for it.
+ * and hidden elements are skipped, an image in a table cell matches its alt text, and a
+ * rendered formula matches the LaTeX token the judge quoted for it.
  */
 export function findTextRange<R extends RangeLike>(scope: DomNodeLike, quote: string, createRange: () => R): R | null {
   const wanted = normalize(quote)

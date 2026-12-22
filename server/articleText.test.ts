@@ -177,9 +177,9 @@ void describe('server and reader article text parity', () => {
   })
 })
 
-/** The text the reader highlights for `quote` inside the element `id` names, or null. */
 function readerFinds(html: string, id: string, quote: string): string | null {
   const doc = new JSDOM(`<!doctype html><body>${html}</body>`).window.document
+  doc.querySelectorAll(REMOVED_SELECTORS.join(', ')).forEach((el) => el.remove())
   const el = doc.getElementById(id)
   return el ? (findTextRange(el, quote, () => doc.createRange())?.toString() ?? null) : null
 }
@@ -444,14 +444,6 @@ void describe('text the reader and the server must read alike', () => {
   })
 })
 
-/** Like readerFinds, after the reader's cleanArticle removes page furniture. */
-function cleanedReaderFinds(html: string, id: string, quote: string): string | null {
-  const doc = new JSDOM(`<!doctype html><body>${html}</body>`).window.document
-  doc.querySelectorAll(REMOVED_SELECTORS.join(', ')).forEach((el) => el.remove())
-  const el = doc.getElementById(id)
-  return el ? (findTextRange(el, quote, () => doc.createRange())?.toString() ?? null) : null
-}
-
 void describe('text the reader removes or hides', () => {
   void it('reads no text from furniture the reader removes, also inside a cell or a definition', () => {
     const html = `<section><h2>Systems</h2>
@@ -474,7 +466,7 @@ void describe('text the reader removes or hides', () => {
       ['r2', 'Beta Beta systems exchange only energy with surroundings.'],
       ['p', 'A paragraph keeps its own text only.'],
     ])
-    for (const p of paragraphs) { assert.ok(cleanedReaderFinds(html, p.id, p.text), `reader cannot find [${p.id}] ${p.text}`) }
+    assertReaderFindsAll(html, paragraphs)
   })
 
   void it('skips every element the reader removes, as a box no paragraph is read from', () => {

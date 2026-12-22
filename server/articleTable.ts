@@ -1,10 +1,6 @@
 import type { HTMLElement } from 'node-html-parser'
 import { elementText, hasClass, isElement, nearestId, SKIPPED_BOXES } from './elementText.ts'
 
-/**
- * One cell of a table row as a prompt prints it: `label` is added context, `text` is the
- * cell's own text, and `id` is the cell element's own id when it has one.
- */
 export interface LabelledText {
   label: string
   text: string
@@ -24,8 +20,7 @@ interface Cell {
   text: string
   col: number
   width: number
-  /** True in the rows a rowspan cell reaches below the row it is written in. */
-  carried: boolean
+  carriedByRowspan: boolean
 }
 
 interface Row {
@@ -48,15 +43,6 @@ const MIN_PHRASES_PER_ROW = 2
 const MAX_SPAN = 1000
 const ROW_GROUPS = new Set(['THEAD', 'TBODY', 'TFOOT'])
 
-/**
- * The rows of a table that states concepts, one per `<tr>`, or none for any other table.
- *
- * A table states concepts when most of its rows explain something (in a sentence, a formula,
- * or lowercase phrases such as a meaning or a gloss), or when most of its cells take values
- * from a vocabulary that several columns share (Yes / No / Optional). Number tables, and
- * tables of names or links that neither explain nor share values, are data to look up.
- * Tables without a header row, tables inside tables, and role="presentation" tables are layout.
- */
 export function conceptTableRows(table: HTMLElement): Array<TableRow> {
   if (table.closest(SKIPPED_BOXES) || table.parentNode.closest('table') || table.querySelector('table')) { return [] }
   if (FURNITURE_CLASSES.some((c) => hasClass(table, c))) { return [] }
@@ -65,7 +51,7 @@ export function conceptTableRows(table: HTMLElement): Array<TableRow> {
   const headerCount = rows.findIndex((r) => !isHeaderRow(r))
   if (headerCount < 1) { return [] }
   const header = rows.slice(0, headerCount)
-  const body = rows.slice(headerCount).filter((r) => r.cells.some((c) => !c.header && !c.carried))
+  const body = rows.slice(headerCount).filter((r) => r.cells.some((c) => !c.header && !c.carriedByRowspan))
   const width = Math.max(...rows.map((r) => r.cells.reduce((n, c) => Math.max(n, c.col + c.width), 0)))
   if (width < 2 || body.length < 2 || !statesConcepts(body)) { return [] }
 
@@ -92,21 +78,26 @@ export function conceptTableRows(table: HTMLElement): Array<TableRow> {
   return out
 }
 
-// A header row holds header cells, and may hold an empty corner cell above the row headers.
 function isHeaderRow(row: Row): boolean {
-  return row.cells.some((c) => c.header) && row.cells.every((c) => c.header || (!c.text && c.col === 0))
+  return row.cells.some((c) => c.header) && row.cells.every((c) => c.header || isEmptyCorner(c))
 }
 
-// The column header of a body cell. A cell as wide as the table is a banner or a footnote;
-// a cell that spans several columns belongs to each of them.
+function isEmptyCorner(cell: Cell): boolean {
+  return !cell.text && cell.col === 0
+}
+
+function isFullWidth(cell: Cell, tableWidth: number): boolean {
+  return cell.width >= tableWidth
+}
+
 function cellLabel(labels: Array<string>, cell: Cell, width: number): string {
-  if (cell.width >= width) { return '' }
+  if (isFullWidth(cell, width)) { return '' }
   return [...new Set(labels.slice(cell.col, cell.col + cell.width).filter(Boolean))].join(' / ')
 }
 
 function labelledCell(cell: Cell, label: string): LabelledText {
   const prefix = label ? `${label}: ` : ''
-  if (cell.carried) { return { label: prefix + cell.text, text: '' } }
+  if (cell.carriedByRowspan) { return { label: prefix + cell.text, text: '' } }
   const id = cell.el.getAttribute('id')
   return id ? { label: prefix, text: cell.text, id } : { label: prefix, text: cell.text }
 }
@@ -123,7 +114,6 @@ function rowspan(el: HTMLElement, rowsLeft: number): number {
   return n >= 1 && n <= MAX_SPAN ? Math.min(n, rowsLeft) : 1
 }
 
-// The rows of each row group: <thead>, <tbody>, <tfoot>, or <tr>s written in the table itself.
 function rowGroups(table: HTMLElement): Array<Array<HTMLElement>> {
   const groups: Array<Array<HTMLElement>> = []
   let loose: Array<HTMLElement> | null = null
@@ -142,8 +132,6 @@ function rowGroups(table: HTMLElement): Array<Array<HTMLElement>> {
   return groups
 }
 
-// Places every cell in its column, and repeats a rowspan cell in each later row it reaches
-// within its row group.
 function grid(table: HTMLElement): Array<Row> {
   const out: Array<Row> = []
   for (const group of rowGroups(table)) {
@@ -153,14 +141,14 @@ function grid(table: HTMLElement): Array<Row> {
       let col = 0
       const carry = () => {
         for (let down = reaching[col]; down; down = reaching[col]) {
-          cells.push({ ...down.cell, carried: true })
+          cells.push({ ...down.cell, carriedByRowspan: true })
           col += down.cell.width
         }
       }
       for (const el of tr.childNodes) {
         if (!isElement(el) || (el.tagName !== 'TD' && el.tagName !== 'TH')) { continue }
         carry()
-        const cell: Cell = { el, header: el.tagName === 'TH', text: elementText(el), col, width: colspan(el), carried: false }
+        const cell: Cell = { el, header: el.tagName === 'TH', text: elementText(el), col, width: colspan(el), carriedByRowspan: false }
         cells.push(cell)
         const rows = rowspan(el, group.length - index)
         if (rows > 1) { reaching[col] = { cell, rows } }
@@ -180,12 +168,11 @@ function grid(table: HTMLElement): Array<Row> {
   return out
 }
 
-// A header cell as wide as the table is a title, not a column label.
 function columnLabels(header: Array<Row>, width: number): Array<string> {
   const labels: Array<Array<string>> = Array.from({ length: width }, () => [])
   for (const row of header) {
     for (const cell of row.cells) {
-      if (!cell.text || cell.carried || cell.width >= width) { continue }
+      if (!cell.text || cell.carriedByRowspan || isFullWidth(cell, width)) { continue }
       for (let col = cell.col; col < cell.col + cell.width; col++) { labels[col].push(cell.text) }
     }
   }
@@ -204,14 +191,13 @@ function isProse(text: string): boolean {
   return words.filter((w) => /^\p{Ll}/u.test(w)).length / words.length >= MIN_PROSE_LOWERCASE_SHARE
 }
 
-// A lowercase phrase is a common noun or a gloss (a meaning, a suffix), not a name or a number.
-function isPhrase(text: string): boolean {
+function isLowercasePhrase(text: string): boolean {
   return /^\p{Ll}/u.test(text) && !isNumeric(text)
 }
 
 function explains(cells: Array<Cell>): boolean {
   return cells.some((c) => isProse(c.text) || c.el.querySelector('math'))
-    || cells.filter((c) => isPhrase(c.text)).length >= MIN_PHRASES_PER_ROW
+    || cells.filter((c) => isLowercasePhrase(c.text)).length >= MIN_PHRASES_PER_ROW
 }
 
 function isLinkOnly(cell: Cell): boolean {
@@ -227,17 +213,17 @@ function valueOf(cell: Cell): string {
 }
 
 function statesConcepts(body: Array<Row>): boolean {
-  const own = (row: Row) => row.cells.filter((c) => !c.header && !c.carried && c.text)
+  const own = (row: Row) => row.cells.filter((c) => !c.header && !c.carriedByRowspan && c.text)
   const cells = body.flatMap(own)
   if (cells.length === 0) { return false }
   const numeric = cells.filter((c) => isNumeric(c.text)).length
   if (numeric / cells.length >= MAX_NUMERIC_SHARE) { return false }
 
   const explained = body.filter((row) => explains(own(row))).length
-  if (explained / body.length >= MIN_EXPLAINED_ROWS) { return true }
+  return explained / body.length >= MIN_EXPLAINED_ROWS || columnsShareValues(cells)
+}
 
-  // A property matrix's columns take their values from one vocabulary. A value that repeats
-  // down a single column (one city, one status) is a directory's, not a property's.
+function columnsShareValues(cells: Array<Cell>): boolean {
   const values = cells.filter((c) => !isNumeric(c.text) && !isProse(c.text) && !isLinkOnly(c))
   const columns = new Map<string, Set<number>>()
   for (const c of values) { columns.set(valueOf(c), (columns.get(valueOf(c)) ?? new Set()).add(c.col)) }

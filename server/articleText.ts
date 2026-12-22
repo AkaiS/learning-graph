@@ -6,8 +6,7 @@ import type { LabelledText } from './articleTable.ts'
 import { elementText, nearestId, ownTextRuns, sectionTitle, SKIPPED_BOXES, SKIPPED_CONTAINERS } from './elementText.ts'
 
 export { normalize, SKIPPED_SECTIONS }
-export { elementText, isDisplayMath, mathSource, sectionTitle, SKIPPED_CONTAINERS } from './elementText.ts'
-export type { LabelledText }
+export { elementText, sectionTitle, SKIPPED_CONTAINERS }
 
 /**
  * One quotable unit of an article: a paragraph, a list item, a definition (`<dd>`), or a
@@ -23,10 +22,6 @@ export interface Paragraph {
   caption?: string
 }
 
-/**
- * The elements a Paragraph's id can name: its own element, or, for a template's id-less
- * definition or table row, the definition list or table around it.
- */
 export const PARAGRAPH_ELEMENTS = 'p[id], li[id], dd[id], tr[id], dl[id], table[id]'
 
 const MIN_TEXT_CHARS = 20
@@ -67,7 +62,7 @@ function definedTerm(el: HTMLElement): string {
     const before: HTMLElement | null = at.previousElementSibling
     if (before) { at = before }
     else {
-      const list = previousList(at.parentNode)
+      const list = previousListEndingInTerm(at.parentNode)
       if (!list || sawTerm) { break }
       at = list.lastElementChild
     }
@@ -80,7 +75,6 @@ function definedTerm(el: HTMLElement): string {
   return terms.join(' / ')
 }
 
-// A term written as <dt><p>Term</p></dt> has no text outside its nested block.
 function termText(dt: HTMLElement): Array<string> {
   const runs = ownTextRuns(dt)
   if (runs.length > 0) { return runs }
@@ -88,46 +82,37 @@ function termText(dt: HTMLElement): Array<string> {
   return text ? [text] : []
 }
 
-// The <dl> just before `list`, when it ends in terms that wait for their definitions.
-function previousList(list: HTMLElement): HTMLElement | null {
+function previousListEndingInTerm(list: HTMLElement): HTMLElement | null {
   let at = list.previousElementSibling
   while (at && (!elementText(at) || at.closest(SKIPPED_BOXES))) { at = at.previousElementSibling }
   return at?.tagName === 'DL' && at.lastElementChild?.tagName === 'DT' ? at : null
 }
 
-/** The paragraph as a prompt prints it, after its `[id]`. */
 export function promptText(p: Paragraph): string {
   return p.labelled ? p.labelled.map((part) => part.label + part.text).join(CELL_SEPARATOR) : p.text
 }
 
-/** A quote of a paragraph's own text, and the id of the page element the reader finds it in. */
+export function captionLine(p: Paragraph): string {
+  return p.caption ? `Table: ${p.caption}\n` : ''
+}
+
 export interface VerbatimQuote {
   quote: string
   id: string
 }
 
-/**
- * The part of `quote` that is the paragraph's own text, or null when the paragraph does not
- * hold the quote. A quote copied from promptText may carry labels and cell separators; what
- * is returned is the stretch of `text` it covers, which the reader can find in the page.
- * When that stretch lies in one table cell that has an id of its own, `id` is the cell's,
- * so the reader finds it in that cell and not in another cell of the row with the same text.
- */
 export function verbatimQuote(p: Paragraph, quote: string): VerbatimQuote | null {
   if (p.text.includes(quote)) { return { quote, id: p.id } }
   if (!p.labelled) { return null }
   const shown = promptText(p)
-  // A cell carried down from the row above shows text that is not this row's own, so a
-  // quote can match there first and again in a cell of this row.
   for (let start = shown.indexOf(quote); start >= 0; start = shown.indexOf(quote, start + 1)) {
-    const found = ownStretch(p.labelled, p.text, start, start + quote.length)
+    const found = ownTextInPromptRange(p.labelled, p.text, start, start + quote.length)
     if (found) { return { quote: found.quote, id: found.id ?? p.id } }
   }
   return null
 }
 
-// The paragraph text under promptText's [start, end), and the id of the one part it lies in.
-function ownStretch(labelled: Array<LabelledText>, text: string, start: number, end: number) {
+function ownTextInPromptRange(labelled: Array<LabelledText>, text: string, start: number, end: number) {
   let shownAt = 0
   let textAt = 0
   let from = -1

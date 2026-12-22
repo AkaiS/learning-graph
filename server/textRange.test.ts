@@ -70,7 +70,6 @@ await test('findTextRange reads the start of a <div> as whitespace', () => {
   assert.equal(find('DonorRecipient'), null)
 })
 
-// passageHighlight.ts is written for Vite: '@/' paths and imports without an extension.
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier.startsWith('@/')) { return next(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context) }
@@ -96,7 +95,6 @@ await test('setVerifiedHighlights marks a definition in a section, and a row in 
       <tr id="l7"><td>7</td><td>Application</td><td>High-level protocols such as for resource sharing.</td></tr>
       <tr id="l6"><td>6</td><td>Presentation</td><td>Translation of data between a networking service and an application.</td></tr></tbody></table></body>`)
   Object.assign(globalThis, { document: window.document, Node: window.Node, CSS: { escape: (s: string) => s } })
-  // A URL, so the server typecheck does not compile this browser module under its own settings.
   const highlight: unknown = await import(new URL('../src/components/reader-pane/passageHighlight.ts', import.meta.url).href)
   assert.ok(isHighlightModule(highlight))
   const { setVerifiedHighlights } = highlight
