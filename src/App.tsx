@@ -46,6 +46,13 @@ export default function App() {
   )
 }
 
+// One value, so a node tap cannot finish a connection while EdgeDefineSheet hides its banner.
+type PhoneEdgeAction =
+  // An edge is being drawn from this node (GraphPane's "Tap the node … points at").
+  | { kind: 'connect'; fromId: string }
+  // This edge's EdgeDefineSheet is open on the Graph screen.
+  | { kind: 'define'; edgeId: string }
+
 function Workspace() {
   const phone = usePhoneLayout()
   const { route, navKind, navigate, stepHistory } = useAppRouter(phone)
@@ -63,10 +70,8 @@ function Workspace() {
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
-  // The edge whose EdgeDefineSheet is open on the phone Graph screen.
-  const [definingEdgeId, setDefiningEdgeId] = useState<string | null>(null)
-  // The node a phone edge is being drawn from (GraphPane's "Tap the node … points at").
-  const [connectFrom, setConnectFrom] = useState<string | null>(null)
+  const [phoneEdgeAction, setPhoneEdgeAction] = useState<PhoneEdgeAction | null>(null)
+  const connectFrom = phoneEdgeAction?.kind === 'connect' ? phoneEdgeAction.fromId : null
   // Desktop shows Practice in a popover from the reader's search row, open exactly when
   // the route's tab is Practice, so Back, Forward and reload keep it in step with the URL.
   const practiceOpen = !phone && route.mode === 'workspace' && bottomTab === 'practice'
@@ -74,7 +79,7 @@ function Workspace() {
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
   const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
-  const defineSheetOpen = phone && screen === 'graph' && definingEdgeId !== null && definingEdgeId === selectedEdgeId
+  const defineSheetOpen = phone && screen === 'graph' && phoneEdgeAction?.kind === 'define' && phoneEdgeAction.edgeId === selectedEdgeId
   // On phone the selected concept's ConceptSheet takes the domain drawer's place on Graph.
   const conceptSheetOpen = phone && screen === 'graph' && selectedId !== null && selectedEdgeId === null && connectFrom === null
   const keyboardOpen = useTextFieldFocused(phone)
@@ -372,7 +377,7 @@ function Workspace() {
   // Phone has no full edge view: opening an edge (e.g. from To do) shows it on the Graph
   // screen with its EdgeDefineSheet open.
   function defineEdgeOnPhone(id: string) {
-    setDefiningEdgeId(id)
+    setPhoneEdgeAction({ kind: 'define', edgeId: id })
     navigate((prev) => mergeRoute(prev, { selectedEdgeId: id, selectedId: null, screen: 'graph' }))
   }
 
@@ -528,10 +533,14 @@ function Workspace() {
         phone={
           phone
             ? {
-                onDefineEdge: () => setDefiningEdgeId(selectedEdgeId),
+                onDefineEdge: () => { if (selectedEdgeId) { setPhoneEdgeAction({ kind: 'define', edgeId: selectedEdgeId }) } },
                 sheetOpen: defineSheetOpen,
                 connectFrom,
-                onConnectFromChange: setConnectFrom,
+                onConnectFromChange: (id) =>
+                  setPhoneEdgeAction((prev) => {
+                    if (id) { return { kind: 'connect', fromId: id } }
+                    return prev?.kind === 'connect' ? null : prev
+                  }),
               }
             : undefined
         }
@@ -569,7 +578,7 @@ function Workspace() {
         onNotesChanged={refreshPractice}
         onOpenWebSource={openWebSource}
         onOpenMatchingArticle={openMatchingArticle}
-        onConnect={graphView === 'edges' ? () => setConnectFrom(selected.id) : undefined}
+        onConnect={graphView === 'edges' ? () => setPhoneEdgeAction({ kind: 'connect', fromId: selected.id }) : undefined}
         onClose={() => navigate({ selectedId: null })}
         writing={route.writing}
         entryId={route.entryId}
@@ -585,7 +594,7 @@ function Workspace() {
         onOpenPassage={openPassage}
         onReverse={() => void graph.patchEdge(selectedEdge.id, { reverse: true })}
         onDelete={() => deleteEdges([selectedEdge.id])}
-        onDismiss={() => setDefiningEdgeId(null)}
+        onDismiss={() => setPhoneEdgeAction(null)}
       />
     ) : null
 
