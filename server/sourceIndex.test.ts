@@ -203,7 +203,7 @@ await test('a Note on a section blocks deleting it, and a re-index that would de
   db.update(webSources).set({ contentHash: 'changed' }).where(eq(webSources.id, 'restrict')).run()
   assert.throws(() => ensureWebSourceIndexed('restrict'), /FOREIGN KEY constraint failed/)
   assert.deepEqual(blocksOf(docId), before)
-  assert.equal(docOf(docId)?.contentVersion, 'hash-restrict')
+  assert.match(docOf(docId)?.contentVersion ?? '', /^hash-restrict\+/)
 })
 
 await test('indexSource does nothing when content and search versions match, and re-indexes when either changes', () => {
@@ -399,7 +399,7 @@ await test('sourceWindow returns the judge Source byte for byte at or under INLI
   const wikiId = await ensureWikipediaIndexed('momentum')
   assert.ok(wikiId)
   assert.equal(docOf(wikiId)?.refKey, 'wikipedia:Momentum')
-  assert.equal(docOf(wikiId)?.contentVersion, '123')
+  assert.match(docOf(wikiId)?.contentVersion ?? '', /^123\+[0-9a-f]{16}$/)
   const [wiki] = await loadSources(['Momentum'])
   assert.deepEqual(sourceWindow(wikiId, []), wiki)
   assert.equal(sourceWindow('missing', []), null)

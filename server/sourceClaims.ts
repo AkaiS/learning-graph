@@ -7,7 +7,7 @@ import { errorMessage } from '../shared/errorMessage.ts'
 import type { SourcePassage, UnderstandingCheck, UnderstandingCheckGap } from '../shared/types.ts'
 import { createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
-import { normalize } from './articleText.ts'
+import { captionLine, normalize, PARAGRAPH_ELEMENTS, promptText } from './articleText.ts'
 import { ATOMIC_SYSTEM, CRITIC_SYSTEM, EXTRACT_SYSTEM } from './sourceClaimPrompts.ts'
 import { db } from './db.ts'
 import { askAgent, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from './judge.ts'
@@ -80,7 +80,7 @@ const COVERAGE_SCHEMA = z.object({
 
 type SourceClaimRow = typeof sourceClaims.$inferSelect
 
-function parseArticleMetadata(html: string, articleTitle: string) {
+export function parseArticleMetadata(html: string, articleTitle: string) {
   const root = parse(html)
   const hatnotes = new Map<string, Array<string>>()
   for (const sec of root.querySelectorAll('section')) {
@@ -95,7 +95,7 @@ function parseArticleMetadata(html: string, articleTitle: string) {
 
   const selfNorm = articleTitle.replaceAll('_', ' ').toLowerCase()
   const paragraphLinks = new Map<string, Array<string>>()
-  for (const el of root.querySelectorAll('p[id], li[id]')) {
+  for (const el of root.querySelectorAll(PARAGRAPH_ELEMENTS)) {
     const id = el.getAttribute('id')
     if (!id) { continue }
     const seen = new Set<string>()
@@ -129,7 +129,7 @@ function renderSourceWithLinks(
       const notes = hatnotes.get(section)
       lines.push(notes ? `\n## ${section} [${notes.join(' | ')}]` : `\n## ${section}`)
     }
-    lines.push(`[${p.id}] ${p.text}`)
+    lines.push(`${captionLine(p)}[${p.id}] ${promptText(p)}`)
     const links = paragraphLinks.get(p.id)
     if (links && links.length > 0) {
       lines.push(`  (links: ${links.join(', ')})`)

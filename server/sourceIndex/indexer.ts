@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { articleParagraphs, normalize } from '../articleText.ts'
+import { articleParagraphs, normalize, promptChars, promptText } from '../articleText.ts'
+import type { Paragraph } from '../articleText.ts'
 import type { PdfBlock, StructuredParsedPdf } from '../../shared/pdfTypes.ts'
 import { db } from '../db.ts'
 import { pdfSectionLabel } from '../pdf/html.ts'
@@ -30,6 +31,8 @@ export interface ParsedBlock {
   type: SourceBlockType
   text: string
   label?: string
+  labelled?: Paragraph['labelled']
+  caption?: string
   calloutKind?: string | null
   calloutLabel?: string | null
   pageStart?: number | null
@@ -62,6 +65,8 @@ interface LaidOutSection extends ParsedSection {
   charCount: number
 }
 
+const blockChars = (b: PreparedBlock) => promptChars({ ...b, section: b.sectionKey })
+
 function pack(units: Array<string>, splitLong?: (unit: string) => Array<string>): Array<string> {
   const pieces: Array<string> = []
   let current = ''
@@ -92,9 +97,10 @@ function splitBlock(type: SourceBlockType, raw: string): Array<string> {
 function prepareBlocks(blocks: Array<ParsedBlock>): Array<PreparedBlock> {
   const out: Array<PreparedBlock> = []
   for (const block of blocks) {
-    const pieces = splitBlock(block.type, block.text)
+    // A labelled block stays whole: its labels name parts of its text.
+    const pieces = block.labelled ? [block.text] : splitBlock(block.type, block.text)
     const length = pieces.reduce((n, p) => n + p.length, 0)
-    if (length === 0 || (length < MIN_BLOCK_CHARS && block.type !== 'equation')) { continue }
+    if (length === 0 || (length < MIN_BLOCK_CHARS && block.type !== 'equation' && !block.labelled)) { continue }
     pieces.forEach((text, i) => {
       out.push({ ...block, text, blockId: i === 0 ? block.id : `${block.id}~${i + 1}`, ordinal: out.length })
     })
@@ -125,7 +131,7 @@ function layoutSections(sections: Array<ParsedSection>, blocks: Array<PreparedBl
     if (!s) { throw new Error(`Block ${b.id} names unknown section ${b.sectionKey}`) }
     s.firstBlockOrdinal = Math.min(s.firstBlockOrdinal, b.ordinal)
     s.lastBlockOrdinal = Math.max(s.lastBlockOrdinal, b.ordinal)
-    s.charCount += b.text.length
+    s.charCount += blockChars(b)
   }
   const ownLast = new Map(laidOut.map((s) => [s.key, s.lastBlockOrdinal]))
   for (const s of laidOut.toReversed()) {
@@ -175,7 +181,7 @@ export function indexSource(parsed: ParsedSource): string {
       title: parsed.title,
       contentVersion: parsed.contentVersion,
       searchVersion: SEARCH_TEXT_VERSION,
-      charCount: blocks.reduce((n, b) => n + b.text.length, 0),
+      charCount: blocks.reduce((n, b) => n + blockChars(b), 0),
       blockCount: blocks.length,
       pageCount: parsed.pageCount,
       indexedAt: at,
@@ -229,12 +235,14 @@ export function indexSource(parsed: ParsedSource): string {
             calloutLabel: b.calloutLabel ?? null,
             label: b.label ?? '',
             text: b.text,
-            searchText: searchText(b.text, b.label),
-            mathTerms: mathTerms(b.text),
+            labelled: b.labelled ?? null,
+            caption: b.caption ?? null,
+            searchText: searchText(promptText(b), b.label),
+            mathTerms: mathTerms(promptText(b)),
             heading: sectionRow(b.sectionKey).path,
             pageStart: b.pageStart ?? null,
             pageEnd: b.pageEnd ?? null,
-            charCount: b.text.length,
+            charCount: blockChars(b),
           })),
         )
         .run()
@@ -247,17 +255,17 @@ export function indexSource(parsed: ParsedSource): string {
  * Sections and blocks from the paragraphs articleParagraphs() finds, the same ones a judge
  * Source holds. Each run of paragraphs under one heading becomes a top-level section.
  */
-function htmlSource(html: string, doc: Omit<ParsedSource, 'sections' | 'blocks'>): ParsedSource {
+function htmlSource(paragraphs: Array<Paragraph>, doc: Omit<ParsedSource, 'sections' | 'blocks'>): ParsedSource {
   const sections: Array<ParsedSection> = []
   const blocks: Array<ParsedBlock> = []
-  const seen = new Set<string>()
-  for (const p of articleParagraphs(html)) {
-    if (seen.has(p.id)) { continue }
-    seen.add(p.id)
-    if (sections.at(-1)?.title !== p.section) {
-      sections.push({ key: `s${sections.length}`, parentKey: null, title: p.section })
+  const uses = new Map<string, number>()
+  for (const { id, section, ...printed } of paragraphs) {
+    const use = (uses.get(id) ?? 0) + 1
+    uses.set(id, use)
+    if (sections.at(-1)?.title !== section) {
+      sections.push({ key: `s${sections.length}`, parentKey: null, title: section })
     }
-    blocks.push({ id: p.id, sectionKey: `s${sections.length - 1}`, type: 'paragraph', text: p.text })
+    blocks.push({ ...printed, id: use === 1 ? id : `${id}@${use}`, sectionKey: `s${sections.length - 1}`, type: 'paragraph' })
   }
   return { ...doc, sections, blocks }
 }
@@ -332,23 +340,32 @@ export function ensureWebSourceIndexed(webSourceId: string, structured?: { ir: S
     const indexed = db.select().from(sourceDocs).where(eq(sourceDocs.refKey, doc.refKey)).get()
     if (indexed?.contentVersion === contentVersion && indexed.searchVersion === SEARCH_TEXT_VERSION) { return indexed.id }
   }
-  return indexSource(htmlSource(row.html, doc))
+  const paragraphs = articleParagraphs(row.html)
+  // A Note can point at a PDF's section, and indexSource never replaces such a section.
+  const contentVersion = kind === 'pdf' ? doc.contentVersion : extractionVersion(row.contentHash, paragraphs)
+  return indexSource(htmlSource(paragraphs, { ...doc, contentVersion }))
+}
+
+/** Changes when the page changes or when articleParagraphs() reads the same page differently. */
+function extractionVersion(pageVersion: string, paragraphs: Array<Paragraph>): string {
+  return `${pageVersion}+${createHash('sha256').update(JSON.stringify(paragraphs)).digest('hex').slice(0, 16)}`
 }
 
 /** Indexes a Wikipedia article, fetching it if it is not cached. Returns null when Wikipedia has no such article. */
 export async function ensureWikipediaIndexed(title: string): Promise<string | null> {
   const article = await getArticle(title)
   if (!article) { return null }
+  const paragraphs = articleParagraphs(article.html)
+  const pageVersion = article.revision === null
+    ? `sha256:${createHash('sha256').update(article.html).digest('hex')}`
+    : String(article.revision)
   return indexSource(
-    htmlSource(article.html, {
+    htmlSource(paragraphs, {
       kind: 'wikipedia',
       refKey: `wikipedia:${article.title}`,
       webSourceId: null,
       title: article.title,
-      contentVersion:
-        article.revision === null
-          ? `sha256:${createHash('sha256').update(article.html).digest('hex')}`
-          : String(article.revision),
+      contentVersion: extractionVersion(pageVersion, paragraphs),
       pageCount: null,
     }),
   )

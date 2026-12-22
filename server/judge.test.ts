@@ -11,6 +11,7 @@ const { JUDGE_MODEL, SYSTEM_PROMPT, judgeAgainst, judgePrompt, loadSources, loca
 const { db } = await import('./db.ts')
 const { articles, webSources } = await import('./schema.ts')
 const { articleParagraphs } = await import('./articleText.ts')
+const { parseArticleMetadata } = await import('./sourceClaims.ts')
 const { loadWebSource } = await import('./webSources.ts')
 const { toSafeWebUrl } = await import('../shared/webUrl.ts')
 
@@ -65,6 +66,81 @@ await test('a Wikipedia Source Passage keeps its four keys; a Web Source passage
   })
   const web: Source = { title: 'Raft explained', revision: null, webSourceId: 'ws-1', contentHash: 'h', paragraphs: [{ id: 'lgp-1', section: 'Introduction', text: 'Raft has terms.' }] }
   assert.equal(locatePassage('lgp-1', 'Raft has terms.', [raft, web])?.webSourceId, 'ws-1')
+})
+
+const http: Source = {
+  title: 'HTTP',
+  revision: 9,
+  paragraphs: [
+    { id: 'mwP', section: 'Method', text: 'HTTP defines methods to indicate the desired action.' },
+    { id: 'mwDl', section: 'Method', text: 'The request is for a representation of a resource.', labelled: [{ label: 'GET: ', text: 'The request is for a representation of a resource.' }] },
+    { id: 'mwDl', section: 'Method', text: 'The request is like a GET except that no body is returned.', labelled: [{ label: 'HEAD: ', text: 'The request is like a GET except that no body is returned.' }] },
+    {
+      id: 'mwGet',
+      section: 'Method',
+      caption: 'Properties of request methods',
+      text: 'GET Yes Yes',
+      labelled: [{ label: 'Method: ', text: 'GET' }, { label: 'RFC: RFC 9110', text: '' }, { label: 'Safe: ', text: 'Yes' }, { label: 'Idempotent: ', text: 'Yes' }],
+    },
+  ],
+}
+
+await test('a definition and a table row are printed with their labels, a paragraph as before', () => {
+  assert.equal(
+    judgePrompt('GET is safe.', 'Context.', [http]),
+    `Context.
+
+<statement>
+GET is safe.
+</statement>
+
+<article title="HTTP">
+## Method
+[mwP] HTTP defines methods to indicate the desired action.
+[mwDl] GET: The request is for a representation of a resource.
+[mwDl] HEAD: The request is like a GET except that no body is returned.
+Table: Properties of request methods
+[mwGet] Method: GET | RFC: RFC 9110 | Safe: Yes | Idempotent: Yes
+</article>`,
+  )
+})
+
+await test('locatePassage stores only article text for a quote that carries prompt labels', () => {
+  assert.equal(locatePassage('mwDl', 'GET: The request is for a representation of a resource.', [http])?.quote, 'The request is for a representation of a resource.')
+  assert.deepEqual(locatePassage('mwGet', 'Method: GET | RFC: RFC 9110 | Safe: Yes', [http]), {
+    articleTitle: 'HTTP',
+    sectionTitle: 'Method',
+    paragraphId: 'mwGet',
+    quote: 'GET Yes',
+  })
+  assert.equal(locatePassage('mwGet', 'Safe: Yes | Idempotent: Yes', [http])?.quote, 'Yes Yes')
+  assert.equal(locatePassage('mwGet', 'RFC: RFC 9110', [http]), null, 'a cell carried down from another row is not this row’s text')
+})
+
+await test('locatePassage checks every paragraph that shares the named id, then any paragraph', () => {
+  assert.equal(locatePassage('mwDl', 'no body is returned', [raft, http])?.paragraphId, 'mwDl')
+  assert.equal(locatePassage('mwP', 'HEAD: The request is like a GET', [http])?.paragraphId, 'mwDl')
+  assert.equal(locatePassage('mwDl', 'The request is for a cup of tea.', [http]), null)
+})
+
+await test('locatePassage names the cell a one-cell quote lies in, so the reader highlights that cell', () => {
+  const html = `<section><h2>Method</h2><table class="wikitable" id="tbl">
+    <tr><th>Method</th><th>Request has payload body</th><th>Response has payload body</th><th>Cacheable</th></tr>
+    <tr id="post"><th scope="row" id="post-m">POST</th><td id="post-req">Yes</td><td id="post-res">Yes</td><td id="post-cache">Yes</td></tr>
+    <tr id="put"><th scope="row" id="put-m">PUT</th><td id="put-req">Yes</td><td id="put-res">Yes</td><td id="put-cache">No</td></tr></table></section>`
+  const source: Source = { title: 'HTTP', revision: 9, paragraphs: articleParagraphs(html) }
+  assert.deepEqual(locatePassage('post', 'Cacheable: Yes', [source]), { articleTitle: 'HTTP', sectionTitle: 'Method', paragraphId: 'post-cache', quote: 'Yes' })
+  assert.equal(locatePassage('post', 'Response has payload body: Yes | Cacheable: Yes', [source])?.paragraphId, 'post', 'a quote across cells names the row')
+})
+
+await test('parseArticleMetadata reads the links of definitions and table rows that use their list\'s or table\'s id', () => {
+  const html = `<section><h2>Structure</h2>
+    <dl id="dl"><dt>Source port</dt><dd>Identifies the sender's <a rel="mw:WikiLink" href="./Port_(computer_networking)">port</a>.</dd></dl>
+    <table id="tbl"><tr><th>Layer</th><th>Function</th></tr>
+      <tr><td><a rel="mw:WikiLink" href="./Transport_layer">Transport</a></td><td>Reliable transmission of data segments between points on a network.</td></tr></table></section>`
+  const { paragraphLinks } = parseArticleMetadata(html, 'User Datagram Protocol')
+  assert.deepEqual(paragraphLinks.get('dl'), ['Port (computer networking)'])
+  assert.deepEqual(paragraphLinks.get('tbl'), ['Transport layer'])
 })
 
 const at = '2026-01-01T00:00:00.000Z'
@@ -144,6 +220,26 @@ await test('a Wikipedia article over 60,000 chars is judged on its lead plus the
   const result = await judgeAgainst(statement, 'ctx', [window], async (_system, schema) => schema.parse({ verdict: 'correct', passages: [{ paragraphId: 'mwP80', quote: FACT }] }))
   assert.deepEqual(result.sourcePassages, [{ articleTitle: 'Superconductivity', sectionTitle: 'Part 26', paragraphId: 'mwP80', quote: FACT }])
   assert.deepEqual(result.sources, [{ title: 'Superconductivity', revision: 9, window: 'section' }])
+})
+
+await test('a Wikipedia article over 60,000 chars keeps every definition of a list and its table labels', async () => {
+  const html = `${longHtml}<section><h2>Terminology</h2>
+    <dl id="mwDl"><dt>Incubation period</dt><dd>The time between infection and the first symptoms.</dd><dt>Latent period</dt><dd>The time between infection and becoming able to spread it.</dd></dl>
+    <table id="mwT"><caption>Stages of disease</caption><tr><th>Stage</th><th>Meaning</th></tr>
+      <tr id="mwR1"><td>Prodromal</td><td>Early symptoms appear before the full illness.</td></tr>
+      <tr id="mwR2"><td>Convalescent</td><td>The patient recovers and strength returns.</td></tr></table></section>`
+  db.insert(articles).values({ title: 'Morbidity', html, canonicalUrl: 'u', fetchedAt: at, revision: 12 }).run()
+  const statement = 'The latent period differs from the incubation period, and the convalescent stage is recovery.'
+  const [window] = await loadSources(['Morbidity'], [statement])
+  assert.deepEqual([window.window, window.revision], ['section', 12])
+  const terminology = articleParagraphs(html).filter((p) => p.section === 'Terminology')
+  assert.equal(terminology.length, 4)
+  assert.deepEqual(window.paragraphs.filter((p) => p.section === 'Terminology'), terminology)
+  const prompt = judgePrompt(statement, 'ctx', [window])
+  assert.ok(prompt.includes('[mwDl] Incubation period: The time between infection and the first symptoms.'))
+  assert.ok(prompt.includes('[mwDl] Latent period: The time between infection and becoming able to spread it.'))
+  assert.ok(prompt.includes('Table: Stages of disease\n[mwR1] Stage: Prodromal | Meaning: Early symptoms'))
+  assert.equal(locatePassage('mwDl', 'Latent period: The time between infection and becoming able to spread it.', [window])?.quote, 'The time between infection and becoming able to spread it.')
 })
 
 await test('a headingless Web Source over 60,000 chars keeps a late paragraph the statement matches', () => {

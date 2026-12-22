@@ -15,6 +15,34 @@ export const SKIPPED_SECTIONS: ReadonlySet<string> = new Set([
   'see also',
 ])
 
+export const LINE_START_TAGS: ReadonlyArray<string> = ['BR', 'DIV', 'LI', 'P', 'TD', 'TH']
+
+export const REMOVED_CLASSES: ReadonlyArray<ReadonlyArray<string>> = [
+  ['sidebar'],
+  ['navbox'],
+  ['vertical-navbox'],
+  ['navbox-styles'],
+  ['ambox'],
+  ['metadata'],
+  ['side-box'],
+  ['sistersitebox'],
+  ['shortdescription'],
+  ['mw-empty-elt'],
+  ['portalbox'],
+  ['noprint', 'portal'],
+]
+export const REMOVED_ROLE = 'navigation'
+export const REMOVED_SELECTORS: ReadonlyArray<string> = [
+  ...REMOVED_CLASSES.map((classes) => `.${classes.join('.')}`),
+  `[role="${REMOVED_ROLE}"]`,
+]
+
+export const IMAGE_TEXT_CELLS = 'td, th'
+
+export function isHiddenStyle(style: string | null | undefined): boolean {
+  return /(^|;)\s*display\s*:\s*none\s*(!important\s*)?(;|$)/i.test(style ?? '')
+}
+
 export function normalize(s: string): string {
   return s.replaceAll(/\s+/g, ' ').trim()
 }

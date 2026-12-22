@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
-import { normalize } from '../articleText.ts'
+import { z } from 'zod'
+import { normalize, promptChars } from '../articleText.ts'
 import type { Paragraph } from '../articleText.ts'
 import { db } from '../db.ts'
 import type { Source } from '../judge.ts'
@@ -14,6 +15,7 @@ const CANDIDATES_PER_QUERY = 50
 const WINDOW_HITS = 30
 const QUOTE_PHRASE_TOKENS = 8
 const QUOTE_CANDIDATES = 20
+const Labelled = z.array(z.object({ label: z.string(), text: z.string(), id: z.string().optional() }))
 /** The most a long document's lead section takes of a window, so search hits always have room. */
 const LEAD_CHARS = 12_000
 /** Section roles a reader shows as text: the same set pdfParagraphs keeps. */
@@ -29,6 +31,9 @@ export interface IndexedBlock {
   type: SourceBlockType
   label: string
   text: string
+  /** Paragraph.labelled as JSON. */
+  labelled: string | null
+  caption: string | null
   heading: string
   pageStart: number | null
   pageEnd: number | null
@@ -66,7 +71,7 @@ export interface SearchResult {
 }
 
 const BLOCK_COLUMNS = `b.id, b.doc_id AS docId, b.section_id AS sectionId, b.ordinal, b.block_id AS blockId, b.type,
-  b.label, b.text, b.heading, b.page_start AS pageStart, b.page_end AS pageEnd, b.char_count AS charCount`
+  b.label, b.text, b.labelled, b.caption, b.heading, b.page_start AS pageStart, b.page_end AS pageEnd, b.char_count AS charCount`
 
 /** A SQLite connection to the index. The MCP tools pass their own read-only one. */
 export type IndexConnection = Database.Database
@@ -345,7 +350,10 @@ export interface ObservedBlock {
 }
 
 /** `X~2` is the second piece of block `X`, split at index time. */
-export const baseBlockId = (blockId: string) => blockId.replace(/~\d+$/u, '')
+const wholeBlockId = (blockId: string) => blockId.replace(/~\d+$/u, '')
+
+/** The id of the page element a block comes from: `X@2` is the second block whose element is `X`. */
+export const baseBlockId = (blockId: string) => wholeBlockId(blockId).replace(/@\d+$/u, '')
 
 /**
  * Finds the block that holds a quote verbatim: first the named block in `observed` (blocks the
@@ -362,10 +370,11 @@ export function validateQuote(
   const quote = normalize(rawQuote)
   if (!quote) { return null }
   const base = baseBlockId(blockId)
-  for (const seen of [observed?.get(blockId), observed?.get(base)]) {
+  const whole = wholeBlockId(blockId)
+  for (const seen of [observed?.get(blockId), observed?.get(whole)]) {
     if (seen?.text.includes(quote)) { return { blockId: base, quote, heading: seen.heading } }
   }
-  const pieces = joinedPieces(docId, base)
+  const pieces = joinedPieces(docId, whole)
   if (pieces.length > 0 && pieces.map((p) => p.text).join(' ').includes(quote)) {
     return { blockId: base, quote, heading: pieces[0].heading }
   }
@@ -385,7 +394,7 @@ export function validateQuote(
   for (const c of candidates) {
     const id = baseBlockId(c.blockId)
     if (c.text.includes(quote)) { return { blockId: id, quote, heading: c.heading } }
-    const joined = joinedPieces(docId, id)
+    const joined = joinedPieces(docId, wholeBlockId(c.blockId))
     if (joined.length > 1 && joined.map((p) => p.text).join(' ').includes(quote)) { return { blockId: id, quote, heading: c.heading } }
   }
   return null
@@ -446,7 +455,7 @@ export function indexedDoc(docId: string): IndexedDoc | null {
   if (!doc) { return null }
   const identity: IndexedDoc = {
     title: doc.title,
-    revision: doc.kind === 'wikipedia' && /^\d+$/u.test(doc.contentVersion) ? Number(doc.contentVersion) : null,
+    revision: doc.kind === 'wikipedia' && /^\d+(\+|$)/u.test(doc.contentVersion) ? Number.parseInt(doc.contentVersion, 10) : null,
     kind: doc.kind,
     charCount: doc.charCount,
   }
@@ -474,20 +483,23 @@ export function paragraphsOf(blocks: Array<IndexedBlock>): Array<Paragraph> {
   const out: Array<Paragraph> = []
   let previous: IndexedBlock | undefined
   for (const b of blocks) {
-    const base = baseBlockId(b.blockId)
-    const continues = previous && base !== b.blockId && base === baseBlockId(previous.blockId) && b.ordinal === previous.ordinal + 1
+    const whole = wholeBlockId(b.blockId)
+    const continues = previous && whole !== b.blockId && whole === wholeBlockId(previous.blockId) && b.ordinal === previous.ordinal + 1
     const last = out.at(-1)
     if (continues && last) {
       last.text = `${last.text} ${b.text}`
     } else {
-      out.push({ id: base, section: b.heading, text: b.text })
+      const paragraph: Paragraph = { id: baseBlockId(b.blockId), section: b.heading, text: b.text }
+      if (b.labelled) { paragraph.labelled = Labelled.parse(JSON.parse(b.labelled)) }
+      if (b.caption) { paragraph.caption = b.caption }
+      out.push(paragraph)
     }
     previous = b
   }
   return out
 }
 
-const charsOf = (paragraphs: Array<Paragraph>) => paragraphs.reduce((n, p) => n + p.text.length, 0)
+const charsOf = (paragraphs: Array<Paragraph>) => paragraphs.reduce((n, p) => n + promptChars(p), 0)
 
 function sourceOf(doc: IndexedDoc, paragraphs: Array<Paragraph>): Source {
   const { kind: _kind, charCount: _charCount, ...identity } = doc

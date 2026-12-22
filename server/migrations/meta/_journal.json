@@ -176,6 +176,13 @@
       "when": 1797893822783,
       "tag": "0024_pdf_block_geometry",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797968564870,
+      "tag": "0025_paragraph_labels",
+      "breakpoints": true
     }
   ]
 }
