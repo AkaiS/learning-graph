@@ -297,26 +297,29 @@ async function indexedPdf(topic: string) {
   return { webSourceId: source.id, docId: doc.id, sectionId: section.id }
 }
 
-await test('POST /nodes/:id/questions saves the Source and section a PDF Question asks about', async () => {
+await test('POST /nodes/:id/questions saves the Source and the section of the block a PDF Question was asked at', async () => {
   const pbft = await indexedPdf('PBFT')
   const tendermint = await indexedPdf('Tendermint')
   const nodeId = 'node-consensus'
   db.insert(nodes).values({ id: nodeId, term: 'Consensus', x: 0, y: 0, createdAt: new Date().toISOString() }).run()
-  const ask = async (extra: { sourceDocId?: string; sourceSectionId?: number | string }) => {
+  const ask = async (extra: { webSourceId?: string; readingBlockId?: string | number }) => {
     const res = await postJson(`/nodes/${nodeId}/questions`, { text: 'Who replicates the log?', ...extra })
     const body = z.object({ id: z.optional(z.string()), error: z.optional(z.string()) }).parse(await res.json())
     const row = body.id ? db.select().from(questions).where(eq(questions.id, body.id)).get() : undefined
     return [res.status, row ? [row.sourceDocId, row.sourceSectionId] : body.error]
   }
 
-  assert.deepEqual(await ask({ sourceDocId: pbft.docId, sourceSectionId: pbft.sectionId }), [201, [pbft.docId, pbft.sectionId]])
-  assert.deepEqual(await ask({ sourceSectionId: pbft.sectionId }), [201, [pbft.docId, pbft.sectionId]])
-  assert.deepEqual(await ask({ sourceDocId: pbft.docId }), [201, [pbft.docId, null]])
+  const { webSourceId, docId, sectionId } = pbft
+  const readingBlockId = db.select().from(sourceBlocks).where(eq(sourceBlocks.sectionId, sectionId)).get()?.blockId
+  const foreignBlockId = db.select().from(sourceBlocks).where(eq(sourceBlocks.docId, tendermint.docId)).all().find((b) => b.text.includes('Tendermint'))?.blockId
+  assert.ok(readingBlockId && foreignBlockId)
+  assert.deepEqual(await ask({ webSourceId, readingBlockId }), [201, [docId, sectionId]])
+  assert.deepEqual(await ask({ webSourceId }), [201, [docId, null]])
+  assert.deepEqual(await ask({ webSourceId, readingBlockId: foreignBlockId }), [201, [docId, null]])
   assert.deepEqual(await ask({}), [201, [null, null]])
-  assert.deepEqual(await ask({ sourceDocId: 'missing' }), [404, 'Source not found'])
-  assert.deepEqual(await ask({ sourceSectionId: 999_999 }), [404, 'Source section not found'])
-  assert.deepEqual(await ask({ sourceDocId: tendermint.docId, sourceSectionId: pbft.sectionId }), [400, 'sourceSectionId is not a section of sourceDocId'])
-  assert.deepEqual(await ask({ sourceSectionId: 'two' }), [400, 'sourceSectionId must be a positive integer'])
+  assert.deepEqual(await ask({ webSourceId: 'missing', readingBlockId }), [404, 'Web source not found'])
+  assert.deepEqual(await ask({ readingBlockId }), [400, 'A reading position needs a web source'])
+  assert.deepEqual(await ask({ webSourceId, readingBlockId: 2 }), [400, 'readingBlockId must be a block id'])
 })
 
 await test('POST /notes saves the reading position a PDF Note was written at', async () => {

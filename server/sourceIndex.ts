@@ -18,6 +18,7 @@ export type { OutlineArgs, ReadArgs, SearchArgs, SourceTools } from './sourceInd
 export {
   anchorSection,
   baseBlockId,
+  blockSectionId,
   indexedDoc,
   indexedPassage,
   INLINE_BUDGET_CHARS,

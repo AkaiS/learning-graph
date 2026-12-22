@@ -144,8 +144,8 @@ export const api = {
     kind: EntryKind,
     nodeId: string,
     text: string,
-    domainId?: string | null,
-  ) => request(NodeEntry, `/nodes/${nodeId}/${kind}`, json('POST', { text, domainId })),
+    extra: { domainId?: string | null; webSourceId?: string | null; readingBlockId?: string | null } = {},
+  ) => request(NodeEntry, `/nodes/${nodeId}/${kind}`, json('POST', { text, ...extra })),
   deleteEntry: (kind: EntryKind, id: string) => send(`/${kind}/${id}`, { method: 'DELETE' }),
   listPrerequisites: () => request(z.array(Prerequisite), '/prerequisites'),
   suggestPrerequisites: () =>
@@ -182,8 +182,13 @@ export const api = {
   deleteWebSource: (id: string, withNotes = false) =>
     send(`/web-sources/${id}${withNotes ? '?withNotes=1' : ''}`, { method: 'DELETE' }),
   listWebSourceNotes: (id: string) => request(z.array(NodeEntry), `/web-sources/${id}/notes`),
-  createNote: (text: string, webSourceId: string | null, nodeIds: Array<string>, domainId?: string | null) =>
-    request(NodeEntry, '/notes', json('POST', { text, webSourceId, nodeIds, domainId })),
+  createNote: (input: {
+    text: string
+    webSourceId: string
+    readingBlockId: string | null
+    nodeIds: Array<string>
+    domainId: string | null
+  }) => request(NodeEntry, '/notes', json('POST', input)),
   captureNote: (input: { url: string; previewId?: string; text: string; nodeIds: Array<string>; domainId?: string | null }) =>
     request(z.object({ source: WebSourceSummary, note: NodeEntry }), '/web-sources/capture-note', json('POST', input)),
   setNoteNodes: (noteId: string, nodeIds: Array<string>) =>

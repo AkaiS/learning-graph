@@ -6,7 +6,8 @@ import { errorMessage } from '../shared/errorMessage.ts'
 import { answerIndexedQuestion, answerQuestion } from './answer.ts'
 import { db } from './db.ts'
 import { toQuestionEntry } from './entries.ts'
-import { nodes, questions, sourceDocs, sourceSections } from './schema.ts'
+import { nodes, questions } from './schema.ts'
+import { blockSectionId, ensureWebSourceIndexed } from './sourceIndex.ts'
 import { nodeArticle } from './sources.ts'
 
 export const questionRoutes = new Hono()
@@ -16,40 +17,28 @@ const now = () => new Date().toISOString()
 type QuestionSource = { sourceDocId: string | null; sourceSectionId: number | null }
 type Failure = { error: string; status: 400 | 404 }
 
-const SECTION_ERROR = 'sourceSectionId must be a positive integer'
-const SOURCE_ERROR = 'sourceDocId must be a source id'
+function optionalId(error: string) {
+  return z.string({ error }).min(1, { error }).nullish().transform((id) => id ?? null)
+}
 
-const QuestionSourceBody = z.object({
-  sourceDocId: z
-    .string({ error: SOURCE_ERROR })
-    .min(1, { error: SOURCE_ERROR })
-    .nullish()
-    .transform((id) => id ?? null),
-  sourceSectionId: z
-    .int({ error: SECTION_ERROR })
-    .positive({ error: SECTION_ERROR })
-    .nullish()
-    .transform((id) => id ?? null),
-}) satisfies z.ZodType<QuestionSource>
+const ReadingPositionBody = z.object({
+  webSourceId: optionalId('webSourceId must be a web source id'),
+  readingBlockId: optionalId('readingBlockId must be a block id'),
+})
 
-/**
- * The indexed Source a Question asks about. A section alone names its Source; a section given
- * with a Source must be one of that Source's sections.
- */
+/** The indexed Source a Question asks about, and the section of the block the learner was reading. */
 function questionSource(body: unknown): QuestionSource | Failure {
-  const parsed = QuestionSourceBody.safeParse(body)
+  const parsed = ReadingPositionBody.safeParse(body)
   if (!parsed.success) { return { error: parsed.error.issues[0].message, status: 400 } }
-  const { sourceDocId, sourceSectionId } = parsed.data
-  if (sourceSectionId !== null) {
-    const section = db.select({ docId: sourceSections.docId }).from(sourceSections).where(eq(sourceSections.id, sourceSectionId)).get()
-    if (!section) { return { error: 'Source section not found', status: 404 } }
-    if (sourceDocId !== null && section.docId !== sourceDocId) { return { error: 'sourceSectionId is not a section of sourceDocId', status: 400 } }
-    return { sourceDocId: section.docId, sourceSectionId }
+  const { webSourceId, readingBlockId } = parsed.data
+  if (webSourceId === null) {
+    return readingBlockId === null
+      ? { sourceDocId: null, sourceSectionId: null }
+      : { error: 'A reading position needs a web source', status: 400 }
   }
-  if (sourceDocId !== null && !db.select({ id: sourceDocs.id }).from(sourceDocs).where(eq(sourceDocs.id, sourceDocId)).get()) {
-    return { error: 'Source not found', status: 404 }
-  }
-  return { sourceDocId, sourceSectionId: null }
+  const sourceDocId = ensureWebSourceIndexed(webSourceId)
+  if (!sourceDocId) { return { error: 'Web source not found', status: 404 } }
+  return { sourceDocId, sourceSectionId: readingBlockId === null ? null : blockSectionId(sourceDocId, readingBlockId) }
 }
 
 questionRoutes.get('/nodes/:id/questions', (c) => {

@@ -644,16 +644,23 @@ export function anchorSection(docId: string, anchor: SectionAnchor, sectionBudge
   return { path: section.path, full: blockChars(bodyBlocks(docId, section, readerSql(doc))) <= sectionBudgetChars }
 }
 
+function blockPosition(docId: string, blockId: string): { sectionId: number; ordinal: number } | undefined {
+  return sqlite()
+    .prepare<[string, string], { sectionId: number; ordinal: number }>(
+      'SELECT section_id AS sectionId, ordinal FROM source_blocks WHERE doc_id = ? AND block_id = ?',
+    )
+    .get(docId, blockId)
+}
+
+/** The source_sections id of a block, or null when the document has no such block. */
+export function blockSectionId(docId: string, blockId: string): number | null {
+  return blockPosition(docId, blockId)?.sectionId ?? null
+}
+
 /** The anchor section, and the ordinal of the block the learner was reading when it is known. */
 function resolveAnchor(docId: string, anchor: SectionAnchor): { section: SectionRow; at: number | null } | null {
   const { sectionId = null, page = null, readingBlockId } = anchor
-  const reading = readingBlockId
-    ? sqlite()
-        .prepare<[string, string], { sectionId: number; ordinal: number }>(
-          'SELECT section_id AS sectionId, ordinal FROM source_blocks WHERE doc_id = ? AND block_id = ?',
-        )
-        .get(docId, readingBlockId)
-    : undefined
+  const reading = readingBlockId ? blockPosition(docId, readingBlockId) : undefined
   const onPage =
     !reading && page !== null
       ? sqlite()
