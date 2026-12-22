@@ -1,10 +1,11 @@
 import { expect, loadRun, session } from '../scripts/lib.mjs'
-import { graph } from '../scripts/graph.mjs'
+import { graph, touch } from '../scripts/graph.mjs'
 
 const run = loadRun(process.argv[2])
 const s = await session(run, 'domains-phone', { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true })
 const { page, step } = s
 const g = graph(page)
+const fingers = await touch(page)
 
 const ALPHA = ['Qzxv Alpha', 'Qzxv Alpha one', 'Qzxv Alpha two']
 const BETA = ['Qzxv Beta', 'Qzxv Beta one', 'Qzxv Beta two', 'Qzxv Beta three']
@@ -105,8 +106,19 @@ try {
   expect((await practice.getByText(/Qzxv Beta/).count()) === 0, 'Practice lists no Beta item while Alpha is shown')
   await s.capture('practice-alpha')
 
-  step('Read screen: the drawer opens, and its Beta row switches the Domain')
+  step('Read screen: a swipe opens and closes the drawer; a tap opens it, and its Beta row switches the Domain')
   await openScreen('Read', 'reader')
+  const swipe = async (dy) => {
+    const b = await drawer.getByRole('button', { name: /^Domain: / }).boundingBox()
+    await fingers.pan(b.x + b.width / 2, b.y + b.height / 2, 0, dy)
+  }
+  await swipe(-120)
+  await drawer.getByRole('button', { name: 'Domain: Qzxv Alpha. Hide domains' }).waitFor()
+  await page.waitForTimeout(400)
+  await s.capture('drawer-swiped-open')
+  await swipe(120)
+  await drawer.getByRole('button', { name: 'Domain: Qzxv Alpha. Show domains' }).waitFor()
+  await page.waitForTimeout(400)
   await drawer.getByRole('button', { name: 'Domain: Qzxv Alpha. Show domains' }).tap()
   await drawer.getByRole('button', { name: 'Domain: Qzxv Alpha. Hide domains' }).waitFor()
   await page.waitForTimeout(400)
