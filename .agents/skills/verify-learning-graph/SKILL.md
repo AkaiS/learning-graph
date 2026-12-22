@@ -128,6 +128,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/edges.mjs RUN_DIR` | | yes |
 | `journeys/reader.mjs RUN_DIR` | | yes |
+| `journeys/reader-races.mjs RUN_DIR` | stubs article responses to control when each arrives; arranges nodes through the API | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |
 | `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
