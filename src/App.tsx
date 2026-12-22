@@ -2,7 +2,7 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { MessageSquareIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Domain, MatchingArticle, PracticeItem } from '@/api'
+import type { MatchingArticle } from '@/api'
 import { WebSourcesPage } from '@/components/WebSourcesPage'
 import { DomainMembership } from '@/components/Domains'
 import { AppBrand } from '@/components/AppBrand'
@@ -25,6 +25,7 @@ import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { SourceNotesPanel } from '@/components/SourceNotesPanel'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
 import { PhoneLayout } from '@/components/layouts/PhoneLayout'
+import { useActiveDomain } from '@/hooks/useActiveDomain'
 import { useAppRouter } from '@/hooks/useAppRouter'
 import { ConceptCatalogContext } from '@/hooks/useConceptCatalog'
 import { useGraphData } from '@/hooks/useGraphData'
@@ -32,7 +33,7 @@ import { noteSourceOf } from '@/hooks/useSourceNotes'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
-import { loadQuickNoteOpen, loadStoredDomain, saveQuickNoteOpen, saveStoredDomain } from '@/lib/persistence'
+import { loadQuickNoteOpen, saveQuickNoteOpen } from '@/lib/persistence'
 import { mergeRoute, readerSourceOf, showSavedPreview } from '@/lib/router'
 import type { BottomTab, ChallengeRef, HistoryMode, PhoneScreen } from '@/lib/router'
 import { confirmNodeDelete } from '@/lib/utils'
@@ -55,13 +56,11 @@ function Workspace() {
   const noteSource = noteSourceOf(readerSource)
   const sourceNotesOpen = route.sourceNotes && noteSource !== null
 
-  const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
   // The phone domain drawer's action slot; ReaderPane portals its Add/Note pill into it.
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
-  const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
   // The edge whose EdgeDefineSheet is open on the phone Graph screen.
   const [definingEdgeId, setDefiningEdgeId] = useState<string | null>(null)
@@ -92,11 +91,10 @@ function Workspace() {
     prevScreen.current = screen
   }, [screen])
 
-  const fallBackToFirstDomain = useCallback((ds: Array<Domain>) => {
-    setActiveDomainId((id) => (ds.some((d) => d.id === id) ? id : (ds[0]?.id ?? null)))
-  }, [])
-  const graph = useGraphData(fallBackToFirstDomain)
+  const graph = useGraphData()
   const { loaded, nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
+  const { domain, members, shownNodes, shownEdges, shownPractice, tidyRequest, chooseDomain, makeDomain, removeDomain } =
+    useActiveDomain(graph)
 
   useEffect(() => {
     if (!loaded) { return }
@@ -118,12 +116,6 @@ function Workspace() {
       )
     }
   }, [loaded, nodes, edges, selectedId, selectedEdgeId, challengeRef, navigate])
-
-  const chooseDomain = (id: string | null) => {
-    setActiveDomainId(id)
-    if (id) { setTidyRequest((prev) => (prev ?? 0) + 1) }
-    saveStoredDomain(id)
-  }
 
   const selectNode = useCallback(
     (id: string | null) => {
@@ -276,19 +268,6 @@ function Workspace() {
     })
   }
 
-  const domain = domains.find((d) => d.id === activeDomainId) ?? null
-  const members = domain ? new Set(domain.memberIds) : null
-  const shownNodes = members ? nodes.filter((n) => members.has(n.id)) : nodes
-  const shownEdges = members ? edges.filter((e) => members.has(e.sourceId) && members.has(e.targetId)) : edges
-  const edgeById = new Map(edges.map((e) => [e.id, e]))
-  const inDomain = (i: PracticeItem) => {
-    if (!members) { return true }
-    if (i.targetKind === 'node') { return members.has(i.targetId) }
-    const e = edgeById.get(i.targetId)
-    return !!e && members.has(e.sourceId) && members.has(e.targetId)
-  }
-  const shownPractice = practice && members ? { ...practice, items: practice.items.filter(inDomain) } : practice
-
   function showNode(id: string) {
     if (domain && !domain.memberIds.includes(id)) {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
@@ -300,17 +279,6 @@ function Workspace() {
       screen: 'graph',
     })
     setCenterRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }))
-  }
-
-  function makeDomain(centerId: string) {
-    graph.createDomain(centerId, (created) => chooseDomain(created.id))
-  }
-
-  function removeDomain(d: Domain) {
-    if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) { return }
-    graph.deleteDomain(d.id, (rest) => {
-      if (activeDomainId === d.id) { chooseDomain(rest[0]?.id ?? null) }
-    })
   }
 
   const selected = nodes.find((n) => n.id === selectedId) ?? null
@@ -488,17 +456,16 @@ function Workspace() {
     />
   )
 
-  const domainPicker = domains.length > 0 && (
-    <DomainPicker
-      domains={domains}
-      activeDomainId={domain?.id ?? null}
-      nodeCount={nodes.length}
-      selected={selected}
-      onSelectDomain={chooseDomain}
-      onMakeDomain={makeDomain}
-      onRemoveDomain={removeDomain}
-    />
-  )
+  const domainPickerProps = {
+    domains,
+    activeDomainId: domain?.id ?? null,
+    nodeCount: nodes.length,
+    selected,
+    onSelectDomain: chooseDomain,
+    onMakeDomain: makeDomain,
+    onRemoveDomain: removeDomain,
+  }
+  const domainPicker = domains.length > 0 && <DomainPicker {...domainPickerProps} />
 
   const graphPane = (
     <div ref={graphRef} className="h-full">
@@ -664,15 +631,7 @@ function Workspace() {
           <div className="@container flex h-12 items-center gap-1 px-2">
             <AppBrand />
             {domains.length > 0 ? (
-              <DomainHeaderPanel
-                domains={domains}
-                activeDomainId={domain?.id ?? null}
-                nodeCount={nodes.length}
-                selected={selected}
-                onSelectDomain={chooseDomain}
-                onMakeDomain={makeDomain}
-                onRemoveDomain={removeDomain}
-              />
+              <DomainHeaderPanel {...domainPickerProps} />
             ) : (
               <TitleSearch
                 pill
@@ -703,16 +662,7 @@ function Workspace() {
               {screen === 'graph' && graphSheet}
               {screen === 'reader' && !effectiveQuickNoteOpen && sourceNotesPanel}
               {screen === 'reader' && !sourceNotesPanel && !keyboardOpen && !effectiveQuickNoteOpen && (
-                <DomainDrawer
-                  domains={domains}
-                  activeDomainId={domain?.id ?? null}
-                  nodeCount={nodes.length}
-                  selected={selected}
-                  onSelectDomain={chooseDomain}
-                  onMakeDomain={makeDomain}
-                  onRemoveDomain={removeDomain}
-                  actionSlotRef={setDrawerSlot}
-                />
+                <DomainDrawer {...domainPickerProps} actionSlotRef={setDrawerSlot} />
               )}
             </>
           }
