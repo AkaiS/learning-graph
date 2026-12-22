@@ -2,9 +2,12 @@ name: Article extraction
 
 on:
   pull_request:
+  # A cache saved on main is the only one every PR can read.
+  push:
+    branches: [main]
 
 concurrency:
-  group: extraction-${{ github.event.pull_request.number }}
+  group: extraction-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -26,17 +29,25 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: pages
         with:
           path: data/extraction-pages
-          key: extraction-pages-${{ hashFiles('scripts/extraction/pages.json') }}
+          key: extraction-pages-${{ hashFiles('scripts/extraction/pages.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: extraction-pages-
       - name: Compare extraction before and after this PR
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           npm run test:extraction -- --base "$BASE" --full-report-url "$RUN_URL"
           cat data/extraction-report/full.md >> "$GITHUB_STEP_SUMMARY"
+      # Also after a failure, so a run that Wikipedia rate-limits leaves less for the next one.
+      - uses: actions/cache/save@v4
+        if: always() && steps.pages.outputs.cache-primary-key
+        with:
+          path: data/extraction-pages
+          key: ${{ steps.pages.outputs.cache-primary-key }}
       # A PR from a fork gets a read-only token, so its report is only on the run page.
       - name: Put the report on the PR
         if: github.event.pull_request.head.repo.full_name == github.repository

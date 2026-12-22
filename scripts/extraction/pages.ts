@@ -2,6 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 
+const PAUSE_MS = 1500
+const ATTEMPTS = 6
+const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
 const Pages = z.array(z.object({ title: z.string(), revision: z.number() }))
 export type Page = z.infer<typeof Pages>[number]
 
@@ -20,6 +24,7 @@ export async function downloadPages(pages: Array<Page>, dir: string): Promise<vo
     if (!body) { throw new Error(`${title} revision ${revision} has no <body>`) }
     fs.writeFileSync(`${file}.part`, body)
     fs.renameSync(`${file}.part`, file)
+    await sleep(PAUSE_MS)
   }
 }
 
@@ -28,7 +33,10 @@ async function fetchPage(url: string): Promise<string> {
     const res = await fetch(url, { headers: { 'User-Agent': 'extraction-test/0.1', Accept: 'text/html' } })
     if (res.ok) { return res.text() }
     const retry = res.status === 429 || res.status >= 500
-    if (!retry || attempt === 4) { throw new Error(`Wikipedia returned ${res.status} for ${url}`) }
-    await new Promise((resolve) => { setTimeout(resolve, attempt * 5000) })
+    if (!retry || attempt === ATTEMPTS) { throw new Error(`Wikipedia returned ${res.status} for ${url}`) }
+    const asked = Number(res.headers.get('retry-after')) || 0
+    const seconds = Math.min(120, Math.max(asked, 5 * 2 ** (attempt - 1)))
+    console.log(`Wikipedia returned ${res.status}. Trying again in ${seconds} s.`)
+    await sleep(seconds * 1000)
   }
 }
