@@ -78,6 +78,7 @@ try {
   await headerSwitcher('Qzxv Alpha').tap()
   await headerPanel.getByRole('button', { name: rowName('Qzxv Alpha', 3), exact: true }).waitFor()
   await headerPanel.getByRole('button', { name: rowName('All nodes', 7), exact: true }).waitFor()
+  await page.waitForTimeout(400)
   await s.capture('graph-panel-open')
   await headerPanel.getByRole('button', { name: rowName('Qzxv Beta', 4), exact: true }).tap()
   await headerPanel.waitFor({ state: 'detached' })
