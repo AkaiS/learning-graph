@@ -4,16 +4,17 @@ The Domain switcher shows one Domain's members in the graph. Choosing a Domain t
 
 ## Sub-features
 
-- Switching Domain tidies the graph around the Domain's center. Every path that chooses a Domain tidies: a row in the switcher, `Show` in the `Domains` dialog, `Make “…” a domain`, `Remove` of the shown Domain when another is left, and the reader's `In graph` when it switches Domain. Choosing `All nodes` does not tidy, and neither does the Domain restored on page load.
+- Switching Domain tidies the graph around the Domain's center. Every path that chooses a Domain tidies: a row in the switcher, `Show` in the `Domains` dialog, `Make “…” a domain`, `New domain from <term>` in the `Added to` toast, `Remove` of the shown Domain when another is left, and the reader's `In graph` or the toast's `View this concept` when it switches Domain. Choosing `All nodes` does not tidy, and neither does the Domain restored on page load.
 - `restore`: the chosen Domain is stored in localStorage (`learning-graph.domain`). After a reload with no stored Domain (or after `All nodes`), the app falls back to the first Domain when any exist.
 - `domain-center`: the center node is drawn bold with a thicker border.
 - `boundary`: a member whose cached article's sidebar names another series shows `↔ <series>` under its term.
 - `manage`: `Manage domains…` opens the `Domains` dialog. Each row reads `<name> (<count>)`, with `Show` (when it is not the shown Domain) and `Remove` (behind `window.confirm`). `Make “<term>” a domain` shows when a node is selected and is not already a center.
+- `membership`: `Node settings` lists every Domain as a chip titled `Add to <name>` or `Remove from <name>`; the chip of the node's own Domain is disabled when the node is its center.
 - A switch made in the `Prerequisites` view tidies when the user returns to `My edges`.
 
 ## How to get to it (user POV)
 
-- Desktop: the button `Domain: <name>` at the top left of the graph, before `New concept`. It appears once at least one Domain exists. It opens a popover (`role="dialog"`) whose rows are buttons named `<name> <count>`, then `All nodes <count>`, then `Manage domains…`.
+- Desktop: the button `Domain: <name>` at the top left of the graph, before `New concept`. It appears once at least one Domain exists; before that, create one with `Change` in the `Added to` toast. It opens a popover (`role="dialog"`) whose rows are buttons named `<name> <count>`, then `All nodes <count>`, then `Manage domains…`.
 - Phone, Graph and Practice screens: the button `Domain: <name>` in the top bar opens a `Domains` panel. Rows read `<name>` / `<n> concepts`.
 - Phone, Read screen: the drawer `region` named `Domain` at the bottom; its button reads `Domain: <name>. Show domains` (or `Hide domains`).
 

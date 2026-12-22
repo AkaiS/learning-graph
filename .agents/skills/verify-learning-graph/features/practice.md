@@ -1,11 +1,12 @@
 # Practice
 
-A node that has a note and is Marked Understood appears in the Practice list under `Ready for a challenge`. On desktop the list is in a popover opened by the `Practice` button at the right of the reader's top bar; on phone it is the `Practice` screen in the bottom bar. The same list holds the To do sections (`Define these connections`, `Write more about these`, `Revise these definitions`). The user answers a challenge from memory, Claude grades it against the node's Wikipedia article, and the node's Mastery Stage moves. A ts-fsrs FSRS-7 card on the node's `mastery` row (`server/mastery.ts`) sets the next review date: a pass rates `Good`, a fail rates `Again`. When that date passes, the node is listed under `Due for review`.
+A node that has a note and is Marked Understood appears in the Practice list under `Ready for a challenge`. So does an edge whose latest Judgment is `correct`. On desktop the list is in a popover opened by the `Practice` button at the right of the reader's top bar; on phone it is the `Practice` screen in the bottom bar. The same list holds the To do sections (`Define these connections`, `Write more about these`, `Revise these definitions`). The user answers a challenge from memory, Claude grades it against the node's Wikipedia article (for an edge, the articles of both its nodes), and the Mastery Stage moves. The list and its count hold only the shown Domain's items. A ts-fsrs FSRS-7 card on the node's `mastery` row (`server/mastery.ts`) sets the next review date: a pass rates `Good`, a fail rates `Again`. When that date passes, the node is listed under `Due for review`.
 
 ## Sub-features
 
-- `recall-fail` grades a wrong Recall answer `Not yet`. The stage stays `Untested`, Marked Understood is cleared, and the result reads `Stage: Untested. You can try again now.`
+- `recall-fail` grades a wrong Recall answer `Not yet`. The stage stays `Untested`, Marked Understood is cleared, and the result reads `Stage: Untested. You can try again now.` The node then moves to `Write more about these` until it is marked understood again.
 - `recall-pass` grades a right Recall answer `Passed`. The stage becomes `Recalled`, and the result reads `Stage: Untested → Recalled. Next review in N minutes|hours|days.`, the time until the card's `due_at`. Right after a failure FSRS-7 schedules minutes, not days.
+- `reader-hidden`: while a challenge is unanswered, the desktop reader is covered by `The reader is hidden while you answer a challenge.`
 - `review-date` keeps a passed node out of the queue until its `due_at`.
 - `due-review` and the `articulate` / `apply` modes need a due date in the past or a held stage (two passes at least 20 h apart, `streak >= 2`). The journey does not reach them; `server/mastery.test.ts` covers them.
 
@@ -29,7 +30,7 @@ Steps (`journeys/practice.mjs`):
 
 ## Gotchas
 
-- Each grade is a real Claude call (about 5 s each), plus Wikipedia fetches for the article. The note in the preconditions adds one background understanding check. A Qzxv node has no article, so it cannot be graded.
+- Each grade is a real Claude call (about 5 s each), plus Wikipedia fetches for the article. The preconditions add Source Claim extraction (from `POST /api/nodes` with an `articleTitle`) and one background understanding check. The journey does not challenge an edge. A Qzxv node has no article, so it cannot be graded.
 - The graph side of Practice (node colour per `NodeStatus`, the `Recalled` `StageBadge`) is checked without Claude by `journeys/graph-styles.mjs`. See [graph.md](./graph.md).
 - The grader decides pass or fail. A clearly wrong answer and a textbook answer keep the journey stable.
 - The card fields are only in SQLite. `GET /api/practice` returns `items`, `nodeStatus`, and `mastery[nodeId]` with `stage`, `held` and `dueAt`.

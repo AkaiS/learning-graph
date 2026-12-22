@@ -1,5 +1,6 @@
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
+import { storeJudgment } from '../scripts/webFixture.mjs'
 
 const TERM = 'Qzxv persist ai state'
 const NOTE = 'Initial note for gap check persistence.'
@@ -47,16 +48,10 @@ try {
       judgeStarted?.resolve()
       await judgeGate.promise
     }
+    // Stored, not only answered: the panel fetches the Notes again after each Judgment.
+    const noteId = new URL(route.request().url()).pathname.split('/').at(-2)
     await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        id: `j-${judgeCalls}`,
-        verdict: holdJudge ? 'partially_correct' : 'correct',
-        sourcePassages: [],
-        claim: NOTE,
-        createdAt: new Date().toISOString(),
-      }),
+      json: storeJudgment(run, { noteId, claim: NOTE, verdict: holdJudge ? 'partially_correct' : 'correct' }),
     })
   })
 

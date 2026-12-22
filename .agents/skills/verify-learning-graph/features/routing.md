@@ -1,14 +1,30 @@
 # URL routing and reload
 
-The URL holds the reading state (`src/lib/router.ts`): `?article=`, `node=`, `edge=`, `tab=` (`todo` or `practice`; left out for the default), `view=prerequisites`, and `challenge=node:<id>|edge:<id>` (which forces `tab=practice`). On phone the screen is the hash (`#read`, `#graph`, `#panel`); desktop URLs have no hash. Only a switch from one article to a different one pushes a history entry (and, on phone, opening a challenge); every other change uses `replaceState`. A reload restores the article (or the last one from `lg:lastArticle` when the URL has none), the reader scroll for that article, the graph viewport, open drafts, and whether the phone quick-note composer is open.
+The URL holds the reading state (`src/lib/router.ts`). On phone the screen is the hash (`#read`, `#graph`, `#panel`); desktop URLs have no hash.
+
+| Param | Meaning | Adds a history entry |
+| --- | --- | --- |
+| `article`, `src`, `preview` | The reader's article, Web Source or unsaved page. Only one is set. | On a switch from one to a different one; the first open replaces |
+| `sources=1` | `Saved articles` is open | On opening |
+| `notes=1` | `Notes on this page` is open (with `src` or `preview`) | On opening, phone only |
+| `mode=tutor` | The Tutor workspace, desktop only (see [tutor.md](./tutor.md)) | On entering and on leaving |
+| `challenge=node:<id>` or `edge:<id>` | The open challenge; forces `tab=practice` | On opening, phone only |
+| `verified` | The concept id whose cited quotes are painted, or `all` | No |
+| `node`, `edge` | The selection; an id that no longer exists is dropped | No |
+| `tab=practice` | Practice is open; left out for the default | No |
+| `view=prerequisites` | The `Prerequisites` graph view | No |
+| `write=notes` or `questions`, `entry=<id>` | The phone notes pager and its entry (with `node`) | No |
+
+A reload restores the article (or the last one from `lg:lastArticle` when the URL has no `article`, `src` or `preview`), the reader scroll for that article, the graph viewport, open drafts, and whether the phone quick-note composer is open.
 
 ## Sub-features
 
-- `article-history`: Back and Forward move between articles. Desktop takes the popped article and Practice state and keeps the current node and view: the Practice popover is open exactly when the URL has `tab=practice`, so Back and Forward close or reopen it. On phone, a change of article shows the reader. Phone screen and tab changes never add entries, so a phone Back from any screen goes to the previous article.
+- `article-history`: Back and Forward move between articles. Desktop takes the popped article and Practice state and keeps the current node and view: the Practice popover is open exactly when the URL has `tab=practice`, so Back and Forward close or reopen it. On phone, a change of article shows the reader. Phone screen and tab changes never add entries, so a phone Back from any screen goes to the previous article, unless `Saved articles`, `Notes on this page` or a challenge was opened since.
+- `sources-history`: opening `Saved articles` pushes an entry; Back closes it.
 - `challenge-history` (phone): opening a challenge pushes an entry; Back closes it.
 - `scroll-restore`: the reader's `scrollTop` is saved per article in `lg:articleScrolls` and restored only on a reload or Back/Forward; a followed link opens at the top.
-- `draft-restore`: drafts are kept under `lg:draft:<key>`: `quickNote` (phone reader composer), `nodePanel` (desktop, one draft for both Notes and Questions), `concept:<notes|questions>:<id>` (phone `ConceptSheet`).
-- `ui-restore`: `lg:ui:quickNoteOpen`, `lg:ui:quickNoteTarget`, `lg:ui:nodePanelTab` (desktop Notes/Questions), `lg:graphViewports` (per Domain and view), and `learning-graph.domain`.
+- `draft-restore`: drafts are kept under `lg:draft:<key>`: `quickNote` (phone reader composer), `nodePanel` (desktop, one draft for both Notes and Questions), `concept:<notes|questions>:<id>` (phone `ConceptSheet`), `edge:<id>` (an edge description), `challenge:<node|edge>:<id>` (a Practice answer). A draft in `Notes on this page` and the Tutor's reply are not kept.
+- `ui-restore`: `lg:ui:quickNoteOpen`, `lg:ui:quickNoteTarget`, `lg:ui:nodePanelTab` (desktop Notes/Questions), `lg:ui:verifiedHighlights`, `lg:ui:tutorLayout`, `lg:graphViewports` (per Domain and view), and `learning-graph.domain`.
 
 ## How to get to it (user POV)
 

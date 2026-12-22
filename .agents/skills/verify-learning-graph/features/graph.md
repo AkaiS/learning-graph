@@ -4,8 +4,8 @@ The right pane (the Graph screen on phone) draws concept nodes and edges. The us
 
 ## Sub-features
 
-- `add-placement`: a new node goes at the visible graph centre minus (75, 20) in flow units, or the nearest free spot on a 190 × 70 grid (`freeSpotNear` in `src/App.tsx`). The graph then centres on it at the current zoom, and the node is selected.
-- `fit-view`: on page load and on each view switch, every node is inside the pane.
+- `add-placement`: a new node goes at the visible graph centre minus (75, 20) in flow units, or the nearest free spot on a 190 × 70 grid (`freeSpotNear` in `shared/graphPlacement.ts`). The graph then centres on it at the current zoom, and the node is selected.
+- `fit-view`: on a page load with no saved viewport and on each view switch, every node is inside the pane. A page load with a saved viewport (`lg:graphViewports`) restores it instead.
 - `select-highlight`: a click (tap on phone) on a node gives it the focus ring, draws its edges lit (`rgb(59 130 246)`), and fades every other edge to opacity 0.15 with its label hidden.
 - `edge-select`: a click on an edge selects it. The selected edge is drawn in the chosen colour (`rgb(29 78 216)`), the node it was reached from keeps the focus ring, and the node at the other end gets the partner outline. A faded edge can be clicked too; that clears the anchor node.
 - `pane-deselect`: a click on the empty pane clears the selection. The panel shows `Select a node in the graph, or add one, to write notes and questions for it.`
@@ -13,11 +13,11 @@ The right pane (the Graph screen on phone) draws concept nodes and edges. The us
 - `pan-zoom`: `Zoom In`, `Zoom Out` and `Fit View` controls, the mouse wheel, and a drag on the empty pane. Minimum zoom 0.2 on desktop. On phone: one-finger pan and two-finger pinch, minimum zoom 0.05.
 - `pan-to-selection`: selecting an off-screen node from a panel (for example an EdgePanel endpoint button) pans it into view at the same zoom.
 - `show-node`: the reader's `In graph` button selects the node and centres the graph on it (see [reader.md](./reader.md)).
-- `open-node`: a double-click on a node looks up its Wikipedia article in the reader.
+- `open-node`: a double-click on a node opens its article in the reader, or looks one up when it has none. On desktop, one click on a node that has an article also opens it, unless a Web Source or a preview is open.
 - `key-delete`: Delete or Backspace on a focused node opens `Delete "<term>"? Its notes and edges are deleted too.` and deletes the node and its edges; on a selected edge it deletes the edge with no dialog.
-- `prerequisites-view`: confirmed prerequisites are drawn as arrows, each prerequisite in a row above what builds on it (`dagLayout`), learn-together pairs as dashed lines without an arrow, and user edges are hidden. Nodes with no prerequisite or learn-together pair stack in a column 160 px to the right of the hierarchy. The view is read-only and its layout is not saved; switching back to `My edges` draws the saved positions again.
+- `prerequisites-view`: confirmed prerequisites are drawn as arrows, each prerequisite in a row above what builds on it (`dagLayout`), learn-together pairs as dashed lines without an arrow, and user edges are hidden. Nodes with no prerequisite or learn-together pair stack in a column 160 px to the right of the hierarchy; when no pair exists at all, every node is in one row. The view is read-only and its layout is not saved; switching back to `My edges` draws the saved positions again.
 - `node-style`: `No notes` (`unexplained`) has a dashed border, `Has notes` (`explained`) a solid one, `Understood` a green-600 border on green-100, and `Gaps found` (`needs_work`) an amber-500 border on amber-100 (`STATUS` in `src/components/GraphPane.tsx`). No legend is drawn. A Domain center is bold with a 2 px border. A boundary member shows `↔ <series>`.
-- `stage-badge`: a node with a Mastery card shows a badge inside it, titled `Recalled: pass it again on a later day to hold it`, then `Recalled: passed on two different days` once held (`streak >= 2`).
+- `stage-badge`: a node whose stage is above `Untested` shows a badge inside it, titled `<Stage>: pass it again on a later day to hold it`, then `<Stage>: passed on two different days` once held (`streak >= 2`). `<Stage>` is `Recalled`, `Articulated` or `Applied`.
 - `keyboard`: Tab reaches graph nodes.
 
 ## How to get to it (user POV)
@@ -43,5 +43,5 @@ Preconditions are arranged through the API (`POST /api/nodes` with `x`, `y`; `PO
 - React Flow drops the first pointer-move step of a drag, and it auto-pans when a dragged node nears the pane edge. Drag toward the pane centre and compare the stored move with the drawn move, not with the pointer move.
 - Nodes have `role="group"` and no accessible name, so `getByRole` cannot find one by its term. The adapter filters nodes by exact text.
 - On phone a new node is centred on the pane as it was before the `New concept` row opened, so it sits about 26 px above the centre of the pane below the row. The bottom bar hides while the field has focus, which moves the centre too: blur the field before tapping `Add`. The added node then opens the `ConceptSheet`, which shrinks the pane.
-- Prerequisite rows are only read on page load, after `Find prerequisites`, and after a label change: reload after a SQLite insert.
+- Prerequisite rows are only read on page load, after a node is deleted, and after the automatic suggestion run: reload after a SQLite insert.
 - An edge's line is measured with `getPointAtLength` and `getScreenCTM` on its path; click its midpoint, not its bounding box centre.

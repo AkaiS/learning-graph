@@ -100,7 +100,7 @@ try {
   await checkScreen('graph', 'graph-node-selected')
 
   step('the ConceptSheet article button opens the article')
-  await page.getByTitle(`Open “${ARTICLE}” in the reader`).tap()
+  await page.getByRole('button', { name: `${ARTICLE}. Open “${ARTICLE}” in the reader` }).tap()
   await page.locator('article h1', { hasText: ARTICLE }).waitFor()
   await checkScreen('reader', 'read-from-graph')
 
@@ -132,7 +132,7 @@ try {
   step(`tap "${SOURCE}", then Write a note; Enter inserts a line break, Save note saves`)
   await node(SOURCE).tap()
   await page.getByRole('button', { name: 'Write a note' }).tap()
-  const composer = page.getByPlaceholder(`Write what you understand about ${SOURCE}…`)
+  const composer = page.getByPlaceholder('Write a note…')
   await composer.waitFor()
   await composer.tap()
   await page.keyboard.type(NOTE_LINES[0])
