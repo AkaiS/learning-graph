@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { api } from '@/api'
 import type { Article } from '@/api'
@@ -64,11 +64,11 @@ export function loadingLabel(source: ReaderSource): string {
   }
 }
 
-async function fetchArticle(source: ReaderSource): Promise<(Article & { previewId?: string }) | { savedAs: string }> {
+async function fetchArticle(source: ReaderSource): Promise<(Article & { previewId?: string }) | { savedAs: string; previewUrl: string }> {
   if (source.kind === 'wikipedia') { return api.getArticle(source.title) }
   if (source.kind === 'web') { return api.getWebSource(source.id) }
   const { source: saved } = await api.lookupWebSource(source.url)
-  if (saved) { return { savedAs: saved.id } }
+  if (saved) { return { savedAs: saved.id, previewUrl: source.url } }
   const p = await api.previewWebSource(source.url)
   return { previewId: p.previewId, title: p.title, html: p.html, canonicalUrl: p.url, fetchedAt: p.fetchedAt, revision: null, siteName: p.siteName }
 }
@@ -79,7 +79,7 @@ interface Options {
   scrollTarget: ReaderScrollTarget | null
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
-  onOpenWebSource: (id: string, mode?: HistoryMode) => void
+  onPreviewSaved: (previewUrl: string, webSourceId: string) => void
   phone: boolean
 }
 
@@ -89,7 +89,7 @@ export function useReaderArticle({
   scrollTarget,
   onNavigateArticle,
   onCanonicalArticle,
-  onOpenWebSource,
+  onPreviewSaved,
   phone,
 }: Options) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
@@ -157,6 +157,12 @@ export function useReaderArticle({
     return { kind: 'preview', url: sourceValue }
   }, [sourceKind, sourceValue])
 
+  // Only a new source or scroll target may restart a load. These read the latest props without
+  // making the load effect depend on them.
+  const currentNavKind = useEffectEvent(() => navKind)
+  const reportCanonicalArticle = useEffectEvent(onCanonicalArticle)
+  const reportPreviewSaved = useEffectEvent(onPreviewSaved)
+
   useEffect(() => {
     const current = stableSource
     const freshTarget =
@@ -188,6 +194,7 @@ export function useReaderArticle({
 
     flushScroll()
     const seq = ++fetchSeqRef.current
+    const startedBy = currentNavKind()
     const fragment = freshTarget?.fragment
     const highlight = freshTarget?.highlight
     if (freshTarget) { appliedTargetNonce.current = freshTarget.nonce }
@@ -198,19 +205,19 @@ export function useReaderArticle({
         const a = await fetchArticle(current)
         if (fetchSeqRef.current !== seq) { return }
         if ('savedAs' in a) {
-          onOpenWebSource(a.savedAs, 'replace')
+          reportPreviewSaved(a.previewUrl, a.savedAs)
           return
         }
         if (current.kind === 'preview' && a.previewId) { rememberShownPreview(current.url, a.previewId) }
         if (current.kind === 'wikipedia') {
           saveLastArticle(a.title)
           if (a.title !== current.title) {
-            onCanonicalArticle(a.title)
+            reportCanonicalArticle(a.title)
           }
         }
 
         const key = scrollKey(current, a)
-        const restoreTop = navKind === 'pop' || navKind === 'init' ? loadArticleScroll(key) : 0
+        const restoreTop = startedBy === 'pop' || startedBy === 'init' ? loadArticleScroll(key) : 0
         pendingScrollRef.current = { key, restoreTop, fragment, highlight }
         lastKnownScrollRef.current = { key, top: restoreTop }
         setLoadState({ status: 'loaded', requested: current, article: a })
@@ -219,7 +226,7 @@ export function useReaderArticle({
         setLoadState({ status: 'error', requested: current, error: errorMessage(error_) })
       }
     })()
-  }, [stableSource, navKind, scrollTarget, flushScroll, onCanonicalArticle, onOpenWebSource])
+  }, [stableSource, scrollTarget, flushScroll])
 
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
@@ -236,10 +243,12 @@ export function useReaderArticle({
   async function refresh() {
     if (!article || source?.kind !== 'wikipedia') { return }
     const before = article.revision
+    const seq = fetchSeqRef.current
     setRefreshing(true)
     setRefreshNote(null)
     try {
       const a = await api.getArticle(article.title, true)
+      if (fetchSeqRef.current !== seq) { return }
       const top = scrollRef.current?.scrollTop ?? 0
       setLoadState({ status: 'loaded', requested: { kind: 'wikipedia', title: a.title }, article: a })
       requestAnimationFrame(() => scrollRef.current?.scrollTo(0, top))
@@ -247,6 +256,7 @@ export function useReaderArticle({
         a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
       )
     } catch (error_) {
+      if (fetchSeqRef.current !== seq) { return }
       setRefreshNote(`Refresh failed: ${errorMessage(error_)}`)
     } finally {
       setRefreshing(false)
@@ -258,7 +268,7 @@ export function useReaderArticle({
     setSaving(true)
     setRefreshNote(null)
     try {
-      onOpenWebSource(await savePreview(source.url), 'replace')
+      onPreviewSaved(source.url, await savePreview(source.url))
     } catch (error_) {
       setRefreshNote(`Save failed: ${errorMessage(error_)}`)
     } finally {

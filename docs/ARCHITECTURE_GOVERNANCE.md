@@ -55,7 +55,7 @@ These are actual architectural invariants, not heuristics:
 
 Structural metrics are **tripwires**, not definitions of depth. Crossing a threshold means "stop and verify that this shape actually earns its complexity," not "shatter the file until the number drops." Once a case is reviewed and accepted, `scripts/arch-ratchet.json` holds it at its accepted level so any further growth triggers a fresh review.
 
-- `component-hook-entanglement`: Flags `.tsx` components under `src/` with more than 10 stateful hooks (`useState`, `useRef`, `useEffect`, `useLayoutEffect`, `useReducer`). Existing accepted hotspots are ratcheted at their current count so they cannot grow silently.
+- `component-hook-entanglement`: Flags components (`.tsx`) and hooks (`.ts`) under `src/` with more than 10 stateful hooks (`useState`, `useRef`, `useEffect`, `useLayoutEffect`, `useReducer`). Existing accepted hotspots are ratcheted at their current count so they cannot grow silently.
 - `no-cross-feature-internals`: Flags code outside a feature (`<Feature>.tsx` or `src/components/<feature>/`) reaching into another feature's subfolder. Promote shared state or helpers to `src/hooks/`, `src/lib/`, `src/components/ui/`, `src/components/layouts/`, or `shared/`.
 - `anti-shallow-module`: Flags feature submodules under `src/components/<feature>/` that look like tiny pass-through wrappers (< 25 non-blank lines, 0 stateful hooks, ≤ 1 export).
 

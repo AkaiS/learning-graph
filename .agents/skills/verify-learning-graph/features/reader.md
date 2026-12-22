@@ -34,6 +34,8 @@ Steps:
 
 Driven end to end by `journeys/reader.mjs` (search, open, `In graph` centring, internal link, Back/Forward, Refresh). The desktop `Node` button and its toast are not driven by `reader.mjs`; the phone `Add to graph` pill and toast are driven by `journeys/phone.mjs`.
 
+`journeys/reader-races.mjs` drives overlapping requests: selecting nodes while a linked section loads, and a Refresh that ends after the reader moved to another article.
+
 ## Gotchas
 
 - Clicking `Node` (or `Add to graph` on phone) creates a node with `articleTitle` set, which immediately starts Claude Source Claim extraction (`prefetchSourceClaims`) on `POST /api/nodes`. Drive `Node` only when the task is about that feature.

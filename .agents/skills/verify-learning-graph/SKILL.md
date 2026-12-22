@@ -128,6 +128,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/edges.mjs RUN_DIR` | | yes |
 | `journeys/reader.mjs RUN_DIR` | | yes |
+| `journeys/reader-races.mjs RUN_DIR` | stubs article responses to control when each arrives; arranges nodes through the API | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |
 | `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
@@ -141,6 +142,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/web-sources-desktop.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; judge stubbed | yes |
 | `journeys/web-sources-regressions.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; arranges nodes, a Domain and an edge through the API; judge stubbed; fails on any console error | yes |
 | `journeys/web-sources-phone.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; touch viewport; judge stubbed | yes |
+| `journeys/web-source-save-races.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; holds save responses; desktop and touch viewports; judge stubbed | yes |
 | `journeys/reading-position.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; uploads a generated PDF; desktop and touch viewports; judge and answer stubbed | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

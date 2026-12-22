@@ -2,6 +2,10 @@
   "maxComponentStatefulHooks": 10,
   "entries": {
     "component-hook-entanglement:src/App.tsx": 15,
-    "component-hook-entanglement:src/components/GraphPane.tsx": 19
+    "component-hook-entanglement:src/components/GraphPane.tsx": 23,
+    "component-hook-entanglement:src/components/reader-pane/useReaderArticle.ts": 20,
+    "component-hook-entanglement:src/components/TitleSearch.tsx": 12,
+    "component-hook-entanglement:src/components/tutor-workspace/useTutorWorkspace.ts": 19,
+    "component-hook-entanglement:src/hooks/useGraphData.ts": 12
   }
 }

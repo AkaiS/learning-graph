@@ -48,7 +48,8 @@ interface Props {
   onSelectNode: (id: string) => void
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
-  onOpenWebSource: (id: string, mode?: HistoryMode) => void
+  onOpenWebSource: (id: string) => void
+  onPreviewSaved: (previewUrl: string, webSourceId: string) => void
   onOpenSourcesList: () => void
   onPreviewUrl: (url: string) => void
   verified: string | null
@@ -77,6 +78,7 @@ export function ReaderPane({
   onNavigateArticle,
   onCanonicalArticle,
   onOpenWebSource,
+  onPreviewSaved,
   onOpenSourcesList,
   onPreviewUrl,
   verified: verifiedParam,
@@ -102,7 +104,7 @@ export function ReaderPane({
     save,
     openArticle,
     handleContentClick,
-  } = useReaderArticle({ source, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, onOpenWebSource, phone })
+  } = useReaderArticle({ source, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, onPreviewSaved, phone })
   const verified = useVerifiedHighlights({
     article,
     isPreview: source?.kind === 'preview',
@@ -125,7 +127,7 @@ export function ReaderPane({
     openComposer,
     proseTapHandlers,
     handleSaveSourceNote,
-  } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, (id) => onOpenWebSource(id, 'replace'))
+  } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, onPreviewSaved)
   const { added, setAdded, adding, addArticleNow } = useAddArticle({
     phone,
     mobile,

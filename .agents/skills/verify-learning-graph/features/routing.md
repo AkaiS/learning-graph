@@ -4,7 +4,7 @@ The URL holds the reading state (`src/lib/router.ts`): `?article=`, `node=`, `ed
 
 ## Sub-features
 
-- `article-history`: Back and Forward move between articles. Desktop takes only the popped article and keeps the current node, tab and view. On phone, a change of article shows the reader. Phone screen and tab changes never add entries, so a phone Back from any screen goes to the previous article.
+- `article-history`: Back and Forward move between articles. Desktop takes the popped article and Practice state and keeps the current node and view: the Practice popover is open exactly when the URL has `tab=practice`, so Back and Forward close or reopen it. On phone, a change of article shows the reader. Phone screen and tab changes never add entries, so a phone Back from any screen goes to the previous article.
 - `challenge-history` (phone): opening a challenge pushes an entry; Back closes it.
 - `scroll-restore`: the reader's `scrollTop` is saved per article in `lg:articleScrolls` and restored only on a reload or Back/Forward; a followed link opens at the top.
 - `draft-restore`: drafts are kept under `lg:draft:<key>`: `quickNote` (phone reader composer), `nodePanel` (desktop, one draft for both Notes and Questions), `concept:<notes|questions>:<id>` (phone `ConceptSheet`).
@@ -19,8 +19,8 @@ The URL holds the reading state (`src/lib/router.ts`): `?article=`, `node=`, `ed
 
 Journey: `journeys/reload-routing.mjs`, a desktop pass (1440×900) and a phone pass (412×915, touch).
 
-- Desktop: read `new URL(page.url()).searchParams` and check `hash === ''`. Open an article, scroll it, follow an internal link, select a node, write a draft in the node panel composer (`Write what you understand about <term> in your own words…`), and open `Practice` (it sets `tab=practice`; Escape closes the popover). Back restores the first article's scroll and keeps `node=` and `tab=practice`; reload keeps the second article, `tab=practice`, the node and the draft.
-- Phone: check `location.hash` and the `[data-phone-screen]` slot without `inert`. The reader pill reads `Add to graph` until the article has a node; the journey taps it, and the pill then reads `Add note`, which opens the quick-note composer (placeholder `Write what you understand about <name> in your own words…`, close with `Hide note composer`). A reload keeps the composer open with its draft. A tapped node opens the `ConceptSheet`; `Ask a question` shows the Questions draft. After a reload the sheet comes back in its overview, and `Ask a question` shows the kept draft.
+- Desktop: read `new URL(page.url()).searchParams` and check `hash === ''`. Open an article, scroll it, follow an internal link, select a node, write a draft in the node panel composer (`Write what you understand about <term> in your own words…`), and open `Practice` (it sets `tab=practice`; Escape closes the popover and clears `tab=`). With the popover open again, Back restores the first article's scroll, keeps `node=` and closes the popover; Forward reopens it; reload keeps the second article, the open popover, the node and the draft.
+- Phone: check `location.hash` and the `[data-phone-screen]` slot without `inert`. The reader pill reads `Add to graph` until the article has a node; the journey taps it, and the pill then reads `Add note`, which opens the quick-note composer (placeholder `Write what you understand about <name> in your own words…`, close with `Hide note composer`). A reload keeps the composer open with its draft. A tapped node opens the `ConceptSheet`; `Ask a question` shows the Questions draft. The URL then carries `write=questions` (`write=notes` for a note), so a reload brings the sheet back on the question composer with the kept draft; `Back to concept` returns to the overview and removes `write=`.
 - Use `page.reload()`, `page.goBack()` and `page.goForward()`.
 
 ## Gotchas

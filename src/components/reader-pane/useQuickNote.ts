@@ -17,7 +17,7 @@ export function useQuickNote(
   composerOpen: boolean,
   activeDomainId: string | null,
   noteSource: NoteSource | null,
-  onSourceSaved: (webSourceId: string) => void,
+  onPreviewSaved: (previewUrl: string, webSourceId: string) => void,
 ) {
   const [quickDraft, setQuickDraft] = useState(() => loadDraft(QUICK_NOTE_DRAFT_KEY))
   const [quickSaving, setQuickSaving] = useState(false)
@@ -90,7 +90,7 @@ export function useQuickNote(
       setQuickDraft('')
       mobile.onComposerOpenChange(false)
       showQuickStatus(noteSource.kind === 'unsaved' ? 'Page saved · Note checking…' : 'Note saved · Checking…')
-      if (noteSource.kind === 'unsaved') { onSourceSaved(webSourceId) }
+      if (noteSource.kind === 'unsaved') { onPreviewSaved(noteSource.previewUrl, webSourceId) }
     } catch (error_) {
       setQuickError(errorMessage(error_))
     } finally {

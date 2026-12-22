@@ -48,6 +48,41 @@ void test('catches God components by stateful hook entanglement while allowing l
   assert.equal(violations[0].value, 12)
 })
 
+function hookFile(count: number): string {
+  const hooks = Array.from({ length: count }, (_, i) => `  const [s${i}] = useState(${i})`).join('\n')
+  return `import { useState } from 'react'\nexport function useGod() {\n${hooks}\n}`
+}
+
+void test('applies the stateful hook limit to .ts hooks under src/, not only .tsx components', () => {
+  const violations = evaluateFitness([
+    analyzeSource(ROOT, 'src/components/reader-pane/useGod.ts', hookFile(11)),
+    analyzeSource(ROOT, 'src/hooks/useAtLimit.ts', hookFile(10)),
+  ], 10)
+  assert.deepEqual(violations.map((v) => [v.rule, v.file, v.value]), [
+    ['component-hook-entanglement', 'src/components/reader-pane/useGod.ts', 11],
+  ])
+})
+
+void test('counts stateful hooks whose type argument is nested, and skips imports and declarations', () => {
+  const file = analyzeSource(
+    ROOT,
+    'src/hooks/useTyped.ts',
+    [
+      "import { useEffect, useRef, useState } from 'react'",
+      'export function useTyped() {',
+      '  const [plain] = useState(0)',
+      '  const [flat] = useState<string | null>(null)',
+      '  const [nested] = useState<Array<Map<string, number>>>([])',
+      '  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)',
+      '  const [callback] = useState<(id: string) => void>(() => {})',
+      '  React.useEffect(() => {})',
+      '}',
+      'function useReducer<T>(value: T) { return value }',
+    ].join('\n'),
+  )
+  assert.deepEqual(file.hookCounts, { useState: 4, useRef: 1, useEffect: 1 })
+})
+
 void test('catches Goodhart shallow wrapper files inside feature directories', () => {
   const shallow = analyzeSource(
     ROOT,

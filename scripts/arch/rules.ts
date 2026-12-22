@@ -190,13 +190,13 @@ export function evaluateFitness(
       })
     }
 
-    if (file.isComponent && file.statefulHooks > maxComponentStatefulHooks) {
+    if (file.path.startsWith('src/') && file.statefulHooks > maxComponentStatefulHooks) {
       violations.push({
         rule: 'component-hook-entanglement',
         hard: false,
         file: file.path,
         key: `component-hook-entanglement:${file.path}`,
-        detail: `${file.statefulHooks} stateful hooks (limit ${maxComponentStatefulHooks}): extract deep domain hooks/modules instead of growing a God component`,
+        detail: `${file.statefulHooks} stateful hooks (limit ${maxComponentStatefulHooks}): split independent state into deep modules instead of growing a God component or hook`,
         value: file.statefulHooks,
       })
     }
