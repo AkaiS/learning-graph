@@ -142,6 +142,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/web-sources-desktop.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; judge stubbed | yes |
 | `journeys/web-sources-regressions.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; arranges nodes, a Domain and an edge through the API; judge stubbed; fails on any console error | yes |
 | `journeys/web-sources-phone.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; touch viewport; judge stubbed | yes |
+| `journeys/web-source-save-races.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; holds save responses; desktop and touch viewports; judge stubbed | yes |
 | `journeys/reading-position.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; uploads a generated PDF; desktop and touch viewports; judge and answer stubbed | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.

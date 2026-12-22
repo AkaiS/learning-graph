@@ -64,11 +64,11 @@ export function loadingLabel(source: ReaderSource): string {
   }
 }
 
-async function fetchArticle(source: ReaderSource): Promise<(Article & { previewId?: string }) | { savedAs: string }> {
+async function fetchArticle(source: ReaderSource): Promise<(Article & { previewId?: string }) | { savedAs: string; previewUrl: string }> {
   if (source.kind === 'wikipedia') { return api.getArticle(source.title) }
   if (source.kind === 'web') { return api.getWebSource(source.id) }
   const { source: saved } = await api.lookupWebSource(source.url)
-  if (saved) { return { savedAs: saved.id } }
+  if (saved) { return { savedAs: saved.id, previewUrl: source.url } }
   const p = await api.previewWebSource(source.url)
   return { previewId: p.previewId, title: p.title, html: p.html, canonicalUrl: p.url, fetchedAt: p.fetchedAt, revision: null, siteName: p.siteName }
 }
@@ -79,7 +79,7 @@ interface Options {
   scrollTarget: ReaderScrollTarget | null
   onNavigateArticle: (title: string, opts?: { fragment?: string; mode?: HistoryMode }) => void
   onCanonicalArticle: (title: string) => void
-  onOpenWebSource: (id: string, mode?: HistoryMode) => void
+  onPreviewSaved: (previewUrl: string, webSourceId: string) => void
   phone: boolean
 }
 
@@ -89,7 +89,7 @@ export function useReaderArticle({
   scrollTarget,
   onNavigateArticle,
   onCanonicalArticle,
-  onOpenWebSource,
+  onPreviewSaved,
   phone,
 }: Options) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
@@ -161,7 +161,7 @@ export function useReaderArticle({
   // making the load effect depend on them.
   const currentNavKind = useEffectEvent(() => navKind)
   const reportCanonicalArticle = useEffectEvent(onCanonicalArticle)
-  const replaceWithSavedSource = useEffectEvent((id: string) => onOpenWebSource(id, 'replace'))
+  const reportPreviewSaved = useEffectEvent(onPreviewSaved)
 
   useEffect(() => {
     const current = stableSource
@@ -205,7 +205,7 @@ export function useReaderArticle({
         const a = await fetchArticle(current)
         if (fetchSeqRef.current !== seq) { return }
         if ('savedAs' in a) {
-          replaceWithSavedSource(a.savedAs)
+          reportPreviewSaved(a.previewUrl, a.savedAs)
           return
         }
         if (current.kind === 'preview' && a.previewId) { rememberShownPreview(current.url, a.previewId) }
@@ -268,7 +268,7 @@ export function useReaderArticle({
     setSaving(true)
     setRefreshNote(null)
     try {
-      onOpenWebSource(await savePreview(source.url), 'replace')
+      onPreviewSaved(source.url, await savePreview(source.url))
     } catch (error_) {
       setRefreshNote(`Save failed: ${errorMessage(error_)}`)
     } finally {

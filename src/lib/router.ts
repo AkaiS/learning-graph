@@ -221,6 +221,12 @@ export function mergeRoute(prev: RouteState, patch: Partial<RouteState>): RouteS
   return next
 }
 
+/** The route after the page previewed at `previewUrl` is saved: unchanged once the reader has left that preview. */
+export function showSavedPreview(prev: RouteState, previewUrl: string, webSourceId: string): RouteState {
+  if (prev.preview !== previewUrl) { return prev }
+  return mergeRoute(prev, { webSource: webSourceId, sourcesList: prev.sourcesList })
+}
+
 export function decideHistoryMode(
   prev: RouteState,
   next: RouteState,

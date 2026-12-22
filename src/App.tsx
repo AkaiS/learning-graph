@@ -33,7 +33,7 @@ import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
 import { loadQuickNoteOpen, loadStoredDomain, saveQuickNoteOpen, saveStoredDomain } from '@/lib/persistence'
-import { mergeRoute, readerSourceOf } from '@/lib/router'
+import { mergeRoute, readerSourceOf, showSavedPreview } from '@/lib/router'
 import type { BottomTab, ChallengeRef, HistoryMode, PhoneScreen } from '@/lib/router'
 import { confirmNodeDelete } from '@/lib/utils'
 import { freeSpotNear } from '../shared/graphPlacement'
@@ -194,8 +194,12 @@ function Workspace() {
     navigate(target.webSourceId ? { webSource: target.webSourceId, screen: 'reader' } : { article: target.articleTitle, screen: 'reader' })
   }
 
-  function openWebSource(id: string, mode: HistoryMode = 'auto') {
-    navigate({ webSource: id, screen: 'reader' }, mode)
+  function openWebSource(id: string) {
+    navigate({ webSource: id, screen: 'reader' })
+  }
+
+  function handlePreviewSaved(previewUrl: string, webSourceId: string) {
+    navigate((prev) => showSavedPreview(prev, previewUrl, webSourceId), 'replace')
   }
 
   function previewUrl(url: string) {
@@ -429,6 +433,7 @@ function Workspace() {
         onNavigateArticle={navigateArticle}
         onCanonicalArticle={handleCanonicalArticle}
         onOpenWebSource={openWebSource}
+        onPreviewSaved={handlePreviewSaved}
         onOpenSourcesList={() => navigate({ sourcesList: true, screen: 'reader' })}
         onPreviewUrl={previewUrl}
         verified={route.verified}
@@ -459,7 +464,7 @@ function Workspace() {
         <WebSourcesPage
           domains={domains}
           nodes={nodes}
-          onOpen={(id) => openWebSource(id)}
+          onOpen={openWebSource}
           onDeleted={(id) => {
             if (route.webSource === id) { navigate({ webSource: null, sourceNotes: false }, 'replace') }
             refreshPractice()
@@ -478,7 +483,7 @@ function Workspace() {
       phone={phone}
       onNotesChanged={refreshPractice}
       onOpenPassage={openPassage}
-      onSaved={(id) => navigate({ webSource: id, sourceNotes: true }, 'replace')}
+      onPreviewSaved={handlePreviewSaved}
       onClose={() => navigate({ sourceNotes: false })}
     />
   )

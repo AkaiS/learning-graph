@@ -66,7 +66,7 @@ function Reader({ title, navKind = 'push', scrollTarget = null }: ReaderProps) {
     // New functions on every render, as a parent that does not memoize them passes.
     onNavigateArticle: () => {},
     onCanonicalArticle: () => {},
-    onOpenWebSource: () => {},
+    onPreviewSaved: () => {},
     phone: false,
   })
   return (

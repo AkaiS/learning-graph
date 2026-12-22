@@ -8,6 +8,7 @@ import {
   parseRoute,
   readerSourceOf,
   resolvePopstate,
+  showSavedPreview,
 } from './router.ts'
 import type { ChallengeRef, RouteState } from './router.ts'
 
@@ -521,6 +522,20 @@ await test('desktop Progress, Back, Graph: Practice follows the history entry an
   const graph = mergeRoute(back.route, { mode: 'workspace', bottomTab: 'selection' })
   assert.equal(graph.bottomTab, 'selection')
   assert.equal(formatRouteUrl(graph, false), '/?article=Voltage')
+})
+
+await test('a finished save replaces its own preview and leaves any other route alone', () => {
+  const previewing = mergeRoute(emptyRoute, { preview: 'https://a.example/post', sourceNotes: true })
+  const saved = showSavedPreview(previewing, 'https://a.example/post', 'w1')
+  assert.equal(formatRouteUrl(saved, false), '/?src=w1&notes=1')
+
+  const listing = mergeRoute(previewing, { sourcesList: true })
+  assert.equal(showSavedPreview(listing, 'https://a.example/post', 'w1').sourcesList, true)
+
+  for (const moved of [{ preview: 'https://b.example/post' }, { article: 'Voltage' }, { webSource: 'w2' }]) {
+    const route = mergeRoute(previewing, moved)
+    assert.deepEqual(showSavedPreview(route, 'https://a.example/post', 'w1'), route)
+  }
 })
 
 await test('desktop popstate closes a Practice popover the popped entry does not have', () => {

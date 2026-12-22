@@ -18,7 +18,7 @@ interface Props {
   phone: boolean
   onNotesChanged: () => void
   onOpenPassage: (target: PassageTarget) => void
-  onSaved: (webSourceId: string) => void
+  onPreviewSaved: (previewUrl: string, webSourceId: string) => void
   onClose: () => void
 }
 
@@ -27,7 +27,7 @@ interface Props {
  * linked Concept Nodes, and a composer for a new one. Desktop shows it in the side panel, and the
  * phone shows it as a sheet above the tab bar.
  */
-export function SourceNotesPanel({ source, activeDomainId, phone, onNotesChanged, onOpenPassage, onSaved, onClose }: Props) {
+export function SourceNotesPanel({ source, activeDomainId, phone, onNotesChanged, onOpenPassage, onPreviewSaved, onClose }: Props) {
   const webSourceId = source.kind === 'web' ? source.id : null
   const ref = useWebSourceRef(webSourceId)
   const { notes, error, checks, checkNote, remove, relink } = useSourceNotes({ webSourceId, onNotesChanged })
@@ -45,7 +45,7 @@ export function SourceNotesPanel({ source, activeDomainId, phone, onNotesChanged
       const { webSourceId: savedId } = await saveSourceNote({ source, text, nodeIds, activeDomainId, onNotesChanged })
       setDraft('')
       setNodeIds([])
-      if (source.kind === 'unsaved') { onSaved(savedId) }
+      if (source.kind === 'unsaved') { onPreviewSaved(source.previewUrl, savedId) }
     } catch (error_) {
       setSaveError(errorMessage(error_))
     } finally {
