@@ -5,7 +5,7 @@ The URL holds the reading state (`src/lib/router.ts`): `?article=`, `node=`, `ed
 ## Sub-features
 
 - `article-history`: Back and Forward move between articles. Desktop takes the popped article and Practice state and keeps the current node and view: the Practice popover is open exactly when the URL has `tab=practice`, so Back and Forward close or reopen it. On phone, a change of article shows the reader. Phone screen and tab changes never add entries, so a phone Back from any screen goes to the previous article.
-- `challenge-history` (phone): opening a challenge pushes an entry; Back closes it.
+- `challenge-history`: on phone, opening a challenge pushes an entry. Browser Back and the in-app `Back to Practice` button both return to the entry before it. After a reload with `challenge=` in the URL, or after grading (which removes `challenge=` from the URL at once), the in-app button replaces the current entry instead. On desktop, opening and closing both replace. Journey: `journeys/challenge-history.mjs`.
 - `scroll-restore`: the reader's `scrollTop` is saved per article in `lg:articleScrolls` and restored only on a reload or Back/Forward; a followed link opens at the top.
 - `draft-restore`: drafts are kept under `lg:draft:<key>`: `quickNote` (phone reader composer), `nodePanel` (desktop, one draft for both Notes and Questions), `concept:<notes|questions>:<id>` (phone `ConceptSheet`).
 - `ui-restore`: `lg:ui:quickNoteOpen`, `lg:ui:quickNoteTarget`, `lg:ui:nodePanelTab` (desktop Notes/Questions), `lg:graphViewports` (per Domain and view), and `learning-graph.domain`.

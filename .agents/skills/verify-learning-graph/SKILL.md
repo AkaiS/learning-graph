@@ -132,6 +132,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |
 | `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
+| `journeys/challenge-history.mjs RUN_DIR` | touch and desktop viewports; challenge requests stubbed; no Claude or Wikipedia | yes |
 | `journeys/phone.mjs RUN_DIR` | touch viewport; one Claude prefetch | yes |
 | `journeys/reload-routing.mjs RUN_DIR` | desktop and touch viewports; one Claude prefetch | yes |
 | `journeys/graph-desktop.mjs RUN_DIR` | arranges nodes and edges through the API; one Wikipedia search | yes |
