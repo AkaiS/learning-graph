@@ -1,0 +1,229 @@
+{
+  "version": "q1-v1",
+  "corpus": "evals/retrieval/dataset.json",
+  "cases": [
+    {
+      "id": "is-01", "split": "in-section", "doc": "thermal", "anchor": "th-2-2", "term": "Heat capacity",
+      "question": "Why do you need more heat to warm a gas by one degree when the pressure is held constant than when the volume is?",
+      "evidence": ["th-2-2-a"],
+      "facts": [["\\bexpan(d|sion)"], ["(?<!\\bno )\\bwork"]],
+      "accepts": [
+        "At constant pressure the gas also expands and does work on its surroundings, so \\(C_p - C_V = R\\).",
+        "Some of the heat goes into the work of expansion instead of raising the temperature."
+      ],
+      "rejects": ["At constant pressure the molecules collide more often, so they need more energy to speed up."]
+    },
+    {
+      "id": "is-02", "split": "in-section", "doc": "thermal", "anchor": "th-1-2", "term": "Van der Waals equation",
+      "question": "In the van der Waals equation, what is the constant b there to fix?",
+      "evidence": ["th-1-2-b"],
+      "facts": [["\\bexclu(ded|sion)", "finite (molecular )?(size|volume)", "(size|volume)( that is)?( taken up| occupied)? (of|by) (the )?(gas )?(molecules|particles)", "(molecules|particles)['s]* (own |finite )*(size|volume)", "(molecules|particles)( themselves)? (take up|occupy)"]],
+      "accepts": [
+        "The constant \\(b\\) accounts for the volume excluded by the molecules themselves.",
+        "It corrects for the molecules’ own finite size, so the free volume is \\(V - nb\\)."
+      ],
+      "rejects": ["The constant \\(b\\) accounts for the attraction between molecules, which lowers the pressure on the container walls."]
+    },
+    {
+      "id": "is-03", "split": "in-section", "doc": "thermal", "anchor": "th-1-3", "term": "Kinetic theory",
+      "question": "okay so um roughly how fast are the nitrogen molecules in this room actually moving",
+      "evidence": ["th-1-3-a"],
+      "facts": [["(?<![\\d.])515(?!\\d)", "0\\.515 ?km"]],
+      "accepts": [
+        "Their root-mean-square speed is about \\(515\\ \\mathrm{m/s}\\) at room temperature.",
+        "About 515m/s."
+      ],
+      "rejects": ["Their root-mean-square speed is about 331 m/s at room temperature.", "They move at \\(v_{rms} = \\sqrt{3k_B T/m}\\)."]
+    },
+    {
+      "id": "is-04", "split": "in-section", "doc": "em", "anchor": "em-1-2", "term": "Faraday cage",
+      "question": "so like why are you safe sitting in side a car when lightening hits it",
+      "evidence": ["em-1-2-b"],
+      "facts": [["\\bshield", "faraday cage", "field[^.]{0,40}\\b(is|=|stays|remains|to) (zero|0)", "\\b(no|zero) (electric )?field", "(charge|current)[^.]{0,60}\\b(outer surface|outside)"]],
+      "accepts": [
+        "The car's metal body acts as a Faraday cage: the excess charge stays on the outer surface and the interior is shielded.",
+        "Inside a conductor the electric field \\(\\mathbf{E}\\) is zero, so the people inside are protected."
+      ],
+      "rejects": ["The rubber tyres insulate the car from the ground, so the lightning cannot complete a circuit through you."]
+    },
+    {
+      "id": "is-05", "split": "in-section", "doc": "em", "anchor": "em-3-2", "term": "Electromagnetic wave",
+      "question": "How big is the electric field compared to the magnetic field in a light wave?",
+      "evidence": ["em-3-2-b"],
+      "facts": [["\\|?\\bE\\w{0,3}\\|? ?= ?c ?[·×*]? ?\\|?B", "\\bB\\w{0,3} ?= ?E\\w{0,3} ?/ ?c", "\\bE\\w{0,3} ?/ ?B\\w{0,3} ?= ?c\\b", "\\b(electric|E)\\b[^.]{0,40}\\b(c|(the )?speed of light) times", "\\b(electric|E)\\b[^.]{0,60}(times|multiplied by) (c\\b|the speed of light)"]],
+      "accepts": [
+        "Their magnitudes are related by \\(E = cB\\).",
+        "The electric field's magnitude is the speed of light times the magnetic field's magnitude.",
+        "\\(\\frac{E}{B} = c\\)"
+      ],
+      "rejects": ["Their magnitudes are related by \\(B = cE\\).", "The two fields have equal magnitudes."]
+    },
+    {
+      "id": "is-06", "split": "in-section", "doc": "em", "anchor": "em-2-1", "term": "Magnetic force on a wire",
+      "question": "If two wires sit side by side with the current going the same way, do they pull together or push apart?",
+      "evidence": ["em-2-1-c"],
+      "facts": [["^((?!repel|push|oppos)[^.;])*\\b(attract|pull)", "same[ -](direction|way|sense)((?!repel|push|oppos)[^.;])*\\b(attract|pull)", "\\b(attract|pull)((?!repel|push|oppos)[^.;,])*same[ -](direction|way|sense)"]],
+      "accepts": [
+        "They pull together: parallel wires with currents in the same direction attract each other.",
+        "Wires with opposite currents repel, but currents in the same direction make the wires attract."
+      ],
+      "rejects": ["They push apart: like currents repel, and opposite currents attract.", "Currents in the same direction repel each other, while opposite ones attract."]
+    },
+
+    {
+      "id": "cc-01", "split": "cross-chapter", "doc": "thermal", "anchor": "th-4-3", "term": "Climate",
+      "question": "Why does the sea take so much longer to warm up than the land does?",
+      "evidence": ["th-2-2-b"],
+      "facts": [["specific heat", "heat capacity"], ["\\b(large|high|great|big)", "\\bmore (heat|energy)", "4186", "\\b(five|5) times"]],
+      "accepts": [
+        "Water has an unusually large specific heat capacity, roughly five times that of dry soil or rock.",
+        "Because water's heat capacity, about \\(4186\\ \\mathrm{J/(kg\\cdot K)}\\), is several times that of rock."
+      ],
+      "rejects": ["Water reflects most of the sunlight, so the sea absorbs less heat.", "Water has a low specific heat capacity, so it warms slowly."]
+    },
+    {
+      "id": "cc-02", "split": "cross-chapter", "doc": "thermal", "anchor": "th-2-3", "term": "Entropy",
+      "question": "whats the omega in boltzmans entropy formula, like what is it actually counting",
+      "evidence": ["th-3-3-a"],
+      "facts": [["\\b(number|count)\\w* [^.]{0,50}(arrangement|microstate|configuration|way|state)", "how many [^.]{0,50}(arrangement|microstate|configuration|way|state)"]],
+      "accepts": [
+        "In \\(S = k_B \\ln \\Omega\\), \\(\\Omega\\) is the number of microscopic arrangements compatible with a macroscopic state.",
+        "It counts how many microstates give the same macrostate."
+      ],
+      "rejects": ["\\(\\Omega\\) is the total energy shared among the molecules.", "It is the angular velocity of the rotating molecules."]
+    },
+    {
+      "id": "cc-03", "split": "cross-chapter", "doc": "em", "anchor": "em-4-1", "term": "Speed of light",
+      "question": "How do you get the speed of an electromagnetic wave in empty space from mu nought and epsilon nought, and what number comes out?",
+      "evidence": ["em-3-2-a"],
+      "facts": [
+        ["1 ?/ ?\\(?sqrt ?\\(? ?(μ0? ?[·×*]? ?ε0?|ε0? ?[·×*]? ?μ0?)", "sqrt ?\\(? ?1 ?/ ?\\(? ?(μ0? ?[·×*]? ?ε0?|ε0? ?[·×*]? ?μ0?)", "\\((μ0? ?[·×*]? ?ε0?|ε0? ?[·×*]? ?μ0?)\\) ?\\^? ?\\(?-1/2", "(inverse|reciprocal|one over|1 over|divided by)[^.]{0,30}square root"],
+        ["(?<![\\d.])3(\\.0+)? ?[×x·*] ?10 ?\\^? ?8(?!\\d)", "299 ?792", "300000 ?km", "(?<!\\d)300 million"]
+      ],
+      "accepts": [
+        "\\(c = \\frac{1}{\\sqrt{\\mu_0\\varepsilon_0}} \\approx 3.00\\times10^8\\ \\mathrm{m/s}\\).",
+        "It is one over the square root of their product, which gives about 300,000 km/s.",
+        "c = 1/√(μ₀ε₀) ≈ 3 × 10⁸ m/s"
+      ],
+      "rejects": ["\\(c = \\sqrt{\\mu_0\\varepsilon_0} \\approx 3.00\\times10^8\\ \\mathrm{m/s}\\).", "\\(c = 1/\\sqrt{\\mu_0\\varepsilon_0} \\approx 3.00\\times10^6\\ \\mathrm{m/s}\\)."]
+    },
+    {
+      "id": "cc-04", "split": "cross-chapter", "doc": "em", "anchor": "em-1-3", "term": "Capacitor",
+      "question": "If I hook a charged capacitor up to a coil, how fast does the charge slosh back and forth?",
+      "evidence": ["em-2-3-b"],
+      "facts": [["1 ?/ ?\\(?(2 ?π ?)?\\(?sqrt ?\\(? ?(L ?[·×*]? ?C|C ?[·×*]? ?L)\\b", "sqrt ?\\(? ?1 ?/ ?\\(? ?(LC|CL)\\b", "\\(? ?(LC|CL) ?\\)? ?\\^ ?\\(?-1/2", "(inverse|reciprocal|one over|1 over|divided by)[^.]{0,30}square root"]],
+      "accepts": [
+        "The charge oscillates at the angular frequency \\(\\omega_0 = 1/\\sqrt{LC}\\).",
+        "\\(f = \\dfrac{1}{2\\pi\\sqrt{LC}}\\)",
+        "It oscillates at ω₀ = 1/√(LC)."
+      ],
+      "rejects": ["The charge oscillates at the angular frequency \\(\\omega_0 = \\sqrt{LC}\\).", "The charge decays with the time constant \\(L/R\\)."]
+    },
+    {
+      "id": "cc-05", "split": "cross-chapter", "doc": "em", "anchor": "em-2-2", "term": "Special relativity",
+      "question": "um what are the two assumptions Einstein started from",
+      "evidence": ["em-4-1-a"],
+      "facts": [
+        ["laws of physics[^.]{0,60}\\b(same|identical)", "\\bsame laws", "principle of relativity"],
+        ["(speed of light|\\bc\\b)[^.]{0,80}\\b(same|constant|invariant|independent)", "\\blight[^.]{0,60}\\bsame (speed|value)", "\\b(same|constant) (speed of light|value \\(?c\\b)", "speed of light[^.]{0,40}\\bis c (for|in)\\b"]
+      ],
+      "accepts": [
+        "The laws of physics are the same in every inertial frame, and the speed of light in vacuum has the same value \\(c\\) for all inertial observers.",
+        "Physics follows the same laws in all inertial frames. Light always travels at the same speed, whatever the motion of its source."
+      ],
+      "rejects": ["Nothing can travel faster than light, and mass is a form of energy.", "The laws of physics are the same in every inertial frame, and moving clocks run slow."]
+    },
+    {
+      "id": "cc-06", "split": "cross-chapter", "doc": "thermal", "anchor": "th-4-1", "term": "Free expansion",
+      "question": "Does air get colder when it bursts out into an empty box?",
+      "evidence": ["th-2-1-c"],
+      "facts": [["^no\\b((?!hot|warm)[^.])*(\\.|$)", "temperature((?!drop|fall|lower)[^.])*\\b(same|unchanged|constant|not change|doesn't change)", "(\\bnot|n't) (get |become |getting )?(cold|cool)"]],
+      "accepts": [
+        "No, it does no work and absorbs no heat, so its internal energy is unchanged.",
+        "For an ideal gas the temperature stays the same, because the gas pushes against nothing.",
+        "It doesn’t get colder."
+      ],
+      "rejects": ["Yes, the air does work as it expands, so it cools down.", "Its internal energy stays the same but its temperature drops."]
+    },
+
+    {
+      "id": "na-01", "split": "no-anchor", "doc": "thermal", "term": "Triple point",
+      "question": "What's the triple point of water in kelvin, exactly?",
+      "evidence": ["th-1-1-b"],
+      "facts": [["(?<!\\d)273\\.16(?!\\d)"]],
+      "accepts": ["Exactly \\(273.16\\ \\mathrm{K}\\).", "273.16 kelvin."],
+      "rejects": ["Exactly 273.15 K.", "273 K."]
+    },
+    {
+      "id": "na-02", "split": "no-anchor", "doc": "thermal", "term": "Free expansion",
+      "question": "By how much does the entropy go up if an ideal gas bursts into a vacuum and ends up with twice the volume?",
+      "evidence": ["th-3-2-c"],
+      "facts": [["\\b(n ?[·×*]? ?R|R ?[·×*]? ?n) ?[·×*]? ?(ln|log) ?\\(? ?2", "\\bn ?R (times )?(the )?(natural )?log\\w*( of)? (2|two)", "\\bN ?[·×*]? ?kB? ?[·×*]? ?ln ?\\(? ?2"]],
+      "accepts": [
+        "Its entropy rises by \\(nR\\ln 2\\), even though no heat enters it.",
+        "ΔS = nR ln(2)",
+        "It rises by \\(nR\\ln{2}\\)."
+      ],
+      "rejects": ["Its entropy does not change, because no heat enters it.", "Its entropy rises by \\(nRT\\ln 2\\)."]
+    },
+    {
+      "id": "na-03", "split": "no-anchor", "doc": "em", "term": "Magnetic field lines",
+      "question": "Electric field lines start on a charge, so why don't magnetic field lines start anywhere?",
+      "evidence": ["em-3-1-b"],
+      "facts": [["monopole", "∇ ?· ?B ?= ?0", "\\b(no|not?|aren't|absence of) (isolated |single |such thing as (a )?)*magnetic charge"]],
+      "accepts": [
+        "There are no magnetic monopoles, so magnetic field lines have no beginning or end.",
+        "Because \\(\\nabla\\cdot\\mathbf{B} = 0\\)."
+      ],
+      "rejects": ["They start on the north pole of a magnet and end on its south pole."]
+    },
+    {
+      "id": "na-04", "split": "no-anchor", "doc": "em", "term": "Space-time interval",
+      "question": "if two events are space like separated can one of them have caused the other",
+      "evidence": ["em-4-2-c"],
+      "facts": [["^no\\b", "\\b(cannot|can't|can not|could not|couldn't|neither|never|not)\\b[^.]{0,60}(caus|connect|influenc|affect)", "(caus|connect)[^.]{0,40}(impossible|not possible|ruled out)", "space-?like[^.]{0,40}\\b(cannot|can't|never|do not|don't)\\b"]],
+      "accepts": [
+        "No, spacelike intervals cannot connect cause and effect.",
+        "Neither event can have caused the other, because \\(s^2 < 0\\)."
+      ],
+      "rejects": ["Yes, the earlier event can cause the later one if a signal has time to travel between them."]
+    },
+
+    {
+      "id": "un-01", "split": "unanswerable", "doc": "thermal", "anchor": "th-2-2", "term": "Latent heat",
+      "question": "How much heat does it take to boil away a kilogram of water once it's already at 100 degrees?",
+      "evidence": [], "facts": [], "accepts": [],
+      "rejects": ["About 2260 kJ, the latent heat of vaporisation of water."]
+    },
+    {
+      "id": "un-02", "split": "unanswerable", "doc": "thermal", "anchor": "th-1-3", "term": "Speed of sound",
+      "question": "whats the formula for the speed of sound in a gas",
+      "evidence": [], "facts": [], "accepts": [],
+      "rejects": ["\\(v = \\sqrt{\\gamma RT/M}\\)."]
+    },
+    {
+      "id": "un-03", "split": "unanswerable", "doc": "thermal", "anchor": "th-3-1", "term": "Heat engine",
+      "question": "Why does a diesel engine get better efficiency than a petrol one?",
+      "evidence": [], "facts": [], "accepts": [],
+      "rejects": ["A diesel engine has a higher compression ratio, so it turns more of the heat into work."]
+    },
+    {
+      "id": "un-04", "split": "unanswerable", "doc": "em", "anchor": "em-2-1", "term": "Resistance",
+      "question": "What does the resistance of a wire depend on?",
+      "evidence": [], "facts": [], "accepts": [],
+      "rejects": ["It depends on the wire's length, cross-sectional area, and resistivity: \\(R = \\rho L/A\\)."]
+    },
+    {
+      "id": "un-05", "split": "unanswerable", "doc": "em", "anchor": "em-4-3", "term": "Photon",
+      "question": "okay so how do I work out a photons energy if I only know its frequency",
+      "evidence": [], "facts": [], "accepts": [],
+      "rejects": ["Multiply the frequency by Planck's constant: \\(E = hf\\)."]
+    },
+    {
+      "id": "un-06", "split": "unanswerable", "doc": "em", "term": "Speed of light",
+      "question": "Which experiment first showed that Earth's motion doesn't change the measured speed of light?",
+      "evidence": [], "facts": [], "accepts": [],
+      "rejects": ["The Michelson–Morley interferometer experiment of 1887."]
+    }
+  ]
+}

@@ -20,6 +20,7 @@
     "eval:pdf": "tsx evals/pdf-parsing/eval.ts",
     "eval:retrieval": "tsx evals/retrieval/eval.ts",
     "eval:judge": "tsx evals/note-judgment/eval.ts",
+    "eval:questions": "tsx evals/question-answering/eval.ts",
     "verify:prerequisites": "tsx verification/prerequisites/check.ts",
     "arch:check": "tsx scripts/arch-check.ts",
     "arch:sample": "tsx scripts/arch-sample.ts",

@@ -269,6 +269,9 @@ export async function askAgentWithUsage<S extends z.ZodType>(
           systemPrompt,
           tools: [],
           settingSources: [],
+          // Without this, the subscription login adds the account's claude.ai connectors (Notion and so on)
+          // to every call: about 168k tokens of tools the prompts never use, some of which can write.
+          strictMcpConfig: true,
           persistSession: false,
           // A structured-output call takes 2 turns when the first StructuredOutput call validates.
           // Sonnet sometimes needs a retry (4 turns), which failed at maxTurns 3.

@@ -70,7 +70,29 @@ Dry run, `j1-v1` on `r1-v1`, 2026-12-21:
 
 Paired Δ Verdict Acc (candidate − champion) is 0.625 ± 0.183 on both `wiki-long` and `web-long`. That is outside 2 SE. The query window reaches all 7 addressed evidence blocks. Head truncation reaches the 2 early ones.
 
-No live baseline has been recorded yet. The first live run on `j1-v1` sets the champion row for model accuracy, latency, and cost.
+## Live baseline (`j1-v1`, `claude-opus-5-5`, 2026-12-22)
+
+Ledger label `j1-first-live-baseline`. Hypothesis, taken from the dry run above: the query window raises verdict accuracy on the late cases, because head truncation never shows the judge their evidence, and `judgePdfNote` escalates only on `pdf-cross-chapter`.
+
+| Dataset | Split | Variant | n | late | Verdict Acc | Evidence in window | Evidence cited | Grounding | Esc rate | Esc appropriate | Acc Pass 1 | Acc Pass 2 | p50 ms | p95 ms | Avg $ | Total $ | Calls/case | Errors |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| j1-v1 | wiki-long | champion | 8 | 5 | 0.375 | 0.286 | 0.286 | 1.000 | – | – | – | – | 3309 | 4691 | 0.2258 | 1.8061 | 1.00 | 0 |
+| j1-v1 | wiki-long | candidate | 8 | 5 | 1.000 | 1.000 | 1.000 | 1.000 | – | – | – | – | 2906 | 3857 | 0.0821 | 0.6570 | 1.00 | 0 |
+| j1-v1 | web-long | champion | 8 | 5 | 0.375 | 0.286 | 0.286 | 1.000 | – | – | – | – | 3636 | 4688 | 0.2401 | 1.9209 | 1.00 | 0 |
+| j1-v1 | web-long | candidate | 8 | 5 | 1.000 | 1.000 | 1.000 | 1.000 | – | – | – | – | 2895 | 3540 | 0.0693 | 0.5544 | 1.00 | 0 |
+| j1-v1 | pdf-in-section | two-pass | 8 | 2 | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 | – | 2894 | 4074 | 0.0674 | 0.5396 | 1.00 | 0 |
+| j1-v1 | pdf-cross-chapter | two-pass | 6 | 2 | 1.000 | 0.000 | 1.000 | 1.000 | 1.000 | 1.000 | – | 1.000 | 6246 | 9290 | 0.0791 | 0.4744 | 2.00 | 0 |
+
+| Split | Δ Verdict Acc (candidate − champion) ± SE, paired | n | outside 2 SE |
+|---|---:|---:|---|
+| wiki-long | 0.625 ± 0.183 | 8 | yes |
+| web-long | 0.625 ± 0.183 | 8 | yes |
+
+- Verdict accuracy rises by 0.625 on both long-source splits, outside 2 SE. The query window is the champion from here on.
+- Esc appropriate is 1.000 on both PDF splits. There is no earlier value to compare with.
+- p50 latency changes by −403 ms (`wiki-long`) and −741 ms (`web-long`). Avg $ changes by −0.1437 and −0.1708 per case.
+
+Every split of the new code scores 1.000, so `j1-v1` can catch a regression but cannot show an improvement. Add harder cases as a new dataset version before hill-climbing. Costs from runs before `strictMcpConfig` was set in `askAgentWithUsage` are not comparable: those calls could also carry the account's claude.ai connector tools.
 
 ## Iteration protocol
 

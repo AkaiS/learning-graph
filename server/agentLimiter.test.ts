@@ -303,6 +303,23 @@ void describe('askAgentWithUsage abort integration', () => {
     assert.equal(agentLimiter.stats().active, 0)
   })
 
+  void it('starts the agent without the account MCP connectors', async () => {
+    let spawnArgs: Array<string> = []
+    const ac = new AbortController()
+    await assert.rejects(
+      askAgentWithUsage('sys', schema, 'hello', 'sonnet', {
+        signal: ac.signal,
+        spawnClaudeCodeProcess: ({ args }) => {
+          spawnArgs = args
+          ac.abort('args captured')
+          return makeFakeSpawnedProcess(() => {})
+        },
+      }),
+      (err: unknown) => isAbortError(err),
+    )
+    assert.ok(spawnArgs.includes('--strict-mcp-config'), spawnArgs.join(' '))
+  })
+
   void it('kills a hung subprocess when the call times out and releases the limiter slot', async () => {
     let killCount = 0
     await assert.rejects(
