@@ -133,6 +133,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |
 | `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
 | `journeys/phone.mjs RUN_DIR` | touch viewport; one Claude prefetch | yes |
+| `journeys/phone-connect-define.mjs RUN_DIR` | touch viewport; arranges nodes, Notes and an edge through the API | yes |
 | `journeys/reload-routing.mjs RUN_DIR` | desktop and touch viewports; one Claude prefetch | yes |
 | `journeys/graph-desktop.mjs RUN_DIR` | arranges nodes and edges through the API; one Wikipedia search | yes |
 | `journeys/graph-prerequisites.mjs RUN_DIR` | inserts prerequisite rows with `sqlite3` | yes |
