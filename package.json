@@ -25,6 +25,7 @@
     "arch:check": "tsx scripts/arch-check.ts",
     "arch:sample": "tsx scripts/arch-sample.ts",
     "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts",
+    "test:extraction": "tsx scripts/extraction/compare.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {
