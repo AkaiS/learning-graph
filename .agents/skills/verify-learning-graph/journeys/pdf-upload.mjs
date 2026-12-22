@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { expect, loadRun, session } from '../scripts/lib.mjs'
 import { sqliteRows, stubNoteJudge } from '../scripts/webFixture.mjs'
@@ -6,6 +7,28 @@ import { sqliteRows, stubNoteJudge } from '../scripts/webFixture.mjs'
 const TITLE = 'Gauss Law Verification Notes'
 const QUOTE = 'Gauss law states that electric flux through a closed surface depends only on the enclosed charge.'
 const NOTE = 'Electric flux through a closed surface depends only on enclosed charge.'
+
+// What the stub OCR sidecar answers for every PDF (the contract is in server/pdf/httpSidecarParser.ts).
+const PARSED = {
+  title: TITLE,
+  total_pages: 2,
+  markdown: `${QUOTE}\n\nThe flux is $\\Phi_E$ and the charge is $Q$.\n\n$$\\Phi_E = \\frac{Q}{\\varepsilon_0}$$\n`,
+}
+
+async function startSidecar() {
+  if (!run.PDF_PARSER_URL) {
+    throw new Error('launch this run with PDF_PARSER_URL=http://127.0.0.1:<free port> scripts/launch.sh')
+  }
+  const server = http.createServer((req, res) => {
+    req.resume().on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(PARSED))
+    })
+  })
+  const { hostname, port } = new URL(run.PDF_PARSER_URL)
+  await new Promise((resolve, reject) => server.once('error', reject).listen(Number(port), hostname, resolve))
+  return server
+}
 
 // Minimal valid 1-page PDF with no text layer so the heuristic gate routes to the OCR sidecar.
 function minimalPdfBytes() {
@@ -34,24 +57,30 @@ const run = loadRun(process.argv[2])
 const s = await session(run, 'pdf-upload', { viewport: { width: 1280, height: 800 } })
 const { page, step } = s
 let ok = false
+let sidecar = null
 
 const pdfPath = path.join(run.RUN_DIR, 'state', 'sample.pdf')
 fs.writeFileSync(pdfPath, minimalPdfBytes())
 
 try {
+  sidecar = await startSidecar()
   const judge = await stubNoteJudge(page.context(), run, step)
   judge.quotes = [QUOTE]
 
   await page.goto(run.WEB_URL)
 
+  const upload = async (file) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Upload PDF' }).click(),
+    ])
+    await chooser.setFiles(file)
+  }
+
   step('open Saved articles and upload sample.pdf')
   await page.getByRole('button', { name: 'Articles', exact: true }).click()
   await page.getByRole('heading', { name: 'Saved articles' }).waitFor()
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Upload PDF' }).click(),
-  ])
-  await chooser.setFiles(pdfPath)
+  await upload(pdfPath)
 
   await page.waitForURL((url) => url.searchParams.has('src'), { timeout: 15000 })
   await page.locator('article h1').filter({ hasText: TITLE }).waitFor({ timeout: 15000 })
@@ -97,6 +126,16 @@ try {
   expect(judge.calls === 1, `judge stub answered once (got ${judge.calls})`)
   await s.capture('pdf-note-judged')
 
+  step('a file that is not a PDF is refused, and the same PDF again opens the saved one')
+  await page.getByRole('button', { name: 'Articles', exact: true }).click()
+  await upload({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('plain text') })
+  await page.getByText('The file is not a PDF').waitFor()
+  await s.capture('refused')
+  await upload(pdfPath)
+  await page.getByRole('heading', { name: 'Saved articles' }).waitFor({ state: 'detached' })
+  expect(new URL(page.url()).searchParams.get('src') === sourceId, 'the second upload opens the same Web Source')
+  expect((await s.api('/web-sources')).length === 1, 'the second upload adds no row')
+
   step('return to Saved articles, confirm PDF row, and delete with raw-file cleanup')
   await page.getByRole('button', { name: 'Articles', exact: true }).click()
   await page.getByText('PDF · 2 pages').waitFor()
@@ -114,11 +153,46 @@ try {
   expect(remainingPdfs.length === 0, `raw PDF cleaned up from disk (remaining: ${JSON.stringify(remainingPdfs)})`)
   await s.capture('pdf-deleted')
 
+  step('phone: upload the PDF from Saved articles')
+  const phone = await page.context().browser().newPage({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true })
+  const shot = (name) => phone.screenshot({ path: path.join(run.evidence, `pdf-upload/phone-${name}.png`) })
+  try {
+    await phone.goto(`${run.WEB_URL}/#read`)
+    await phone.getByRole('button', { name: 'Saved articles', exact: true }).tap()
+    await phone.getByText('No saved articles yet.').waitFor()
+    const phoneUpload = async (file) => {
+      const [chooser] = await Promise.all([
+        phone.waitForEvent('filechooser'),
+        phone.getByRole('button', { name: 'Upload PDF' }).tap(),
+      ])
+      await chooser.setFiles(file)
+    }
+    await phoneUpload({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('plain text') })
+    await phone.getByText('The file is not a PDF').waitFor()
+    await shot('refused')
+    await phoneUpload(pdfPath)
+    await phone.waitForURL((url) => url.searchParams.has('src'), { timeout: 15000 })
+    await phone.locator('article h1').filter({ hasText: TITLE }).waitFor({ timeout: 15000 })
+    await phone.getByText(/PDF · 2 pages · OCR/).waitFor()
+    const phoneSources = await s.api('/web-sources')
+    expect(
+      phoneSources.length === 1 && phoneSources[0].id === new URL(phone.url()).searchParams.get('src'),
+      `the phone reader shows the one saved PDF (got ${JSON.stringify(phoneSources)})`,
+    )
+    const widths = await phone.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
+    expect(widths[0] <= widths[1], `the PDF does not widen the phone page (got ${widths})`)
+    await shot('reader')
+  } catch (error) {
+    await shot('failure').catch(() => {})
+    throw error
+  }
+
   ok = true
 } catch (error) {
   step(`ERROR ${error.stack ?? error}`)
   await s.capture('failure').catch(() => {})
 } finally {
+  sidecar?.close()
   await s.close(ok)
   console.log(ok ? 'RESULT pass' : 'RESULT fail')
   process.exitCode = ok ? 0 : 1
