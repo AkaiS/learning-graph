@@ -34,7 +34,7 @@ Journey: `journeys/domains.mjs`. The journey arranges its precondition through t
 `journeys/domains-dialog.mjs` drives `manage` in two passes on one instance: desktop (1440×900), then phone (412×915, touch).
 
 - Both passes: `Show`, `Make “…” a domain` on a node tapped or clicked in `All nodes`, and `Remove` down to no Domains, with `GET /api/graph` checked for the Domains left and for every node kept.
-- Desktop only: the ring after `Show`, a dismissed `Remove`, `Remove` of a Domain that is not shown, Escape, and a reload with no Domains.
+- Desktop only: the ring after `Show`, a dismissed `Remove`, Escape, and a reload with no Domains.
 - Phone only: the dialog fits the screen, opened from the top bar on Graph and from the drawer on Read.
 
 ## Gotchas
