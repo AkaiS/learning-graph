@@ -14,7 +14,6 @@ export interface FileMetrics {
   statefulHooks: number
   hookCounts: Record<string, number>
   exportedValues: number
-  isComponent: boolean
   isFeatureSubmodule: boolean
   isShallowWrapper: boolean
   // querySelector(All) calls whose selector is `#` plus an unescaped dynamic id.
@@ -160,7 +159,8 @@ export function analyzeSource(rootDir: string, relPath: string, sourceText: stri
   const hookCounts: Record<string, number> = {}
   let statefulHooks = 0
   for (const hook of STATEFUL_HOOKS) {
-    const re = new RegExp(`(?<!function\\s)(?:\\bReact\\.)?\\b${hook}\\s*(?:<[^>]*>)?\\s*\\(`, 'g')
+    // Stops at the opening `<`: a regex cannot match nested type arguments such as useState<Array<T>>().
+    const re = new RegExp(`(?<!function\\s)\\b${hook}\\s*[<(]`, 'g')
     const count = codeOnly.match(re)?.length ?? 0
     if (count > 0) {
       hookCounts[hook] = count
@@ -182,7 +182,6 @@ export function analyzeSource(rootDir: string, relPath: string, sourceText: stri
       return t.length > 0 && !t.startsWith('import ') && !t.startsWith('from ')
     }).length
 
-  const isComponent = relPath.startsWith('src/') && relPath.endsWith('.tsx')
   const isFeatureSubmodule = /^src\/components\/[^/]+\/.+\.(ts|tsx)$/.test(relPath)
   const isShallowWrapper =
     isFeatureSubmodule &&
@@ -198,7 +197,6 @@ export function analyzeSource(rootDir: string, relPath: string, sourceText: stri
     statefulHooks,
     hookCounts,
     exportedValues,
-    isComponent,
     isFeatureSubmodule,
     isShallowWrapper,
     unsafeHashSelectors: countUnsafeHashSelectors(noComments),
