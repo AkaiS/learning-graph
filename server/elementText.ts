@@ -1,11 +1,38 @@
 import { NodeType } from 'node-html-parser'
 import type { HTMLElement, Node, TextNode } from 'node-html-parser'
-import { formatMath, isDisplayMathElement, LINE_START_TAGS, normalize, parseMathDataMw } from '../shared/articleText.ts'
+import {
+  formatMath,
+  isDisplayMathElement,
+  isHiddenStyle,
+  LINE_START_TAGS,
+  normalize,
+  parseMathDataMw,
+  IMAGE_TEXT_CELLS,
+  REMOVED_SELECTORS,
+} from '../shared/articleText.ts'
 
-const SKIPPED_CLASSES = ['navbox', 'infobox', 'sidebar', 'hatnote', 'reflist', 'mw-references-wrap', 'metadata']
+// Boxes the reader shows but articleParagraphs reads no paragraph from.
+const SKIPPED_CLASSES = ['infobox', 'hatnote', 'reflist', 'mw-references-wrap']
 
-export const SKIPPED_BOXES = `figure, ${SKIPPED_CLASSES.map((c) => `.${c}`).join(', ')}`
+export const SKIPPED_BOXES = ['figure', ...SKIPPED_CLASSES.map((c) => `.${c}`), ...REMOVED_SELECTORS].join(', ')
 export const SKIPPED_CONTAINERS = `table, ${SKIPPED_BOXES}`
+
+// REMOVED_SELECTORS as tests on an element. Each selector is a list of classes (`.a.b`) or one
+// `[attribute="value"]`. Classes are read with hasClass, which a citation's data-mw cannot fool.
+const REMOVED: ReadonlyArray<(el: HTMLElement) => boolean> = REMOVED_SELECTORS.map((selector) => {
+  const attr = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector)
+  if (attr) { return (el) => el.getAttribute(attr[1]) === attr[2] }
+  const classes = selector.split('.').slice(1)
+  if (!selector.startsWith('.') || classes.some((c) => !/^[\w-]+$/.test(c))) {
+    throw new Error(`elementText cannot match the removed selector ${selector}`)
+  }
+  return (el) => classes.every((c) => hasClass(el, c))
+})
+
+/** True for page furniture the reader removes, whose text no paragraph holds. */
+function isRemoved(el: HTMLElement): boolean {
+  return REMOVED.some((test) => test(el))
+}
 
 // Elements that start a new line in the page. shared/textRange.ts reads the same list.
 const LINE_STARTS = new Set(LINE_START_TAGS)
@@ -57,6 +84,13 @@ function collect(node: Node, runs: Array<string>, cutAtBlocks: boolean): void {
   if (node.tagName === 'STYLE' || node.tagName === 'SCRIPT') { return }
   if (node.tagName === 'SUP' && hasClass(node, 'reference')) { return }
   if (hasClass(node, 'mw-ref')) { return }
+  if (isRemoved(node) || isHiddenStyle(node.getAttribute('style'))) { return }
+  // An image in a table cell, such as a check mark, stands for its alt text. Elsewhere a
+  // caption beside the image already says what its alt text says.
+  if (node.tagName === 'IMG') {
+    if (node.closest(IMAGE_TEXT_CELLS)) { runs[runs.length - 1] += node.getAttribute('alt') ?? '' }
+    return
+  }
   if (cutAtBlocks && isNestedBlock(node)) {
     runs.push('')
     return

@@ -8,6 +8,8 @@ import type { Source } from './judge.ts'
 
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-judge-')), 'test.db')
 const { JUDGE_MODEL, SYSTEM_PROMPT, judgePrompt, locatePassage } = await import('./judge.ts')
+const { articleParagraphs } = await import('./articleText.ts')
+const { parseArticleMetadata } = await import('./sourceClaims.ts')
 
 const raft: Source = {
   title: 'Raft (algorithm)',
@@ -115,4 +117,24 @@ await test('locatePassage checks every paragraph that shares the named id, then 
   assert.equal(locatePassage('mwDl', 'no body is returned', [raft, http])?.paragraphId, 'mwDl')
   assert.equal(locatePassage('mwP', 'HEAD: The request is like a GET', [http])?.paragraphId, 'mwDl')
   assert.equal(locatePassage('mwDl', 'The request is for a cup of tea.', [http]), null)
+})
+
+await test('locatePassage names the cell a one-cell quote lies in, so the reader highlights that cell', () => {
+  const html = `<section><h2>Method</h2><table class="wikitable" id="tbl">
+    <tr><th>Method</th><th>Request has payload body</th><th>Response has payload body</th><th>Cacheable</th></tr>
+    <tr id="post"><th scope="row" id="post-m">POST</th><td id="post-req">Yes</td><td id="post-res">Yes</td><td id="post-cache">Yes</td></tr>
+    <tr id="put"><th scope="row" id="put-m">PUT</th><td id="put-req">Yes</td><td id="put-res">Yes</td><td id="put-cache">No</td></tr></table></section>`
+  const source: Source = { title: 'HTTP', revision: 9, paragraphs: articleParagraphs(html) }
+  assert.deepEqual(locatePassage('post', 'Cacheable: Yes', [source]), { articleTitle: 'HTTP', sectionTitle: 'Method', paragraphId: 'post-cache', quote: 'Yes' })
+  assert.equal(locatePassage('post', 'Response has payload body: Yes | Cacheable: Yes', [source])?.paragraphId, 'post', 'a quote across cells names the row')
+})
+
+await test('parseArticleMetadata reads the links of definitions and table rows that use their list\'s or table\'s id', () => {
+  const html = `<section><h2>Structure</h2>
+    <dl id="dl"><dt>Source port</dt><dd>Identifies the sender's <a rel="mw:WikiLink" href="./Port_(computer_networking)">port</a>.</dd></dl>
+    <table id="tbl"><tr><th>Layer</th><th>Function</th></tr>
+      <tr><td><a rel="mw:WikiLink" href="./Transport_layer">Transport</a></td><td>Reliable transmission of data segments between points on a network.</td></tr></table></section>`
+  const { paragraphLinks } = parseArticleMetadata(html, 'User Datagram Protocol')
+  assert.deepEqual(paragraphLinks.get('dl'), ['Port (computer networking)'])
+  assert.deepEqual(paragraphLinks.get('tbl'), ['Transport layer'])
 })

@@ -12,7 +12,7 @@ import { JSDOM } from 'jsdom'
 import { z } from 'zod'
 import { parse } from 'node-html-parser'
 import type { HTMLElement } from 'node-html-parser'
-import { isDisplayMathElement, parseMathDataMw } from '../shared/articleText.ts'
+import { isDisplayMathElement, parseMathDataMw, REMOVED_SELECTORS } from '../shared/articleText.ts'
 import { findTextRange } from '../shared/textRange.ts'
 import { conceptTableRows } from '../server/articleTable.ts'
 import { articleParagraphs, elementText, promptText, sectionTitle } from '../server/articleText.ts'
@@ -43,8 +43,7 @@ const IGNORED = new Map<string, Where>(Object.entries({
 }))
 
 // Mirrors src/lib/cleanArticle.ts: what the reader removes or rewrites before it shows a page.
-const READER_REMOVES =
-  'style, link, meta, script, .sidebar, .navbox, .vertical-navbox, .navbox-styles, .ambox, .metadata, .side-box, .sistersitebox, .shortdescription, .mw-empty-elt, .portalbox, .noprint.portal, [role="navigation"]'
+const READER_REMOVES = ['style', 'link', 'meta', 'script', ...REMOVED_SELECTORS].join(', ')
 
 function readerDocument(html: string): Document {
   const doc = new JSDOM(`<!doctype html><body>${html}</body>`).window.document

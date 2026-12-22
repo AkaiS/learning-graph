@@ -3,7 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import { parse } from 'node-html-parser'
 import { z } from 'zod'
-import { normalize, promptText } from '../../server/articleText.ts'
+import { normalize, PARAGRAPH_ELEMENTS, promptText } from '../../server/articleText.ts'
 import { askAgent, askAgentWithUsage, FAST_MODEL, JUDGE_MODEL, loadSources, locatePassage } from '../../server/judge.ts'
 import type { AgentExtraOptions, Source } from '../../server/judge.ts'
 import { getArticle } from '../../server/wikipedia.ts'
@@ -577,7 +577,7 @@ function parseArticleMetadata(
 
   const selfNorm = articleTitle.replaceAll('_', ' ').toLowerCase()
   const paragraphLinks = new Map<string, Array<string>>()
-  for (const el of root.querySelectorAll('p[id], li[id], dd[id], tr[id]')) {
+  for (const el of root.querySelectorAll(PARAGRAPH_ELEMENTS)) {
     const id = el.getAttribute('id')
     if (!id) { continue }
     const seen = new Set<string>()

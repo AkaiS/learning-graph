@@ -52,7 +52,7 @@ export function setVerifiedHighlights(root: HTMLElement, passages: Array<Pick<So
     const para = paragraph(root, paragraphId)
     const range = locate(root, quote, para)
     if (range) { ranges.push(range) }
-    const block = range ? closestBlock(range) : null
+    const block = range ? closestBlock(range, para) : null
     const marked = para && !isContainerBlock(para) ? para : (block ?? para)
     marked?.setAttribute(VERIFIED_ATTR, 'true')
     if (range || para) { found++ }
@@ -66,11 +66,15 @@ export function clearVerifiedHighlights(root: HTMLElement | null) {
   root?.querySelectorAll(`[${VERIFIED_ATTR}]`).forEach((el) => el.removeAttribute(VERIFIED_ATTR))
 }
 
+// An element that holds several Source Passages' blocks, such as the section or list whose
+// id a template's id-less definition borrows. Its block is marked, not the whole of it.
 function isContainerBlock(el: Element): boolean {
-  return el.matches('dl, table, tbody, thead, tfoot, ul, ol')
+  return el.matches('section, div, dl, table, tbody, thead, tfoot, ul, ol')
 }
 
-function closestBlock(range: Range): Element | null {
+// In a table, a passage's block is its row.
+function closestBlock(range: Range, para: Element | null): Element | null {
   const start = isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement
+  if (para?.matches('table, tbody, thead, tfoot')) { return start?.closest('tr') ?? null }
   return start?.closest('p, li, blockquote, dd, td, th') ?? null
 }

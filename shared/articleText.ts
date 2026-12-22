@@ -19,7 +19,36 @@ export const SKIPPED_SECTIONS: ReadonlySet<string> = new Set([
  * Tags whose content starts on a new line in the page, so text before and after the start
  * is apart even when the markup has no whitespace there (two table cells, two `<br>` lines).
  */
-export const LINE_START_TAGS: ReadonlyArray<string> = ['BR', 'LI', 'P', 'TD', 'TH']
+export const LINE_START_TAGS: ReadonlyArray<string> = ['BR', 'DIV', 'LI', 'P', 'TD', 'TH']
+
+/**
+ * Page furniture the reader removes before it shows an article (src/lib/cleanArticle.ts).
+ * The server reads no text from inside these either (server/elementText.ts), so a quote
+ * never spans text the reader does not show.
+ */
+export const REMOVED_SELECTORS: ReadonlyArray<string> = [
+  '.sidebar',
+  '.navbox',
+  '.vertical-navbox',
+  '.navbox-styles',
+  '.ambox',
+  '.metadata',
+  '.side-box',
+  '.sistersitebox',
+  '.shortdescription',
+  '.mw-empty-elt',
+  '.portalbox',
+  '.noprint.portal',
+  '[role="navigation"]',
+]
+
+/** Cells whose images are read as their alt text, by the server and the reader alike. */
+export const IMAGE_TEXT_CELLS = 'td, th'
+
+/** An element the page keeps but does not show, such as a table's hidden sort key. */
+export function isHiddenStyle(style: string | null | undefined): boolean {
+  return /(^|;)\s*display\s*:\s*none\s*(!important\s*)?(;|$)/i.test(style ?? '')
+}
 
 export function normalize(s: string): string {
   return s.replaceAll(/\s+/g, ' ').trim()

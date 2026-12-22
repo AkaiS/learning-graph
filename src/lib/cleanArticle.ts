@@ -5,23 +5,8 @@ import {
   isDisplayMathElement,
   normalize,
   parseMathDataMw,
+  REMOVED_SELECTORS,
 } from '../../shared/articleText'
-
-const REMOVE = [
-  '.sidebar',
-  '.navbox',
-  '.vertical-navbox',
-  '.navbox-styles',
-  '.ambox',
-  '.metadata',
-  '.side-box',
-  '.sistersitebox',
-  '.shortdescription',
-  '.mw-empty-elt',
-  '.portalbox',
-  '.noprint.portal',
-  '[role="navigation"]',
-]
 
 export function cleanArticle(rawHtml: string): string {
   const clean = DOMPurify.sanitize(rawHtml, {
@@ -34,7 +19,7 @@ export function cleanArticle(rawHtml: string): string {
   const root = doc.getElementById('root')
   if (!root) { return clean }
 
-  root.querySelectorAll(REMOVE.join(',')).forEach((el) => el.remove())
+  root.querySelectorAll(REMOVED_SELECTORS.join(',')).forEach((el) => el.remove())
 
   root.querySelectorAll('table.infobox').forEach((table) => {
     const details = doc.createElement('details')

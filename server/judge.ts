@@ -8,7 +8,7 @@ import type { SourcePassage } from '../shared/types.ts'
 import { agentLimiter, createAbortError, isAbortError } from './agentLimiter.ts'
 import type { AgentPriority } from './agentLimiter.ts'
 import { articleParagraphs, normalize, promptText, verbatimQuote } from './articleText.ts'
-import type { Paragraph } from './articleText.ts'
+import type { Paragraph, VerbatimQuote } from './articleText.ts'
 import type { JudgedSource } from './schema.ts'
 import { getArticle } from './wikipedia.ts'
 
@@ -337,18 +337,18 @@ export function locatePassage(paragraphId: string, rawQuote: string, sources: Ar
   // Several paragraphs share an id when one page element holds more than one of them.
   const hit = holder(sources, quote, (p) => p.id === paragraphId) ?? holder(sources, quote, () => true)
   if (!hit) { return null }
-  const passage: SourcePassage = { articleTitle: hit.source.title, sectionTitle: hit.paragraph.section, paragraphId: hit.paragraph.id, quote: hit.quote }
+  const passage: SourcePassage = { articleTitle: hit.source.title, sectionTitle: hit.paragraph.section, paragraphId: hit.found.id, quote: hit.found.quote }
   if (hit.source.webSourceId) { passage.webSourceId = hit.source.webSourceId }
   return passage
 }
 
 function holder(sources: Array<Source>, quote: string, candidate: (p: Paragraph) => boolean) {
-  let hit: { source: Source; paragraph: Paragraph; quote: string } | undefined
+  let hit: { source: Source; paragraph: Paragraph; found: VerbatimQuote } | undefined
   for (const source of sources) {
     for (const paragraph of source.paragraphs) {
       const found = candidate(paragraph) ? verbatimQuote(paragraph, quote) : null
       if (found) {
-        hit = { source, paragraph, quote: found }
+        hit = { source, paragraph, found }
         break
       }
     }
