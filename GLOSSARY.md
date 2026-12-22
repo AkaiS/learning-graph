@@ -66,6 +66,10 @@ _Avoid_: Explanation, answer, entry, comment
 A non-Wikipedia web page the learner saved to read and write Notes on, stored once per normalized URL as a sanitized copy whose paragraphs are numbered so Source Passages keep pointing at the same text. Notes on a Web Source are judged only against that Web Source.
 _Avoid_: Bookmark, link, clipping, external article
 
+**PDF Source**:
+A PDF file the learner added to read and write Notes on, stored once per content hash as the original file plus a parsed copy whose blocks keep content-derived IDs across re-parsing, so Source Passages keep pointing at the same text.
+_Avoid_: Document, book, upload, attachment
+
 **Unlinked Note**:
 A Note on a Web Source that links to no Concept Node yet.
 _Avoid_: Orphan note, loose note, inbox note

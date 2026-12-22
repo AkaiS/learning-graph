@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { SourcePassage } from '../shared/types.ts'
-import { askAgent, loadSources, locatePassage, renderSource } from './judge.ts'
+import { askAgent, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
+import { buildSeedPrompt, createSourceTools, indexedDoc, indexedPassage, SOURCE_TOOLS_PROMPT } from './sourceIndex.ts'
 
 const MAX_SENTENCES = 2
 
@@ -24,25 +25,63 @@ export interface Answer {
   sourcePassages: Array<SourcePassage>
 }
 
-export async function answerQuestion(question: string, term: string, articleTitles: Array<string>): Promise<Answer> {
-  const sources = await loadSources(articleTitles)
-  if (sources.length === 0) { throw new Error('No source article to answer from') }
-  const prompt = `The learner's question is about the concept "${term}".
+type Attempt = (feedback: string) => Promise<{ answer: string | null; sourcePassages: Array<SourcePassage> }>
+
+const questionPrompt = (question: string, term: string, source: string) => `The learner's question is about the concept "${term}".
 
 <question>
 ${question}
 </question>
 
-${sources.map(renderSource).join('\n\n')}`
+${source}`
 
-  let feedback = ''
-  let last: { text: string; sourcePassages: Array<SourcePassage> } | null = null
-  for (let attempt = 0; attempt < 2; attempt++) {
+export async function answerQuestion(question: string, term: string, articleTitles: Array<string>): Promise<Answer> {
+  const sources = await loadSources(articleTitles, [question])
+  if (sources.length === 0) { throw new Error('No source article to answer from') }
+  const prompt = questionPrompt(question, term, sources.map(renderSource).join('\n\n'))
+  return answerWithRetry(async (feedback) => {
     const raw = await askAgent(SYSTEM_PROMPT, SCHEMA, prompt + feedback)
-    const text = raw.answer?.trim() || null
     const sourcePassages = raw.passages
       .map((p) => locatePassage(p.paragraphId, p.quote, sources))
       .filter((p): p is SourcePassage => !!p)
+    return { answer: raw.answer, sourcePassages }
+  })
+}
+
+/**
+ * Answers a Question about an indexed document (a whole PDF Source) with an agent that reads it
+ * through the read-only source tools, starting from its outline, the top search hits, and the
+ * head of the section the Question was asked in.
+ */
+export async function answerIndexedQuestion(
+  question: string,
+  term: string,
+  docId: string,
+  sectionId?: number,
+  ask: typeof askAgent = askAgent,
+): Promise<Answer> {
+  if (!indexedDoc(docId)) { throw new Error('No source article to answer from') }
+  const prompt = questionPrompt(question, term, buildSeedPrompt(docId, question, { focusSectionId: sectionId }))
+  return answerWithRetry(async (feedback) => {
+    const tools = createSourceTools({ docs: [docId] })
+    try {
+      const raw = await ask(`${SYSTEM_PROMPT}\n\n${SOURCE_TOOLS_PROMPT}`, SCHEMA, prompt + feedback, JUDGE_MODEL, tools.extraOptions)
+      const sourcePassages = raw.passages
+        .map((p) => indexedPassage(docId, p.paragraphId, p.quote, tools.observedBlocks))
+        .filter((p): p is SourcePassage => !!p)
+      return { answer: raw.answer, sourcePassages }
+    } finally {
+      tools.close()
+    }
+  })
+}
+
+async function answerWithRetry(attempt: Attempt): Promise<Answer> {
+  let feedback = ''
+  let last: { text: string; sourcePassages: Array<SourcePassage> } | null = null
+  for (let i = 0; i < 2; i++) {
+    const { answer, sourcePassages } = await attempt(feedback)
+    const text = answer?.trim() || null
     if (!text) { return { text: null, sourcePassages } }
     last = { text, sourcePassages }
     const count = sentences(text).length

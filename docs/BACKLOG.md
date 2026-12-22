@@ -74,3 +74,18 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 ## 11. Rethink Automatic Article Retrieval for Manually Added Concept Nodes
 - **Status:** Idea
 - **Summary:** Revisit how manually added Concept Nodes automatically retrieve articles, so article association is intentional and fits the learner's workflow.
+
+## 12. Native PDF Reader & Direct Page Highlighting
+- **Status:** Idea
+- **Depends on:** Structured PDF parser IR (`pdf_block_geometry` with line-level bounding boxes, [docs/plans/pdf-parser-contract.md](plans/pdf-parser-contract.md))
+- **Why:** Storing translated HTML in `web_sources.html` for PDFs is a temporary bridge to reuse the existing `ReaderPane` in Slice 2. Reflowed HTML is a translation of the PDF that can lose layout or alter equations, and it duplicates text already stored in `source_blocks`.
+- **Summary:** Render the original PDF from disk (`pdfs/<sourceHash>.pdf`) directly in the reader (e.g. via PDF.js canvas with range streaming) and highlight cited **Source Passages** on the PDF page using `pdf_block_geometry` line rectangles (interpolated by quote offset, falling back to block regions). Once the native PDF reader is the default, stop storing redundant `web_sources.html` for PDFs (and evaluate dropping existing PDF HTML rows) while keeping `source_blocks` and `source_blocks_fts` for search and judging.
+
+## 13. Retrieval Cost Telemetry & Evaluations (R1 / J1)
+- **Status:** In progress. R1 ([EVAL.md](../evals/retrieval/EVAL.md)) and J1 ([EVAL.md](../evals/note-judgment/EVAL.md)) exist with baselines. The rest of this entry is open.
+- **Depends on:** `source_blocks` / `source_blocks_fts` index and two-pass MCP escalation ([docs/plans/indexing-strategy.md](plans/indexing-strategy.md))
+- **Why:** Allowing the judge or tutor agent to call read-only MCP tools (`outline`, `search`, `read`) in Pass 2 is slower and more expensive than single-pass prompting (e.g. `agentic-peek` `v37` cost `$1.05`/node in [EVAL.md](../evals/source-claims/EVAL.md)). Without telemetry and evals, we cannot tell whether Pass 1 retrieves the right evidence, whether Pass 2 escalations happen at appropriate times, or whether the extra latency and cost are justified.
+- **Summary:**
+  - **Cost and latency telemetry:** Record per-call retrieval latency, token/dollar cost (building on `AgentUsage` in `server/judge.ts`), `window` path (`whole`, `section`, `tools`), `agent.tool_calls`, `agent.tool_chars`, and Pass 1-to-Pass 2 escalation rate.
+  - **Retrieval quality eval (R1, `evals/retrieval/`):** Deterministic (zero-LLM) dev/holdout suite over SHA-256-locked textbooks and long articles, stratified into `lexical`, `paraphrase`, and `symbolic` queries, measuring `Recall@8`, `Recall@20`, `MRR`, and p95 latency.
+  - **Judgment and escalation eval (J1, `evals/note-judgment/`):** Measure verdict accuracy, false-`not_addressed` rate, Pass 2 escalation appropriateness (how often the agent escalates when evidence actually exists vs. when it does not), verbatim grounding, average turns, latency, and cost across `wiki-long`, `web-long`, `pdf-in-section`, and `pdf-cross-chapter`. Use these metrics to gate future upgrades (such as hybrid local embeddings).

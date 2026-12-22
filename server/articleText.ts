@@ -4,6 +4,7 @@ import {
   formatMath,
   isDisplayMathElement,
   normalize,
+  parseMathDataLatex,
   parseMathDataMw,
   SKIPPED_SECTIONS,
 } from '../shared/articleText.ts'
@@ -60,9 +61,11 @@ function textOf(node: Node): string {
   return node.childNodes.map(textOf).join('')
 }
 
-// Parsoid stores each formula's LaTeX in data-mw. For a formula written inside a
-// template, data-mw is on a wrapper element that shares the formula's about id.
+// Parsed PDFs store a formula's LaTeX in data-latex. Parsoid stores it in data-mw, and for a
+// formula written inside a template, data-mw is on a wrapper element that shares the formula's about id.
 export function mathSource(el: HTMLElement): string | null {
+  const latex = parseMathDataLatex(el.getAttribute('data-latex'))
+  if (latex) { return latex }
   let holder: HTMLElement | null = el
   const about = el.getAttribute('about')
   if (!el.hasAttribute('data-mw') && about) {

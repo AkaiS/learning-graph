@@ -12,18 +12,37 @@ import { useWebSourceRef } from '@/hooks/useWebSourceRef'
 import { loadDraft, loadNodePanelTabs, saveDraft as persistDraft, saveNodePanelTabs } from '@/lib/persistence'
 import { cn } from '@/lib/utils'
 
-const TABS: Array<{ kind: EntryKind; label: string; empty: string; placeholder: (term: string) => string }> = [
+interface Tab {
+  kind: EntryKind
+  label: string
+  empty: string
+  placeholder: (term: string) => string
+  /** The chip that names the open Web Source a new entry goes to. */
+  source: { label: string; title: string; dismiss: string }
+}
+
+const TABS: Array<Tab> = [
   {
     kind: 'notes',
     label: 'Notes',
     empty: 'No notes yet. Write what you understand below.',
     placeholder: (term) => `Write what you understand about ${term} in your own words…`,
+    source: {
+      label: 'Checked against',
+      title: "New notes are checked against this page instead of the concept's Wikipedia article",
+      dismiss: "Check against the concept's own article instead",
+    },
   },
   {
     kind: 'questions',
     label: 'Questions',
     empty: 'No questions yet. Write down what you don’t understand yet.',
     placeholder: (term) => `Ask a question about ${term}…`,
+    source: {
+      label: 'Answered from',
+      title: "New questions are answered from this PDF instead of the concept's Wikipedia article",
+      dismiss: "Answer from the concept's own article instead",
+    },
   },
 ]
 
@@ -121,7 +140,8 @@ function SelectedNodePanel({
   const revealedHints = hints.forCheck === node.lastUnderstandingCheck ? hints.ids : new Set<string>()
   const [dismissedSourceId, setDismissedSourceId] = useState<string | null>(null)
   const openWebSource = useWebSourceRef(openWebSourceId)
-  const checkedAgainst = openWebSource && openWebSource.id !== dismissedSourceId ? openWebSource : null
+  const entrySource =
+    openWebSource && openWebSource.id !== dismissedSourceId && (tab === 'notes' || openWebSource.isPdf) ? openWebSource : null
   const { entries, error, listRef, checks, save, remove, checkNote, answerQuestion, relink } = useNodeEntries({
     nodeId: node.id,
     activeDomainId,
@@ -132,7 +152,7 @@ function SelectedNodePanel({
 
   async function saveDraft() {
     if (!draft.trim()) { return }
-    if (await save(tab, draft, checkedAgainst?.id ?? null)) {
+    if (await save(tab, draft, entrySource?.id ?? null)) {
       setDraft('')
     }
   }
@@ -223,19 +243,19 @@ function SelectedNodePanel({
         hidden={false}
         header={
           <div className="flex items-center gap-2">
-          {tab === 'notes' && checkedAgainst && (
+          {entrySource && (
             <span
               className="inline-flex min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-              title="New notes are checked against this page instead of the concept's Wikipedia article"
+              title={active.source.title}
             >
               <GlobeIcon className="size-3 shrink-0" />
-              <span className="truncate">Checked against: {checkedAgainst.title}</span>
+              <span className="truncate">{active.source.label}: {entrySource.title}</span>
               <button
                 type="button"
                 className="shrink-0 rounded-full hover:text-foreground"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => setDismissedSourceId(checkedAgainst.id)}
-                aria-label="Check against the concept's own article instead"
+                onClick={() => setDismissedSourceId(entrySource.id)}
+                aria-label={active.source.dismiss}
               >
                 <XIcon className="size-3" />
               </button>

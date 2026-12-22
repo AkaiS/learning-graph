@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ChallengeMode, SourcePassage, Verdict } from '../shared/types.ts'
 import { createAbortError } from './agentLimiter.ts'
-import { askAgent, judge, JUDGE_MODEL, loadSources, locatePassage, renderSource } from './judge.ts'
+import { askAgent, JUDGE_MODEL, judgeAgainst, loadSources, locatePassage, renderSource } from './judge.ts'
 import type { Source } from './judge.ts'
 
 export interface ChallengeSubject {
@@ -83,7 +83,7 @@ Rules:
 const APPLY_SCHEMA = z.object({ paragraphId: z.string(), quote: z.string(), question: z.string() })
 
 async function writeApply(s: ChallengeSubject, signal?: AbortSignal): Promise<WrittenChallenge> {
-  const sources = withoutUsedParagraphs(await loadSources(s.articleTitles), s.usedQuotes)
+  const sources = withoutUsedParagraphs(await loadSources(s.articleTitles, s.pair ?? [s.label]), s.usedQuotes)
   if (signal?.aborted) { throw createAbortError(signal.reason) }
   if (sources.every((x) => x.paragraphs.length === 0)) { throw new Error('No unused article passages to write a scenario from') }
   const about = s.pair
@@ -132,7 +132,7 @@ export async function gradeAnswer(
     mode === 'apply'
       ? `The learner was asked: "${prompt}"\nThe statement is their answer. It is correct only if it answers that question correctly according to the articles. An answer that says true things but does not answer the question is incorrect.`
       : `The learner was asked, with their notes hidden: "${prompt}"\nThe statement is their answer from memory.`
-  const result = await judge(answer, context, subject.articleTitles)
+  const result = await judgeAgainst(answer, context, await loadSources(subject.articleTitles, [answer, prompt]))
   const usedBannedWords = bannedWords.filter((w) => containsWord(answer, w))
   return {
     verdict: result.verdict,

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray, notInArray } from 'drizzle-orm'
 import { Hono } from 'hono'
+import { z } from 'zod'
 import { errorMessage } from '../shared/errorMessage.ts'
 import { db } from './db.ts'
 import {
@@ -15,9 +16,11 @@ import {
   toNoteEntry,
 } from './entries.ts'
 import { loadSources } from './judge.ts'
-import type { Source } from './judge.ts'
-import { noteNodes, nodes, notes, webSources } from './schema.ts'
+import type { judgeAgainst, Source } from './judge.ts'
+import { judgePdfNote } from './pdfJudge.ts'
+import { noteNodes, nodes, notes, sourceDocs, sourceSections, webSources } from './schema.ts'
 import { prefetchSourceClaims } from './sourceClaims.ts'
+import { ensureWebSourceIndexed } from './sourceIndex.ts'
 import { nodeArticle } from './sources.ts'
 import { loadWebSource } from './webSources.ts'
 
@@ -40,19 +43,53 @@ function missingNodes(ids: Array<string>): Array<string> {
   return ids.filter((id) => !found.has(id))
 }
 
+/** Where in a Web Source the reader was when writing a Note. judgePdfNote starts its window there. */
+type ReadingAnchor = Pick<NoteRow, 'sourceSectionId' | 'sourcePage' | 'readingBlockId'>
+
+const NO_ANCHOR: ReadingAnchor = { sourceSectionId: null, sourcePage: null, readingBlockId: null }
+
+function positiveInteger(field: string) {
+  const error = `${field} must be a positive integer`
+  return z.int({ error }).positive({ error }).nullish().transform((n) => n ?? null)
+}
+
+const ReadingAnchorBody = z.object({
+  sourceSectionId: positiveInteger('sourceSectionId'),
+  sourcePage: positiveInteger('sourcePage'),
+  readingBlockId: z
+    .string({ error: 'readingBlockId must be a block id' })
+    .min(1, { error: 'readingBlockId must be a block id' })
+    .nullish()
+    .transform((id) => id ?? null),
+}) satisfies z.ZodType<ReadingAnchor>
+
+/** True when the section belongs to the indexed Source of this Web Source. */
+function sectionInWebSource(sectionId: number, webSourceId: string): boolean {
+  return !!db
+    .select({ id: sourceSections.id })
+    .from(sourceSections)
+    .innerJoin(sourceDocs, eq(sourceDocs.id, sourceSections.docId))
+    .where(and(eq(sourceSections.id, sectionId), eq(sourceDocs.webSourceId, webSourceId)))
+    .get()
+}
+
 function findNote(id: string): NoteRow | undefined {
   return db.select().from(notes).where(eq(notes.id, id)).get()
 }
 
-function createNote(text: string, webSourceId: string | null, nodeIds: Array<string>): { note: NoteRow } | Failure {
+function createNote(text: string, webSourceId: string | null, nodeIds: Array<string>, anchor = NO_ANCHOR): { note: NoteRow } | Failure {
   if (!webSourceId && nodeIds.length === 0) { return { error: 'A note needs a web source or a concept', status: 400 } }
+  if (!webSourceId && Object.values(anchor).some((v) => v !== null)) { return { error: 'A reading position needs a web source', status: 400 } }
   if (webSourceId && !db.select({ id: webSources.id }).from(webSources).where(eq(webSources.id, webSourceId)).get()) {
     return { error: 'Web source not found', status: 404 }
+  }
+  if (webSourceId && anchor.sourceSectionId !== null && !sectionInWebSource(anchor.sourceSectionId, webSourceId)) {
+    return { error: 'sourceSectionId is not a section of this web source', status: 400 }
   }
   if (missingNodes(nodeIds).length > 0) { return { error: 'Concept not found', status: 404 } }
   const at = now()
   const note = db.transaction((tx) => {
-    const row = tx.insert(notes).values({ id: randomUUID(), webSourceId, text, createdAt: at }).returning().get()
+    const row = tx.insert(notes).values({ id: randomUUID(), webSourceId, text, createdAt: at, ...anchor }).returning().get()
     for (const nodeId of nodeIds) { tx.insert(noteNodes).values({ noteId: row.id, nodeId, linkedAt: at }).run() }
     return row
   })
@@ -83,7 +120,9 @@ noteRoutes.post('/notes', async (c) => {
   if (!text) { return c.json({ error: 'text is required' }, 400) }
   const nodeIds = parseNodeIds(body.nodeIds)
   if (!nodeIds) { return c.json({ error: 'nodeIds must be a list of concept ids' }, 400) }
-  const result = createNote(text, body.webSourceId || null, nodeIds)
+  const anchor = ReadingAnchorBody.safeParse(body)
+  if (!anchor.success) { return c.json({ error: anchor.error.issues[0].message }, 400) }
+  const result = createNote(text, body.webSourceId || null, nodeIds, anchor.data)
   if ('error' in result) { return c.json({ error: result.error }, result.status) }
   for (const nodeId of nodeIds) { noteJoinedNode(nodeId, body.domainId ?? null) }
   return c.json(toNoteEntry(result.note), 201)
@@ -150,26 +189,49 @@ noteRoutes.delete('/notes/:id', (c) => {
   return c.body(null, 204)
 })
 
+interface JudgeInput {
+  context: string
+  sources: Array<Source>
+  /** Replaces judgeAgainst for a PDF Source, which is judged through its block index. */
+  judge?: typeof judgeAgainst
+}
+
 /**
  * What a Note is judged against. A Note written on a Web Source is judged only against that
- * Web Source. Any other Note is judged against the Wikipedia article of the Concept Node it was
- * first linked to, with the same context sentence as before Web Sources existed.
+ * Web Source; a PDF Source is indexed first and judged through judgePdfNote, which picks the
+ * window of the PDF. Any other Note is judged against the Wikipedia article of the Concept Node
+ * it was first linked to, with the same context sentence as before Web Sources existed.
  */
-export async function noteJudgeInput(note: NoteRow): Promise<{ context: string; sources: Array<Source> } | Failure> {
+export async function noteJudgeInput(note: NoteRow): Promise<JudgeInput | Failure> {
   const firstNodeId = linkedNodeIds([note.id]).get(note.id)?.[0]
   const node = firstNodeId ? db.select().from(nodes).where(eq(nodes.id, firstNodeId)).get() : undefined
   if (note.webSourceId) {
-    const source = loadWebSource(note.webSourceId)
+    const readingContext = (title: string) =>
+      node
+        ? `The statement is the learner's note about the concept "${node.term}", written while reading the web article "${title}".`
+        : `The statement is the learner's note written while reading the web article "${title}".`
+    const row = db
+      .select({ title: webSources.title, captureMethod: webSources.captureMethod })
+      .from(webSources)
+      .where(eq(webSources.id, note.webSourceId))
+      .get()
+    const docId = row?.captureMethod === 'pdf_upload' ? ensureWebSourceIndexed(note.webSourceId) : null
+    if (row && docId) {
+      const anchor = { sectionId: note.sourceSectionId, page: note.sourcePage, readingBlockId: note.readingBlockId }
+      return {
+        context: readingContext(row.title),
+        sources: [],
+        judge: (statement, context) => judgePdfNote(statement, context, docId, anchor),
+      }
+    }
+    const source = loadWebSource(note.webSourceId, [note.text])
     if (!source) { return { error: 'Web source not found', status: 404 } }
-    const context = node
-      ? `The statement is the learner's note about the concept "${node.term}", written while reading the web article "${source.title}".`
-      : `The statement is the learner's note written while reading the web article "${source.title}".`
-    return { context, sources: [source] }
+    return { context: readingContext(source.title), sources: [source] }
   }
   if (!node) { return { error: 'Node not found', status: 404 } }
   const title = await nodeArticle(node)
   const context = `The statement is the learner's note about the concept "${node.term}".`
-  return { context, sources: await loadSources(title ? [title] : []) }
+  return { context, sources: await loadSources(title ? [title] : [], [note.text]) }
 }
 
 noteRoutes.post('/notes/:id/judge', async (c) => {
@@ -178,7 +240,7 @@ noteRoutes.post('/notes/:id/judge', async (c) => {
   try {
     const input = await noteJudgeInput(note)
     if ('error' in input) { return c.json({ error: input.error }, input.status) }
-    return c.json(await runJudge('note', note.id, note.text, input.context, input.sources))
+    return c.json(await runJudge('note', note.id, note.text, input.context, input.sources, input.judge))
   } catch (error) {
     if (error instanceof JudgmentTargetGoneError) { return c.json({ error: error.message }, 404) }
     return c.json({ error: errorMessage(error) }, 502)

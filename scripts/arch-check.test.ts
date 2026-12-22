@@ -172,3 +172,24 @@ void test('flags document.body.classList mutations outside src/hooks/ as hard vi
   ]
   assert.deepEqual(evaluateFitness(allowed), [])
 })
+
+void test('flags imports into server/sourceIndex/ outside server/sourceIndex.ts as hard violations', () => {
+  const leak = analyzeSource(ROOT, 'server/judge.ts', `import { searchBlocks } from './sourceIndex/query.ts'\nexport const s = searchBlocks`)
+  const testLeak = analyzeSource(ROOT, 'server/sourceIndex.test.ts', `import { toMatch } from './sourceIndex/searchText.ts'\nexport const t = toMatch`)
+  const allowed = [
+    analyzeSource(ROOT, 'server/sourceIndex.ts', `export { searchBlocks } from './sourceIndex/query.ts'`),
+    analyzeSource(ROOT, 'server/sourceIndex/query.ts', `import { toMatch } from './searchText.ts'\nexport const t = toMatch`),
+    analyzeSource(ROOT, 'server/judge.ts', `import { searchBlocks } from './sourceIndex.ts'\nexport const s = searchBlocks`),
+  ]
+
+  const violations = evaluateFitness([leak, testLeak, ...allowed])
+  assert.deepEqual(violations.map((v) => [v.rule, v.file]), [
+    ['no-source-index-internals', 'server/judge.ts'],
+    ['no-source-index-internals', 'server/sourceIndex.test.ts'],
+  ])
+  const result = compareWithRatchet(violations, {
+    maxComponentStatefulHooks: 10,
+    entries: Object.fromEntries(violations.map((v) => [v.key, 1])),
+  })
+  assert.equal(result.hardViolations.length, 2)
+})

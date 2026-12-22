@@ -2,7 +2,9 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { errorMessage } from '../shared/errorMessage.ts'
+import { PdfParserChoice } from '../shared/types.ts'
 import { noteJoinedNode, noteLeftNode, toNoteEntries, toNoteEntry } from './entries.ts'
+import { capturePdfSource, cleanupOrphanPdf, getPdfFile } from './pdfSources.ts'
 import { NoArticleError } from './webCapture.ts'
 import { WebFetchError } from './webFetch.ts'
 import {
@@ -72,6 +74,32 @@ webSourceRoutes.post('/web-sources', bodyLimit({ maxSize: 12 * 1024 * 1024 }), a
   }
 })
 
+webSourceRoutes.post('/web-sources/pdf', bodyLimit({ maxSize: 50 * 1024 * 1024 }), async (c) => {
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!form || !file || typeof file === 'string') { return c.json({ error: 'file is required' }, 400) }
+  const field = (name: string) => {
+    const value = form.get(name)
+    return typeof value === 'string' && value.trim() ? value.trim() : undefined
+  }
+  const [startPage, endPage] = [field('startPage'), field('endPage')]
+  if ((startPage === undefined) !== (endPage === undefined)) { return c.json({ error: 'startPage and endPage go together' }, 400) }
+  const parser = PdfParserChoice.safeParse(field('parser') ?? 'auto')
+  if (!parser.success) { return c.json({ error: 'parser must be auto, pdfjs, or http_sidecar' }, 400) }
+  try {
+    const result = await capturePdfSource({
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      filename: file.name,
+      title: field('title'),
+      pageRange: startPage && endPage ? { start: Number(startPage), end: Number(endPage) } : undefined,
+      parser: parser.data,
+    })
+    return c.json(result, result.created ? 201 : 200)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
 webSourceRoutes.post('/web-sources/capture-note', async (c) => {
   const body = await c.req.json<{ url?: unknown; previewId?: unknown; text?: unknown; nodeIds?: unknown; domainId?: unknown }>()
   if (typeof body.url !== 'string' || !body.url.trim()) { return c.json({ error: 'url is required' }, 400) }
@@ -102,15 +130,34 @@ webSourceRoutes.get('/web-sources/:id', (c) => {
   return article ? c.json(article) : c.json({ error: 'not found' }, 404)
 })
 
+/** A `Content-Disposition` filename: printable ASCII in `filename`, the exact name in `filename*`. */
+function contentDisposition(filename: string): string {
+  return `inline; filename="${filename.replaceAll(/[^\u0020-\u007E]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename).replaceAll(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)}`
+}
+
+webSourceRoutes.get('/web-sources/:id/pdf', async (c) => {
+  const file = await getPdfFile(c.req.param('id'))
+  if (!file) { return c.json({ error: 'not found' }, 404) }
+  return new Response(file.bytes.slice(), {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': contentDisposition(file.filename),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=3600',
+    },
+  })
+})
+
 webSourceRoutes.get('/web-sources/:id/notes', (c) => c.json(toNoteEntries(webSourceNotes(c.req.param('id')))))
 
-webSourceRoutes.delete('/web-sources/:id', (c) => {
+webSourceRoutes.delete('/web-sources/:id', async (c) => {
   const result = deleteWebSource(c.req.param('id'), c.req.query('withNotes') === '1')
   if (result.status === 'not_found') { return c.json({ error: 'not found' }, 404) }
   if (result.status === 'has_notes') {
     return c.json({ error: 'This web source has notes. Delete them with it?', noteCount: result.noteCount }, 409)
   }
   for (const nodeId of result.nodeIds) { noteLeftNode(nodeId) }
+  if (result.deletedPdfHash) { await cleanupOrphanPdf(result.deletedPdfHash) }
   return c.body(null, 204)
 })
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { serve } from '@hono/node-server'
-import { and, asc, eq, or } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
 import { routePath } from 'hono/route'
@@ -12,16 +12,16 @@ import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
 import { db, dbPath } from './db.ts'
 import { deleteNode } from './deleteNode.ts'
-import { deleteJudgments, JudgmentTargetGoneError, latestJudgment, nodeHasNotes, runJudge, toQuestionEntry } from './entries.ts'
+import { deleteJudgments, JudgmentTargetGoneError, latestJudgment, nodeHasNotes, runJudge } from './entries.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
-import { answerQuestion } from './answer.ts'
 import { checkNodeUnderstanding, invalidateNode, prefetchSourceClaims } from './sourceClaims.ts'
 import { loadSources } from './judge.ts'
 import { noteRoutes } from './noteRoutes.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
+import { questionRoutes } from './questionRoutes.ts'
 import { allowedHostsFromEnv, loadCaptureToken, requestGuard } from './requestGuard.ts'
-import { articleOpens, edges, nodes, questions } from './schema.ts'
+import { articleOpens, edges, nodes } from './schema.ts'
 import { nodeArticle, resolveNodeArticles } from './sources.ts'
 import { webSourceRoutes } from './webSourceRoutes.ts'
 import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
@@ -258,30 +258,13 @@ app.post('/edges/:id/judge', async (c) => {
   try {
     const titles = [await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]
     const context = `The statement describes how "${source.term}" relates to "${target.term}" (an arrow from ${source.term} to ${target.term}).`
-    const sources = await loadSources(titles.filter((t): t is string => !!t))
+    const sources = await loadSources(
+      titles.filter((t): t is string => !!t),
+      [edge.description, `${source.term} ${target.term}`],
+    )
     return c.json(await runJudge('edge', edge.id, edge.description, context, sources))
   } catch (error) {
     if (error instanceof JudgmentTargetGoneError) { return c.json({ error: error.message }, 404) }
-    return c.json({ error: errorMessage(error) }, 502)
-  }
-})
-
-app.post('/questions/:id/answer', async (c) => {
-  const entry = db.select().from(questions).where(eq(questions.id, c.req.param('id'))).get()
-  if (!entry) { return c.json({ error: 'not found' }, 404) }
-  const node = db.select().from(nodes).where(eq(nodes.id, entry.nodeId)).get()
-  if (!node) { return c.json({ error: 'Node not found' }, 404) }
-  try {
-    const title = await nodeArticle(node)
-    const result = await answerQuestion(entry.text, node.term, title ? [title] : [])
-    const row = db
-      .update(questions)
-      .set({ answer: result.text, answerSourcePassages: result.sourcePassages, answeredAt: now() })
-      .where(eq(questions.id, entry.id))
-      .returning()
-      .get()
-    return c.json(toQuestionEntry(row).answer)
-  } catch (error) {
     return c.json({ error: errorMessage(error) }, 502)
   }
 })
@@ -344,34 +327,8 @@ app.post('/edges/suggest', async (c) => {
   return c.json({ edges: created, nodes: db.select().from(nodes).all() })
 })
 
-app.get('/nodes/:id/questions', (c) => {
-  const rows = db
-    .select()
-    .from(questions)
-    .where(eq(questions.nodeId, c.req.param('id')))
-    .orderBy(asc(questions.createdAt))
-    .all()
-  return c.json(rows.map(toQuestionEntry))
-})
-
-app.post('/nodes/:id/questions', async (c) => {
-  const body = await c.req.json<{ text?: string }>()
-  const text = body.text?.trim()
-  if (!text) { return c.json({ error: 'text is required' }, 400) }
-  const row = db
-    .insert(questions)
-    .values({ id: randomUUID(), nodeId: c.req.param('id'), text, createdAt: now() })
-    .returning()
-    .get()
-  return c.json(toQuestionEntry(row), 201)
-})
-
-app.delete('/questions/:id', (c) => {
-  db.delete(questions).where(eq(questions.id, c.req.param('id'))).run()
-  return c.body(null, 204)
-})
-
 app.route('/', noteRoutes)
+app.route('/', questionRoutes)
 app.route('/', webSourceRoutes)
 
 app.get('/search', async (c) => {
