@@ -1,0 +1,64 @@
+name: Article extraction
+
+on:
+  pull_request:
+  # A cache saved on main is the only one every PR can read.
+  push:
+    branches: [main]
+
+concurrency:
+  group: extraction-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The checkout is the PR merged into its base, so the comparison shows what merging changes.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache/restore@v4
+        id: pages
+        with:
+          path: data/extraction-pages
+          key: extraction-pages-${{ hashFiles('scripts/extraction/pages.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: extraction-pages-
+      - name: Compare extraction before and after this PR
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          npm run test:extraction -- --base "$BASE" --full-report-url "$RUN_URL"
+          cat data/extraction-report/full.md >> "$GITHUB_STEP_SUMMARY"
+      # Also after a failure, so a run that Wikipedia rate-limits leaves less for the next one.
+      - uses: actions/cache/save@v4
+        if: always() && steps.pages.outputs.cache-primary-key
+        with:
+          path: data/extraction-pages
+          key: ${{ steps.pages.outputs.cache-primary-key }}
+      # A PR from a fork gets a read-only token, so its report is only on the run page.
+      - name: Put the report on the PR
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- extraction-comparison -->"))) | .id' | head -1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@data/extraction-report/comment.md --silent
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file data/extraction-report/comment.md
+          fi

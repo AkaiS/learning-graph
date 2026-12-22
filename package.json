@@ -26,6 +26,7 @@
     "arch:sample": "tsx scripts/arch-sample.ts",
     "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts && npm run test:components",
     "test:components": "tsx --tsconfig tsconfig.test.json --test \"src/components/**/*.test.tsx\"",
+    "test:extraction": "tsx scripts/extraction/compare.ts",
     "typecheck": "tsc -b"
   },
   "dependencies": {

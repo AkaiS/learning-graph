@@ -12,6 +12,7 @@ import type {
   Verdict,
   WebCaptureMethod,
 } from '../shared/types.ts'
+import type { LabelledText } from './articleTable.ts'
 import type { PdfInline, PdfLine, PdfRegion } from '../shared/pdfTypes.ts'
 import type { SafeSourceUrl } from '../shared/webUrl.ts'
 import type { DefaultSchedulerCard } from 'ts-fsrs'
@@ -359,7 +360,10 @@ export const sourceBlocks = sqliteTable(
       .references(() => sourceSections.id, { onDelete: 'cascade' }),
     /** 0-based reading order. */
     ordinal: integer('ordinal').notNull(),
-    /** 'mwCw' | 'lgp-12' | 'pb-<12 hex>', with '~2', '~3' on the later pieces of a split block. */
+    /**
+     * 'mwCw' | 'lgp-12' | 'pb-<12 hex>', with '@2', '@3' on later blocks that share an element's id
+     * (the definitions of one list), then '~2', '~3' on the later pieces of a split block.
+     */
     blockId: text('block_id').notNull(),
     type: text('type').notNull().$type<SourceBlockType>(),
     calloutKind: text('callout_kind'),
@@ -367,6 +371,9 @@ export const sourceBlocks = sqliteTable(
     label: text('label').notNull().default(''),
     /** normalize()d. Quotes verify against this exact string. */
     text: text('text').notNull(),
+    /** Paragraph.labelled and Paragraph.caption: what a prompt prints beside `text`. */
+    labelled: text('labelled', { mode: 'json' }).$type<Array<LabelledText>>(),
+    caption: text('caption'),
     searchText: text('search_text').notNull(),
     mathTerms: text('math_terms').notNull().default(''),
     /** A copy of source_sections.path. */

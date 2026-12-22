@@ -52,8 +52,7 @@ export function setVerifiedHighlights(root: HTMLElement, passages: Array<Pick<So
     const para = paragraph(root, paragraphId)
     const range = locate(root, quote, para)
     if (range) { ranges.push(range) }
-    const marked = para ?? (range ? closestBlock(range) : null)
-    marked?.setAttribute(VERIFIED_ATTR, 'true')
+    elementToMark(para, range)?.setAttribute(VERIFIED_ATTR, 'true')
     if (range || para) { found++ }
   }
   if (hasHighlights() && ranges.length > 0) { CSS.highlights.set('lg-verified', new Highlight(...ranges)) }
@@ -65,7 +64,13 @@ export function clearVerifiedHighlights(root: HTMLElement | null) {
   root?.querySelectorAll(`[${VERIFIED_ATTR}]`).forEach((el) => el.removeAttribute(VERIFIED_ATTR))
 }
 
-function closestBlock(range: Range): Element | null {
+function isContainerBlock(el: Element): boolean {
+  return el.matches('section, div, dl, table, tbody, thead, tfoot, ul, ol')
+}
+
+function elementToMark(para: Element | null, range: Range | null): Element | null {
+  if (!range || (para && !isContainerBlock(para))) { return para }
   const start = isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement
-  return start?.closest('p, li, blockquote, dd, td') ?? null
+  const block = para?.matches('table, tbody, thead, tfoot') ? 'tr' : 'p, li, blockquote, dd, td, th'
+  return start?.closest(block) ?? para
 }
