@@ -88,12 +88,17 @@ function previousListEndingInTerm(list: HTMLElement): HTMLElement | null {
   return at?.tagName === 'DL' && at.lastElementChild?.tagName === 'DT' ? at : null
 }
 
-export function promptText(p: Paragraph): string {
+export function promptText(p: Pick<Paragraph, 'text' | 'labelled'>): string {
   return p.labelled ? p.labelled.map((part) => part.label + part.text).join(CELL_SEPARATOR) : p.text
 }
 
 export function captionLine(p: Paragraph): string {
   return p.caption ? `Table: ${p.caption}\n` : ''
+}
+
+/** How many characters a prompt spends on `p`. */
+export function promptChars(p: Paragraph): number {
+  return captionLine(p).length + promptText(p).length
 }
 
 export interface VerbatimQuote {

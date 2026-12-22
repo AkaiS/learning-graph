@@ -377,6 +377,9 @@ async function extractOrLoadSourceClaims(
     sourcePassage: c.sourcePassage,
     model: EXTRACT_MODEL_TAG,
     createdAt,
+    sourceDocId: null,
+    sourceVersion: null,
+    scopeKey: null,
   }))
 
   db.transaction((tx) => {

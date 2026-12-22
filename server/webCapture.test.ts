@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { parse } from 'node-html-parser'
 import { articleParagraphs } from './articleText.ts'
-import { extractWebArticle, NoArticleError } from './webCapture.ts'
+import { extractWebArticle, NoArticleError, sanitizeAndStructureHtml } from './webCapture.ts'
 
 const long = (s: string) => `${s} `.repeat(6).trim()
 const URL_ = 'https://blog.example.com/posts/raft'
@@ -99,4 +99,58 @@ await test('articleParagraphs reads a Web Source the way it reads a Wikipedia ar
 
 await test('a page with no readable article is refused', () => {
   assert.throws(() => extractWebArticle('<html><body></body></html>', URL_), NoArticleError)
+})
+
+const MATH_INPUT = `<p>Energy is <math data-latex="E = mc^2" data-foo="x" onerror="alert(1)" display="inline">E</math> here.
+<span data-latex="not math" display="block">span</span></p>
+<p><math display="block" data-latex="a &lt; b"><mi>a</mi><script>alert(1)</script><mo>&lt;</mo></math></p>`
+
+await test('sanitizeAndStructureHtml keeps <math display data-latex> only when allowMath is set', () => {
+  const root = parse(sanitizeAndStructureHtml(MATH_INPUT, { allowMath: true }))
+  const [inline, block] = root.querySelectorAll('math')
+  assert.deepEqual(inline.attributes, { 'data-latex': 'E = mc^2', display: 'inline' })
+  assert.equal(inline.text, 'E')
+  assert.deepEqual(block.attributes, { display: 'block', 'data-latex': 'a < b' })
+  assert.equal(block.innerHTML, '', 'MathML children and scripts are dropped')
+  assert.deepEqual(root.querySelector('span')?.attributes, {}, 'data-latex and display stay on <math> only')
+  assert.ok(!root.toString().includes('alert'))
+
+  const plain = parse(sanitizeAndStructureHtml(MATH_INPUT))
+  assert.equal(plain.querySelector('math'), null)
+  assert.ok(!plain.toString().includes('data-latex'))
+})
+
+await test('sanitizeAndStructureHtml numbers from firstParagraphNumber and drops relative URLs without a base', () => {
+  const html = sanitizeAndStructureHtml('<h1>Top</h1><p id="x"><a href="/rel">rel</a> <a href="https://a.example/abs">abs</a></p><ul><li>item</li></ul>', {
+    firstParagraphNumber: 7,
+  })
+  const root = parse(html)
+  assert.deepEqual(root.querySelectorAll('[id]').map((el) => el.id), ['lgp-7', 'lgp-8'])
+  assert.equal(root.querySelector('section > h2')?.text, 'Top')
+  assert.equal(root.querySelector('a:not([href])')?.text, 'rel')
+  assert.equal(root.querySelector('a[href]')?.getAttribute('href'), 'https://a.example/abs')
+  assert.equal(sanitizeAndStructureHtml('<p><a href="/rel">rel</a></p>', { baseUrl: URL_ }), '<p id="lgp-1"><a href="https://blog.example.com/rel">rel</a></p>')
+})
+
+await test('sanitizeAndStructureHtml keeps LaTeX with a colon in data-latex and still strips unsafe attributes', () => {
+  const html = sanitizeAndStructureHtml(
+    String.raw`<p>Map <math data-latex="f: A \to B">f</math>, ratio <math data-latex="a:b">a</math>, and <math data-latex="x := y">x</math>.
+<a href="javascript:alert(1)" data-foo="bar">link</a></p><p data-latex="x" display="block">plain</p>`,
+    { allowMath: true },
+  )
+  const root = parse(html)
+  assert.deepEqual(root.querySelectorAll('math').map((m) => m.getAttribute('data-latex')), [String.raw`f: A \to B`, 'a:b', 'x := y'])
+  assert.deepEqual(root.querySelector('a')?.attributes, {})
+  assert.deepEqual(root.querySelectorAll('p').map((p) => Object.keys(p.attributes)), [['id'], ['id']])
+})
+
+await test('sanitizeAndStructureHtml keeps a block formula whose only content is its data-latex', () => {
+  for (const input of [
+    '<math display="block" data-latex="E = mc^2"></math>',
+    '<div><p>First.</p><math display="block" data-latex="E = mc^2"><mi>E</mi></math><p>Second.</p></div>',
+  ]) {
+    const math = parse(sanitizeAndStructureHtml(input, { allowMath: true })).querySelector('p[id^="lgp-"] > math')
+    assert.equal(math?.getAttribute('data-latex'), 'E = mc^2', input)
+    assert.equal(math?.getAttribute('display'), 'block', input)
+  }
 })

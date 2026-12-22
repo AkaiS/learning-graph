@@ -3,6 +3,7 @@ import { api } from '@/api'
 import type { Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
+import { readingBlockId } from '@/lib/readingPosition'
 import type { ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../shared/errorMessage'
 
@@ -79,7 +80,9 @@ async function writeNote(
     const saved = await api.captureNote({ url, previewId: shownPreviewId(url), text, nodeIds, domainId })
     return { note: saved.note, webSourceId: saved.source.id }
   }
-  return { note: await api.createNote(text, source.id, nodeIds, domainId), webSourceId: source.id }
+  const webSourceId = source.id
+  const note = await api.createNote({ text, webSourceId, readingBlockId: readingBlockId(webSourceId), nodeIds, domainId })
+  return { note, webSourceId }
 }
 
 /** Replaces the Concept Nodes a Note is linked to. Note text and judgment stay as they are. */

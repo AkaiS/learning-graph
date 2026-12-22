@@ -42,6 +42,18 @@ export function toSafeWebUrl(raw: string): SafeWebUrl {
   return url.toString() as SafeWebUrl
 }
 
+/** `pdf://sha256/<hex>`: the `web_sources.url` of an uploaded PDF. Only `toSafePdfUrl` makes one. */
+export type SafePdfUrl = string & { readonly __brand: 'SafePdfUrl' }
+
+/** What the `web_sources.url` column holds. */
+export type SafeSourceUrl = SafeWebUrl | SafePdfUrl
+
+export function toSafePdfUrl(hash: string): SafePdfUrl {
+  if (!/^[a-f0-9]{64}$/.test(hash)) { throw new TypeError(`Not a sha256 hex hash: ${JSON.stringify(hash)}`) }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place a SafePdfUrl is minted, after the hash is checked above
+  return `pdf://sha256/${hash}` as SafePdfUrl
+}
+
 /**
  * The key that identifies one Web Source: lowercase scheme and host, no fragment or
  * credentials, no tracking parameters, sorted query, and no trailing slash except on "/".

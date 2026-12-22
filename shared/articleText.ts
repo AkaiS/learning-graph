@@ -48,6 +48,13 @@ export function normalize(s: string): string {
 }
 
 /**
+ * Parsed PDFs store each formula's LaTeX directly in `<math data-latex="...">`.
+ */
+export function parseMathDataLatex(raw: string | null | undefined): string | null {
+  return normalize(raw ?? '') || null
+}
+
+/**
  * Parsoid stores `<math>` extensions as `{ name: 'math', body: { extsrc: '<LaTeX>' } }`.
  */
 export function parseMathDataMw(raw: string | null | undefined): string | null {

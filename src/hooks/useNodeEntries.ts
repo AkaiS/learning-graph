@@ -4,6 +4,7 @@ import type { EntryKind, Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
 import { relinkNote } from '@/hooks/useSourceNotes'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
+import { readingBlockId } from '@/lib/readingPosition'
 import { errorMessage } from '../../shared/errorMessage'
 
 export type Entries = Record<EntryKind, Array<NodeEntry>>
@@ -49,7 +50,7 @@ export async function saveQuickNote({
   onNotesChanged: () => void
   onJudged?: (judgment: Judgment) => void
 }): Promise<NodeEntry> {
-  const created = await api.createEntry('notes', nodeId, text, activeDomainId)
+  const created = await api.createEntry('notes', nodeId, text, { domainId: activeDomainId })
   updateShown(nodeId, (e) => ({ ...e, notes: [...e.notes, created] }))
   triggerCheckNote(nodeId, created.id, onNotesChanged, onJudged)
   emitNotesChanged()
@@ -141,10 +142,12 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
 
   async function save(kind: EntryKind, text: string, webSourceId: string | null = null) {
     try {
+      const reading = webSourceId ? { webSourceId, readingBlockId: readingBlockId(webSourceId) } : null
+      const domainId = kind === 'notes' ? activeDomainId : null
       const created =
-        kind === 'notes' && webSourceId
-          ? await api.createNote(text, webSourceId, [nodeId], activeDomainId)
-          : await api.createEntry(kind, nodeId, text, kind === 'notes' ? activeDomainId : null)
+        kind === 'notes' && reading
+          ? await api.createNote({ text, ...reading, nodeIds: [nodeId], domainId })
+          : await api.createEntry(kind, nodeId, text, { domainId, ...reading })
       setEntries((e) => ({ ...e, [kind]: [...e[kind], created] }))
       savedId.current = created.id
       if (kind === 'notes') {

@@ -4,6 +4,7 @@ import {
   FOLDED_SECTIONS,
   isDisplayMathElement,
   normalize,
+  parseMathDataLatex,
   parseMathDataMw,
   REMOVED_SELECTORS,
 } from '../../shared/articleText'
@@ -53,7 +54,7 @@ export function cleanArticle(rawHtml: string): string {
   return root.innerHTML
 }
 
-// Parsoid gives each formula as MathML plus its LaTeX source in data-mw.
+// Parsoid gives each formula as MathML plus its LaTeX source in data-mw; parsed PDFs give it in data-latex.
 function renderMath(root: HTMLElement) {
   root.querySelectorAll('math').forEach((el) => {
     const latex = mathSource(el)
@@ -75,8 +76,10 @@ function renderMath(root: HTMLElement) {
   })
 }
 
-// LaTeX from data-mw, on the formula or, inside a template, on a wrapper with the same about id.
+// LaTeX from data-latex, else data-mw on the formula or, inside a template, on a wrapper with the same about id.
 function mathSource(el: Element): string | null {
+  const latex = parseMathDataLatex(el.getAttribute('data-latex'))
+  if (latex) { return latex }
   const about = el.getAttribute('about')
   const holder =
     !el.hasAttribute('data-mw') && about

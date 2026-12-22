@@ -1,0 +1,17 @@
+[project]
+name = "learning-graph-pdf-parser"
+version = "0.1.0"
+description = "Local HTTP sidecar that parses PDFs to Markdown with MinerU for Learning Graph."
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+# MinerU 4.x runs on CPU through ONNX Runtime and downloads its model weights on first parse.
+mineru = ["mineru>=4,<5"]
+
+[tool.uv]
+package = false

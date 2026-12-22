@@ -1,11 +1,13 @@
-import { GlobeIcon, Loader2Icon, Trash2Icon, XIcon } from 'lucide-react'
+import { FileTextIcon, GlobeIcon, Loader2Icon, Trash2Icon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { Domain, GraphNode, WebSourceSummary } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PdfUploadButton } from '@/components/PdfUploadButton'
 import { evictWebSourceRef } from '@/hooks/useWebSourceRef'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
+import { pdfPagesLabel } from '@/lib/pdfPages'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 
@@ -15,6 +17,10 @@ function hostOf(url: string): string {
   } catch {
     return url
   }
+}
+
+function originOf(s: WebSourceSummary): string {
+  return s.pdfMeta ? `PDF · ${pdfPagesLabel(s.pdfMeta)}` : s.siteName || hostOf(s.url)
 }
 
 function formatDate(iso: string): string {
@@ -115,6 +121,7 @@ export function WebSourcesPage({
       <div className="flex items-center gap-2 border-b px-4 py-2.5">
         <GlobeIcon className="size-4 text-muted-foreground" />
         <h2 className="flex-1 text-sm font-semibold">Saved articles</h2>
+        <PdfUploadButton onUploaded={onOpen} onError={setError} />
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close saved articles">
           <XIcon className="size-4" />
         </Button>
@@ -154,7 +161,7 @@ export function WebSourcesPage({
             <p>
               {needle || scope !== 'all'
                 ? 'No saved articles match this filter.'
-                : 'No saved articles yet. Paste a link in the search bar or capture a page from your browser.'}
+                : 'No saved articles yet. Paste a link in the search bar, capture a page from your browser, or upload a PDF.'}
             </p>
           </div>
         )}
@@ -173,6 +180,7 @@ export function WebSourcesPage({
                 >
                   <button type="button" onClick={() => onOpen(s.id)} className="min-w-0 flex-1 px-3 py-2 text-left">
                     <div className="flex items-center gap-2">
+                      {s.pdfMeta && <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="PDF" />}
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.title}</span>
                       {unlinkedOnly && (
                         <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -181,7 +189,7 @@ export function WebSourcesPage({
                       )}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                      <span>{s.siteName || hostOf(s.url)}</span>
+                      <span>{originOf(s)}</span>
                       <span>· {formatDate(s.capturedAt)}</span>
                       <span>
                         · {s.noteCount} {s.noteCount === 1 ? 'note' : 'notes'}

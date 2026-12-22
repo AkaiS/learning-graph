@@ -14,6 +14,9 @@ export interface TableRow {
   caption?: string
 }
 
+/** pdfArticleHtml() keeps a PDF's tables out of the paragraphs a judge reads. */
+const PDF_BLOCK_ID = 'pb-'
+
 interface Cell {
   el: HTMLElement
   header: boolean
@@ -45,6 +48,7 @@ const ROW_GROUPS = new Set(['THEAD', 'TBODY', 'TFOOT'])
 
 export function conceptTableRows(table: HTMLElement): Array<TableRow> {
   if (table.closest(SKIPPED_BOXES) || table.parentNode.closest('table') || table.querySelector('table')) { return [] }
+  if (table.getAttribute('id')?.startsWith(PDF_BLOCK_ID)) { return [] }
   if (FURNITURE_CLASSES.some((c) => hasClass(table, c))) { return [] }
   if (table.getAttribute('role') === 'presentation') { return [] }
   const rows = grid(table)

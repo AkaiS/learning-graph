@@ -168,6 +168,7 @@ export function ReaderPane({
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
+          data-reading-web-source={article?.webSourceId}
           className="relative flex-1 overflow-y-auto"
           {...proseTapHandlers}
         >

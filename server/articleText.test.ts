@@ -7,6 +7,7 @@ import {
   formatMath,
   isDisplayMathElement,
   normalize,
+  parseMathDataLatex,
   parseMathDataMw,
   REMOVED_SELECTORS,
   SKIPPED_SECTIONS,
@@ -30,7 +31,7 @@ function readerSearchText(parsoidHtml: string, paragraphId: string): string {
   for (const el of root.querySelectorAll('math')) {
     const about = el.getAttribute('about')
     const holder = !el.hasAttribute('data-mw') && about ? root.querySelector(`[about="${about}"][data-mw]`) : el
-    const latex = parseMathDataMw(holder?.getAttribute('data-mw'))
+    const latex = parseMathDataLatex(el.getAttribute('data-latex')) ?? parseMathDataMw(holder?.getAttribute('data-mw'))
     if (!latex) { continue }
     const display = isDisplayMathElement(el)
     const attrs = display
@@ -89,6 +90,13 @@ void describe('shared/articleText', () => {
     assert.equal(parseMathDataMw('not-json'), null)
     assert.equal(parseMathDataMw(null), null)
     assert.equal(parseMathDataMw(undefined), null)
+  })
+
+  void it('parses data-latex math attributes', () => {
+    assert.equal(parseMathDataLatex('  x^2 \n + 1 '), 'x^2 + 1')
+    assert.equal(parseMathDataLatex('   '), null)
+    assert.equal(parseMathDataLatex(null), null)
+    assert.equal(parseMathDataLatex(undefined), null)
   })
 
   void it('formats inline and display math delimiters', () => {
@@ -160,6 +168,25 @@ void describe('server and reader article text parity', () => {
       assert.equal(readerText, para.text, `parity mismatch for ${para.id}`)
       assert.ok(readerText.includes(normalize(para.text)))
     }
+  })
+
+  void it('reads data-latex before data-mw, as parsed PDFs write it', () => {
+    const mw = escapeAttr(JSON.stringify({ name: 'math', body: { extsrc: 'wrong' } }))
+    const html = `
+      <section>
+        <h2>Results</h2>
+        <p id="lgp-1">The energy is <math data-latex="E = m c^2">E</math> for a body at rest.</p>
+        <p id="lgp-2">The integral <math display="block" data-latex=" \\int_0^1 x\\,dx " data-mw="${mw}">x</math> is one half.</p>
+        <p id="lgp-3">An empty <math data-latex="  " data-mw="${mw}">fallback</math> attribute falls back to data-mw.</p>
+      </section>
+    `
+    const paragraphs = articleParagraphs(html)
+    assert.deepEqual(paragraphs.map((p) => p.text), [
+      String.raw`The energy is \(E = m c^2\) for a body at rest.`,
+      String.raw`The integral \[\int_0^1 x\,dx\] is one half.`,
+      String.raw`An empty \(wrong\) attribute falls back to data-mw.`,
+    ])
+    for (const para of paragraphs) { assert.equal(readerSearchText(html, para.id), para.text, `parity mismatch for ${para.id}`) }
   })
 
   void it('strips inline <style> and <script> elements from paragraph text', () => {
