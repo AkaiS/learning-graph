@@ -16,7 +16,7 @@ export {
 } from './sourceIndex/mcpTools.ts'
 export type { OutlineArgs, ReadArgs, SearchArgs, SourceTools } from './sourceIndex/mcpTools.ts'
 export {
-  anchorSectionPath,
+  anchorSection,
   baseBlockId,
   indexedDoc,
   indexedPassage,
@@ -30,12 +30,14 @@ export {
 } from './sourceIndex/query.ts'
 export type {
   BlockHit,
+  CheckedSection,
   IndexConnection,
   IndexedBlock,
   IndexedDoc,
   ObservedBlock,
   OutlineSection,
   QuoteMatch,
+  ReadOptions,
   ReadResult,
   ReadStart,
   SearchOptions,

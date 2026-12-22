@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { asc, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, or } from 'drizzle-orm'
 import type {
   Article,
   MatchingArticle,
@@ -18,7 +18,7 @@ import { db } from './db.ts'
 import { deleteJudgments, latestJudgment, linkedNodeIds, nodeNotes } from './entries.ts'
 import { headOf, queryWindow } from './judge.ts'
 import type { Source } from './judge.ts'
-import { nodes, noteNodes, notes, webSources } from './schema.ts'
+import { nodes, noteNodes, notes, sourceDocs, sourceSections, webSources } from './schema.ts'
 import { ensureWebSourceIndexed } from './sourceIndex.ts'
 import { sqlLike } from './sqlLike.ts'
 import { extractWebArticle } from './webCapture.ts'
@@ -292,12 +292,15 @@ function commitCapture(tx: DbTx, { urlKey, url, captured }: CapturePlan): WebSou
 }
 
 /**
- * Saves a Web Source, or returns the one already saved for this URL. A Web Source with
- * Notes keeps its html forever, because Source Passages point into it by paragraph id.
+ * Saves a Web Source, or returns the one already saved for this URL, and brings its block index
+ * up to date. A Web Source with Notes keeps its html forever, because Source Passages point into
+ * it by paragraph id.
  */
 export async function captureWebSource(input: CaptureInput, deps: WebSourceDeps = defaultDeps): Promise<WebSourceCapture> {
   const plan = await planCapture(input, deps)
-  return db.transaction((tx) => commitCapture(tx, plan))
+  const capture = db.transaction((tx) => commitCapture(tx, plan))
+  ensureWebSourceIndexed(capture.source.id)
+  return capture
 }
 
 export interface CaptureNoteInput {
@@ -305,6 +308,10 @@ export interface CaptureNoteInput {
   previewId?: string
   text: string
   nodeIds: Array<string>
+  /** Where the learner was reading, as POST /notes takes it. */
+  sourceSectionId?: number | null
+  sourcePage?: number | null
+  readingBlockId?: string | null
 }
 
 function assertNodesExist(ids: Array<string>) {
@@ -314,8 +321,9 @@ function assertNodesExist(ids: Array<string>) {
 }
 
 /**
- * Saves a Web Source and one Note on it in one transaction. Every check runs before the
- * first write, so a refused request leaves no Web Source and no Note behind.
+ * Saves a Web Source and one Note on it in one transaction, then brings its block index up to
+ * date. Every check runs before the first write, so a refused request leaves no Web Source and
+ * no Note behind.
  */
 export async function captureWebSourceNote(
   input: CaptureNoteInput,
@@ -326,15 +334,33 @@ export async function captureWebSourceNote(
   const nodeIds = [...new Set(input.nodeIds)]
   assertNodesExist(nodeIds)
   const plan = await planCapture({ url: input.url, previewId: input.previewId }, deps)
-  return db.transaction((tx) => {
+  const { sourceSectionId = null, sourcePage = null, readingBlockId = null } = input
+  const saved = db.transaction((tx) => {
     assertNodesExist(nodeIds)
     const { source } = commitCapture(tx, plan)
+    if (sourceSectionId !== null && !sectionOf(tx, source.id, sourceSectionId)) {
+      throw new WebSourceInputError('sourceSectionId is not a section of this Web Source')
+    }
     const at = new Date().toISOString()
-    const note = db.insert(notes).values({ id: randomUUID(), webSourceId: source.id, text, createdAt: at }).returning().get()
+    const note = db
+      .insert(notes)
+      .values({ id: randomUUID(), webSourceId: source.id, text, createdAt: at, sourceSectionId, sourcePage, readingBlockId })
+      .returning()
+      .get()
     for (const nodeId of nodeIds) { db.insert(noteNodes).values({ noteId: note.id, nodeId, linkedAt: at }).run() }
     return { source: toSummaries(db.select(summaryColumns).from(webSources).where(eq(webSources.id, source.id)).all())[0], note }
   })
+  ensureWebSourceIndexed(saved.source.id)
+  return saved
 }
+
+const sectionOf = (tx: DbTx, webSourceId: string, sectionId: number) =>
+  tx
+    .select({ id: sourceSections.id })
+    .from(sourceSections)
+    .innerJoin(sourceDocs, eq(sourceDocs.id, sourceSections.docId))
+    .where(and(eq(sourceSections.id, sectionId), eq(sourceDocs.webSourceId, webSourceId)))
+    .get()
 
 function articleColumns(a: WebArticle) {
   return { title: a.title, siteName: a.siteName, byline: a.byline, html: a.html, contentHash: a.contentHash }

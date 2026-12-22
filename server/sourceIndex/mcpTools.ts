@@ -5,7 +5,7 @@ import { dbPath } from '../db.ts'
 import { renderSource } from '../judge.ts'
 import type { AgentExtraOptions } from '../judge.ts'
 import { blocksBetween, indexedDoc, outline, paragraphsOf, readBlocks, searchBlocks } from './query.ts'
-import type { IndexConnection, IndexedBlock, ObservedBlock, OutlineSection } from './query.ts'
+import type { CheckedSection, IndexConnection, IndexedBlock, ObservedBlock, OutlineSection } from './query.ts'
 
 export const TOOL_RESULT_CHARS = 8000
 export const TOOL_BUDGET_CHARS = 60_000
@@ -103,11 +103,14 @@ function fittedOutline(
   return []
 }
 
-function renderBlocks(title: string, blocks: Array<IndexedBlock>, maxParagraphChars = Number.POSITIVE_INFINITY): string {
-  const paragraphs = paragraphsOf(blocks).map((p) =>
-    p.text.length > maxParagraphChars ? { ...p, text: `${p.text.slice(0, maxParagraphChars)}... [cut; read this block for the rest]` } : p,
-  )
-  return renderSource({ title, revision: null, paragraphs })
+function renderBlocks(title: string, blocks: Array<IndexedBlock>): string {
+  return renderSource({ title, revision: null, paragraphs: paragraphsOf(blocks) })
+}
+
+/** One search hit under its stored block ID, so a hit on piece `X~3` reads from that piece. */
+function renderHit(title: string, hit: IndexedBlock): string {
+  const text = hit.text.length > HIT_CHARS ? `${hit.text.slice(0, HIT_CHARS)}... [cut; read this block for the rest]` : hit.text
+  return renderSource({ title, revision: null, paragraphs: [{ id: hit.blockId, section: hit.heading, text }] })
 }
 
 const text = (body: string) => ({ content: [{ type: 'text' as const, text: body }] })
@@ -135,7 +138,8 @@ export function createSourceTools(scope: { docs: Array<string> }, { file = dbPat
   let calls = 0
   let chars = 0
 
-  const budgetLeft = () => `calls=${TOOL_BUDGET_CALLS - calls} chars=${Math.max(0, TOOL_BUDGET_CHARS - chars)}`
+  /** What the budget holds after the call being run, which metered counts once it returns. */
+  const budgetLeft = () => `calls=${TOOL_BUDGET_CALLS - calls - 1} chars=${Math.max(0, TOOL_BUDGET_CHARS - chars)}`
   const resultCap = () => Math.min(TOOL_RESULT_CHARS, TOOL_BUDGET_CHARS - chars)
   const observe = (b: IndexedBlock) => observedBlocks.set(b.blockId, { text: b.text, heading: b.heading })
   const aliases = docs.map((d) => d.alias).join(', ')
@@ -146,11 +150,18 @@ export function createSourceTools(scope: { docs: Array<string> }, { file = dbPat
     return docs.find((d) => d.alias === alias) ?? `Unknown doc "${alias}". Use one of: ${aliases}.`
   }
 
-  /** Runs a tool body under the budgets and counts its result. */
-  function metered(body: () => string): string {
+  /**
+   * Runs a tool body under the budgets and counts its result. A body sizes its result to
+   * resultCap(); one that cannot fit (null, or a result past the chars left) uses up the budget.
+   */
+  function metered(body: () => string | null): string {
     if (calls >= TOOL_BUDGET_CALLS || chars >= TOOL_BUDGET_CHARS) { return BUDGET_USED }
-    calls++
     const text = body()
+    if (text === null || chars + text.length > TOOL_BUDGET_CHARS) {
+      chars = TOOL_BUDGET_CHARS
+      return BUDGET_USED
+    }
+    calls++
     chars += text.length
     return text
   }
@@ -172,7 +183,7 @@ export function createSourceTools(scope: { docs: Array<string> }, { file = dbPat
       let used = lines[0].length
       for (const hit of hits) {
         const d = inScope.find((x) => x.docId === hit.docId)
-        const rendered = `<hit doc="${d?.alias}">\n${renderBlocks(d?.title ?? '', [hit], HIT_CHARS)}\n</hit>`
+        const rendered = `<hit doc="${d?.alias}">\n${renderHit(d?.title ?? '', hit)}\n</hit>`
         if (used + rendered.length > cap - 20) { break }
         lines.push(rendered)
         used += rendered.length + 1
@@ -189,14 +200,22 @@ export function createSourceTools(scope: { docs: Array<string> }, { file = dbPat
       if (typeof picked === 'string') { return picked }
       if ((blockId === undefined) === (sectionId === undefined)) { return 'Give exactly one of blockId or sectionId.' }
       const start = blockId === undefined ? { sectionId: sectionId ?? 0 } : { blockId }
-      const { blocks, next } = readBlocks(picked.docId, start, { before: clamp(before, 0, 10, 0), maxChars: resultCap() - 300 }, conn)
+      // Sized with the most section_chars_left could be, so the real <next/> is never longer.
+      const docChars = conn.prepare<[string], { n: number }>('SELECT char_count AS n FROM source_docs WHERE id = ?').get(picked.docId)?.n ?? 0
+      const render = (blocks: Array<IndexedBlock>, next: string | null, left = docChars) =>
+        `<read doc="${picked.alias}">\n${renderBlocks(picked.title, blocks)}\n${next === null ? '<end/>' : `<next blockId="${next}" section_chars_left="${left}"/>`}\n</read>`
+      const cap = resultCap()
+      const { blocks, next } = readBlocks(picked.docId, start, { before: clamp(before, 0, 10, 0), maxChars: cap, measure: (b, n) => render(b, n).length }, conn)
       if (blocks.length === 0) { return blockId === undefined ? `No section ${sectionId} in ${picked.alias}.` : `No block "${blockId}" in ${picked.alias}.` }
+      const result = render(blocks, next, next === null ? 0 : sectionCharsLeft(picked.docId, next))
+      if (result.length > cap) { return null }
       for (const b of blocks) { observe(b) }
-      return `<read doc="${picked.alias}">\n${renderBlocks(picked.title, blocks)}\n${next === null ? '<end/>' : nextTag(picked.docId, next)}\n</read>`
+      return result
     })
   }
 
-  function nextTag(docId: string, next: string): string {
+  /** Characters from block `next` to the end of its section. */
+  function sectionCharsLeft(docId: string, next: string): number {
     const row = conn
       .prepare<[string, string], { left: number }>(
         `SELECT coalesce(sum(b.char_count), 0) AS left FROM source_blocks n
@@ -205,7 +224,7 @@ export function createSourceTools(scope: { docs: Array<string> }, { file = dbPat
          WHERE n.doc_id = ? AND n.block_id = ?`,
       )
       .get(docId, next)
-    return `<next blockId="${next}" section_chars_left="${row?.left ?? 0}"/>`
+    return row?.left ?? 0
   }
 
   function outlineTool({ doc, sectionId, depth }: OutlineArgs): string {
@@ -283,13 +302,13 @@ export function createSourceTools(scope: { docs: Array<string> }, { file = dbPat
 /**
  * The opening context for a tool-using agent (Path (b)): the outline at depth 2 (depth 1 when
  * longer than 6,000 characters), the top whole-document search hits with one neighbor each up to
- * 12,000 characters, the section already checked, and the head of the section the question was
- * asked in. The document is named by `alias`, as the tools name it.
+ * 12,000 characters, the section already checked (in full or only in part), and the head of the
+ * section the question was asked in. The document is named by `alias`, as the tools name it.
  */
 export function buildSeedPrompt(
   docId: string,
   query: string,
-  { alreadyCheckedSectionPath, focusSectionId, alias = 'd1' }: { alreadyCheckedSectionPath?: string; focusSectionId?: number; alias?: string } = {},
+  { alreadyChecked, focusSectionId, alias = 'd1' }: { alreadyChecked?: CheckedSection; focusSectionId?: number; alias?: string } = {},
 ): string {
   const title = indexedDoc(docId)?.title ?? ''
   const parts = [`<source doc="${alias}" title="${title}">`]
@@ -310,8 +329,12 @@ export function buildSeedPrompt(
     const blocks = [...picked.values()].sort((a, b) => a.ordinal - b.ordinal)
     parts.push(`<top_search_hits>\n${renderBlocks(title, blocks)}\n</top_search_hits>`)
   }
-  if (alreadyCheckedSectionPath) {
-    parts.push(`<already_checked>The section "${alreadyCheckedSectionPath}" was already read in full and did not settle it. Look elsewhere.</already_checked>`)
+  if (alreadyChecked?.full) {
+    parts.push(`<already_checked>The section "${alreadyChecked.path}" was already read in full and did not settle it. Look elsewhere.</already_checked>`)
+  } else if (alreadyChecked) {
+    parts.push(
+      `<already_checked>Only part of section "${alreadyChecked.path}" was read in Pass 1 and it did not settle the statement; unread parts of that section or other sections may still address it.</already_checked>`,
+    )
   }
   if (focusSectionId !== undefined) {
     const { blocks } = readBlocks(docId, { sectionId: focusSectionId }, { maxChars: SEED_FOCUS_CHARS })

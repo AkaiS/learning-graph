@@ -2,7 +2,7 @@ import type { SourcePassage } from '../shared/types.ts'
 import { askAgent, JUDGE_MODEL, JUDGE_SCHEMA, judgeAgainst, judgedSource, judgePrompt, SYSTEM_PROMPT } from './judge.ts'
 import type { JudgeResult } from './judge.ts'
 import {
-  anchorSectionPath,
+  anchorSection,
   buildSeedPrompt,
   createSourceTools,
   indexedDoc,
@@ -12,7 +12,7 @@ import {
   SOURCE_TOOLS_PROMPT,
   sourceWindow,
 } from './sourceIndex.ts'
-import type { IndexedDoc, SectionAnchor } from './sourceIndex.ts'
+import type { CheckedSection, IndexedDoc, SectionAnchor } from './sourceIndex.ts'
 
 /**
  * Judges a Note written on an indexed PDF Source. A PDF at or under INLINE_BUDGET_CHARS goes to
@@ -36,7 +36,7 @@ export async function judgePdfNote(
   if (!section) { throw new Error('No source article to check against') }
   const first = await judgeAgainst(statement, context, [section], ask)
   if (first.verdict !== 'not_addressed') { return first }
-  return judgeWithSourceTools(statement, context, docId, doc, anchorSectionPath(docId, anchor), ask)
+  return judgeWithSourceTools(statement, context, docId, doc, anchorSection(docId, anchor), ask)
 }
 
 async function judgeWithSourceTools(
@@ -44,10 +44,10 @@ async function judgeWithSourceTools(
   context: string,
   docId: string,
   doc: IndexedDoc,
-  alreadyCheckedSectionPath: string | null,
+  alreadyChecked: CheckedSection | null,
   ask: typeof askAgent,
 ): Promise<JudgeResult> {
-  const seed = buildSeedPrompt(docId, statement, { alreadyCheckedSectionPath: alreadyCheckedSectionPath ?? undefined })
+  const seed = buildSeedPrompt(docId, statement, { alreadyChecked: alreadyChecked ?? undefined })
   const prompt = `${judgePrompt(statement, context, [])}${seed}`
   let feedback = ''
   for (let attempt = 0; attempt < 2; attempt++) {

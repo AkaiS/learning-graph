@@ -13,7 +13,7 @@ const { db } = await import('./db.ts')
 const { articles, notes, sourceBlocks, sourceDocs, sourceSections, webSources } = await import('./schema.ts')
 const { articleParagraphs, normalize } = await import('./articleText.ts')
 const { loadSources, locatePassage, renderSource } = await import('./judge.ts')
-const { loadWebSource } = await import('./webSources.ts')
+const { captureWebSource, captureWebSourceNote, loadWebSource, WebSourceInputError } = await import('./webSources.ts')
 const index = await import('./sourceIndex.ts')
 const {
   BUDGET_USED,
@@ -741,7 +741,7 @@ await test('the tools read through a read-only connection that close() shuts', (
 
 await test('buildSeedPrompt gives the outline, the top hits with neighbors, the checked section, and the asked-in section', () => {
   const seed = buildSeedPrompt(bookId, 'gyroscopic precession', {
-    alreadyCheckedSectionPath: '1 Motion › 1.4 Torque',
+    alreadyChecked: { path: '1 Motion › 1.4 Torque', full: true },
     focusSectionId: bookSection('1.1 Velocity'),
   })
   assert.match(seed, /^<source doc="d1" title="Physics">\n<outline>\n\[section \d+\] Preface/)
@@ -755,4 +755,186 @@ await test('buildSeedPrompt gives the outline, the top hits with neighbors, the 
   const wide = buildSeedPrompt(wideId, 'subsection')
   assert.equal(/\n {2}\[section/.test(wide), false)
   assert.ok(wide.length < 6000 + 12_000 + 500)
+})
+
+await test('sourceWindow leads with the first non-empty section, capped so a late search hit always fits', () => {
+  const fact = 'Cryogenic helium boils at four kelvin under one atmosphere.'
+  const headed = indexSource(
+    source(
+      [
+        block('open', 'c1', 'Chapter one opens with an overview of low temperature physics.'),
+        ...Array.from({ length: 80 }, (_, i) => block(`h${i}`, 'c2', i === 75 ? `${fact} ${filler(i)}` : filler(i))),
+      ],
+      [top('root', 'Introduction'), top('c1', '1 Overview'), top('c2', '2 Methods')],
+    ),
+  )
+  const window = sourceWindow(headed, ['helium boils'])
+  assert.equal(windowIds(window)[0], 'open')
+  assert.ok(['h74', 'h75', 'h76'].every((id) => windowIds(window).includes(id)))
+
+  // One section of about 80,000 chars: the whole lead used to fill the window and drop every hit.
+  const oneSection = indexSource(
+    source(Array.from({ length: 80 }, (_, i) => block(`o${i}`, 'all', i === 75 ? `${fact} ${filler(i)}` : filler(i))), [top('all', 'Introduction')], {
+      kind: 'web',
+    }),
+  )
+  const long = sourceWindow(oneSection, ['helium boils'])
+  assert.equal(windowIds(long)[0], 'o0')
+  assert.ok(windowIds(long).includes('o75'))
+  assert.ok(windowChars(long) <= INLINE_BUDGET_CHARS)
+  assert.ok(windowChars({ paragraphs: long?.paragraphs.filter((p) => Number(p.id.slice(1)) < 70) ?? [] }) <= 12_000)
+})
+
+await test('a PDF judge Source holds only the blocks its reader shows: no references, exercises, or tables', () => {
+  const blocks = [
+    block('para', 'body', 'Heat flows from a hotter body to a colder one.'),
+    block('item', 'body', 'Conduction moves heat through direct contact.', { type: 'list_item' }),
+    block('eqn', 'body', 'Q = m c Delta T for a body without phase change', { type: 'equation' }),
+    block('tbl', 'body', 'metal | conductivity\ncopper | 401', { type: 'table' }),
+    block('cap', 'body', 'Figure 1.1 shows a heat flow diagram for a rod.', { type: 'caption' }),
+    block('ex', 'body', 'Exercise 1.1 Compute the heat that melts one gram of ice.', { calloutKind: 'exercise' }),
+    block('ex2', 'body', 'Example 1.2 Heat that warms a cup of water by ten degrees.', { calloutKind: 'example' }),
+    block('app', 'app', 'Appendix A lists specific heats of common materials.'),
+    block('ref', 'refs', 'Fourier, J. The Analytical Theory of Heat. Paris, 1822.'),
+  ]
+  const sections = [top('body', '1 Heat'), top('app', 'A Tables', { role: 'appendix' }), top('refs', 'References', { role: 'references' })]
+  const pdf = indexSource(source(blocks, sections))
+  assert.deepEqual(windowIds(sourceWindow(pdf, [])), ['para', 'item', 'eqn', 'ex2', 'app'])
+  const window = sectionWindow(pdf, { sectionId: db.select().from(sourceSections).where(eq(sourceSections.docId, pdf)).get()?.id, queries: [] })
+  assert.deepEqual(windowIds(window), ['para', 'item', 'eqn', 'ex2'])
+
+  const web = indexSource(source(blocks, sections, { kind: 'web' }))
+  assert.deepEqual(windowIds(sourceWindow(web, [])), blocks.map((b) => b.id))
+})
+
+await test('appendix and glossary sections are searchable, and sectionWindow keeps an appendix subsection', () => {
+  const docId = indexSource(
+    source(
+      [
+        block('b1', 'body', 'The body chapter explains thermal expansion of solids.'),
+        block('a1', 'app', 'Appendix A collects the derivations used in the text.'),
+        block('a2', 'app1', 'Boltzmann constant tables appear in this appendix subsection.'),
+        block('g1', 'gloss', 'Enthalpy: the heat content of a system at constant pressure.'),
+        block('x1', 'ex', 'Practice problem on Boltzmann statistics for a two-level system.'),
+      ],
+      [
+        top('body', '1 Expansion'),
+        top('app', 'A Derivations', { role: 'appendix' }),
+        { key: 'app1', parentKey: 'app', title: 'A.1 Constants', role: 'appendix' },
+        top('gloss', 'Glossary', { role: 'glossary' }),
+        top('ex', 'Problems', { role: 'exercises' }),
+      ],
+    ),
+  )
+  const sectionId = (key: string) => db.select().from(sourceSections).where(eq(sourceSections.docId, docId)).all().find((s) => s.sectionKey === key)?.id
+  assert.deepEqual(ids(searchBlocks({ docIds: [docId] }, ['boltzmann'])), ['a2'])
+  assert.deepEqual(ids(searchBlocks({ docIds: [docId] }, ['enthalpy'])), ['g1'])
+  assert.deepEqual(ids(searchBlocks({ docIds: [docId], sectionId: sectionId('ex') }, ['boltzmann'])), ['x1'])
+  // A small section: its own blocks and subsections, after the tail of the preceding sibling.
+  assert.deepEqual(windowIds(sectionWindow(docId, { sectionId: sectionId('app'), queries: [] })), ['b1', 'a1', 'a2'])
+})
+
+await test('the read tool keeps every result within 8,000 chars and the session within 60,000, and always includes blockId', () => {
+  const tools = createSourceTools({ docs: [bookId, wideId] })
+  try {
+    // 200 one-paragraph subsections: each block renders with its own heading line.
+    const wide = tools.handlers.read({ doc: 'd2', blockId: 'w0-0' })
+    assert.ok(wide.length <= TOOL_RESULT_CHARS, `${wide.length}`)
+    assert.match(wide, /<next blockId="w\d-\d+" section_chars_left="\d+"\/>\n<\/read>$/)
+
+    const behind = tools.handlers.read({ doc: 'd1', blockId: 'm20', before: 10 })
+    const read = [...behind.matchAll(/^\[(m\d+)\]/gm)].map((m) => m[1])
+    assert.ok(read.includes('m20'), read.join(' '))
+    assert.ok(read.some((id) => Number(id.slice(1)) < 20) && read.some((id) => Number(id.slice(1)) > 20), read.join(' '))
+    assert.ok(behind.length <= TOOL_RESULT_CHARS)
+  } finally {
+    tools.close()
+  }
+
+  const reader = createSourceTools({ docs: [bookId, wideId] })
+  try {
+    const outputs = Array.from({ length: TOOL_BUDGET_CALLS }, (_, i) => reader.handlers.read({ doc: i % 2 ? 'd1' : 'd2', blockId: i % 2 ? 'm0' : 'w0-0', before: 10 }))
+    const counted = outputs.filter((o) => o !== BUDGET_USED)
+    assert.ok(counted.length < outputs.length)
+    assert.ok(counted.every((o) => o.length <= TOOL_RESULT_CHARS))
+    assert.ok(counted.reduce((n, o) => n + o.length, 0) <= 60_000)
+    assert.ok(reader.getStats().chars <= 60_000)
+  } finally {
+    reader.close()
+  }
+})
+
+await test('the search tool names a split piece by its own ID, so read starts at that piece', () => {
+  const tools = createSourceTools({ docs: [bookId] })
+  try {
+    const hit = tools.handlers.search({ queries: ['entropy disorder'] })
+    assert.match(hit, /\[long~3\] [^\n]*Entropy measures/)
+    assert.match(tools.handlers.read({ blockId: 'long~3' }), /Entropy measures the disorder/)
+    assert.deepEqual(validateQuote(bookId, 'long~3', 'Entropy measures the disorder', tools.observedBlocks), expected('Entropy measures the disorder'))
+  } finally {
+    tools.close()
+  }
+})
+
+await test('validateQuote finds a quote across a split seam even when the wrong block is cited', () => {
+  const pieces = blocksOf(bookId).filter((b) => b.blockId.startsWith('long'))
+  const quote = `${pieces[1].text.split(' ').slice(-12).join(' ')} ${pieces[2].text.split(' ').slice(0, 5).join(' ')}`
+  assert.ok(!pieces.some((p) => p.text.includes(quote)))
+  assert.deepEqual(validateQuote(bookId, 'c1i', quote), expected(quote))
+})
+
+await test('exact search folds case for non-ASCII letters', () => {
+  const docId = indexSource(
+    source(
+      [block('fr', 's', 'Bergson called the creative force élan vital in his essay.'), block('gr', 's', 'The energy change ΔE equals heat added minus work done.')],
+      [top('s', 'Terms')],
+    ),
+  )
+  const scope = { docIds: [docId] }
+  assert.deepEqual(ids(searchBlocks(scope, ['Élan VITAL'], { exact: true })), ['fr'])
+  assert.deepEqual(ids(searchBlocks(scope, ['δe equals'], { exact: true })), ['gr'])
+  const tools = createSourceTools({ docs: [docId] })
+  try {
+    assert.match(tools.handlers.search({ queries: ['ÉLAN'], exact: true }), /\[fr\] Bergson/)
+  } finally {
+    tools.close()
+  }
+})
+
+const capturedPage = (term: string) =>
+  `<html><head><title>Cryogenics | Blog</title></head><body><article><h1>Cryogenics</h1><p>${`Cryogenics studies matter far below room temperature, where ${term} behaves strangely. `.repeat(6)}</p></article></body></html>`
+
+await test('capturing a Web Source indexes it, and recapturing a changed page replaces its search terms', async () => {
+  const url = 'https://blog.example.com/cryogenics'
+  const first = await captureWebSource({ url, html: capturedPage('quixotium') })
+  const docId = db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, first.source.id)).get()?.id
+  assert.ok(docId)
+  assert.deepEqual(ids(searchBlocks({}, ['quixotium'])).length > 0, true)
+
+  const second = await captureWebSource({ url, html: capturedPage('zorbinium') })
+  assert.equal(second.source.id, first.source.id)
+  assert.equal(second.pageChanged, true)
+  assert.deepEqual(searchBlocks({}, ['quixotium']).hits, [])
+  assert.ok(searchBlocks({}, ['zorbinium']).hits.every((h) => h.docId === docId))
+  assert.ok(searchBlocks({}, ['zorbinium']).hits.length > 0)
+
+  const [section] = db.select().from(sourceSections).where(eq(sourceSections.docId, docId)).all()
+  const [readingBlock] = blocksOf(docId)
+  const { note } = await captureWebSourceNote({
+    url,
+    text: 'Cryogenics is about cold matter.',
+    nodeIds: [],
+    sourceSectionId: section.id,
+    sourcePage: 3,
+    readingBlockId: readingBlock.blockId,
+  })
+  assert.deepEqual([note.sourceSectionId, note.sourcePage, note.readingBlockId], [section.id, 3, readingBlock.blockId])
+  const otherSection = db.select().from(sourceSections).where(eq(sourceSections.docId, bookId)).get()?.id
+  await assert.rejects(captureWebSourceNote({ url, text: 'Wrong section.', nodeIds: [], sourceSectionId: otherSection }), WebSourceInputError)
+
+  const fresh = await captureWebSourceNote({ url: 'https://blog.example.com/fresh', previewId: undefined, text: 'A new page.', nodeIds: [] }, {
+    fetchPage: async (u) => ({ url: u, html: capturedPage('glimmerium') }),
+  })
+  assert.ok(db.select().from(sourceDocs).where(eq(sourceDocs.webSourceId, fresh.source.id)).get())
+  assert.ok(searchBlocks({}, ['glimmerium']).hits.length > 0)
 })

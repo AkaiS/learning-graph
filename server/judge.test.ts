@@ -145,3 +145,21 @@ await test('a Wikipedia article over 60,000 chars is judged on its lead plus the
   assert.deepEqual(result.sourcePassages, [{ articleTitle: 'Superconductivity', sectionTitle: 'Part 26', paragraphId: 'mwP80', quote: FACT }])
   assert.deepEqual(result.sources, [{ title: 'Superconductivity', revision: 9, window: 'section' }])
 })
+
+await test('a headingless Web Source over 60,000 chars keeps a late paragraph the statement matches', () => {
+  const fact = 'Tardigrades survive the vacuum of space in a dried tun state.'
+  const html = Array.from({ length: 90 }, (_, i) => `<p id="lgp-${i}">${i === 85 ? `${fact} ${filler(i)}` : filler(i)}</p>`).join('')
+  db.insert(webSources)
+    .values({ id: 'ws-flat', urlKey: 'key-ws-flat', url: toSafeWebUrl('https://example.com/flat'), title: 'Flat', html, contentHash: 'hash-flat', captureMethod: 'server_fetch', capturedAt: at })
+    .run()
+  const all = articleParagraphs(html)
+  assert.equal(new Set(all.map((p) => p.section)).size, 1)
+  assert.ok(all.slice(0, 85).reduce((n, p) => n + p.text.length, 0) > 80_000)
+
+  const window = loadWebSource('ws-flat', ['Can tardigrades survive the vacuum of space?'])
+  assert.ok(window)
+  const ids = window.paragraphs.map((p) => p.id)
+  assert.equal(ids[0], 'lgp-0')
+  assert.ok(['lgp-84', 'lgp-85', 'lgp-86'].every((id) => ids.includes(id)))
+  assert.ok(chars(window) <= 60_000)
+})

@@ -12,7 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-pdf-judge-'))
 process.env.LG_DB_PATH = path.join(dir, 'test.db')
 const { db } = await import('./db.ts')
 const { notes, sourceDocs, sourceSections, webSources } = await import('./schema.ts')
-const { ensureWebSourceIndexed, INLINE_BUDGET_CHARS, SOURCE_TOOL_NAMES, SOURCE_TOOLS_PROMPT, TOOL_MAX_TURNS } = await import('./sourceIndex.ts')
+const { ensureWebSourceIndexed, indexSource, INLINE_BUDGET_CHARS, SOURCE_TOOL_NAMES, SOURCE_TOOLS_PROMPT, TOOL_MAX_TURNS } = await import('./sourceIndex.ts')
 const { SYSTEM_PROMPT } = await import('./judge.ts')
 const { judgePdfNote } = await import('./pdfJudge.ts')
 const { answerIndexedQuestion } = await import('./answer.ts')
@@ -179,6 +179,55 @@ await test('answerIndexedQuestion answers through the source tools in at most tw
   const capped = await answerIndexedQuestion('Say more.', 'Gyroscope', bigDoc, undefined, fakeAsk([long, long]).ask)
   assert.deepEqual(capped, { text: 'One sentence here. Two sentences here.', sourcePassages: [gyroPassage] })
   await assert.rejects(answerIndexedQuestion('Q?', 'T', 'missing', undefined, fakeAsk([]).ask), /No source article/)
+})
+
+await test('a section too big for the window is reported to the tool pass as only partly read', async () => {
+  const magnetar = 'A magnetar slows its spin as its magnetic field decays.'
+  const huge = section(
+    'Huge',
+    Array.from({ length: 40 }, (_, i): [string, string] => [`lgp-h${i}`, i === 35 ? `${magnetar} ${filler(i)}` : filler(i)]),
+  )
+  pdfSource('pdf-huge', kinematics + huge + Array.from({ length: 30 }, (_, i) => section(`Tail ${i}`, [[`lgp-t${i}`, filler(i)]])).join(''))
+  const hugeDoc = ensureWebSourceIndexed('pdf-huge')
+  assert.ok(hugeDoc)
+  const hugeSection = db
+    .select({ id: sourceSections.id })
+    .from(sourceSections)
+    .where(and(eq(sourceSections.docId, hugeDoc), eq(sourceSections.title, 'Huge')))
+    .get()?.id
+  const { ask, calls } = fakeAsk([
+    { verdict: 'not_addressed', passages: [] },
+    { verdict: 'correct', passages: [{ paragraphId: 'lgp-h35', quote: magnetar }] },
+  ])
+  const result = await judgePdfNote('A magnetar spins down.', 'ctx', hugeDoc, { sectionId: hugeSection }, ask)
+  assert.equal(result.verdict, 'correct')
+  assert.match(
+    calls[1].prompt,
+    /<already_checked>Only part of section "Huge" was read in Pass 1 and it did not settle the statement; unread parts of that section or other sections may still address it\.<\/already_checked>/,
+  )
+  assert.equal(calls[1].prompt.includes('was already read in full'), false)
+})
+
+await test('a short structured PDF is judged on its reader paragraphs only', async () => {
+  const docId = indexSource({
+    kind: 'pdf',
+    refKey: 'test:structured-short',
+    webSourceId: null,
+    title: 'Heat',
+    contentVersion: 'v1',
+    pageCount: null,
+    sections: [{ key: 'body', parentKey: null, title: '1 Heat' }, { key: 'refs', parentKey: null, title: 'References', role: 'references' }],
+    blocks: [
+      { id: 'pb-para', sectionKey: 'body', type: 'paragraph', text: 'Heat flows from a hotter body to a colder one.' },
+      { id: 'pb-tbl', sectionKey: 'body', type: 'table', text: 'metal | conductivity\ncopper | 401' },
+      { id: 'pb-ex', sectionKey: 'body', type: 'paragraph', text: 'Exercise 1.1 Compute the heat that melts ice.', calloutKind: 'exercise' },
+      { id: 'pb-ref', sectionKey: 'refs', type: 'paragraph', text: 'Fourier, J. The Analytical Theory of Heat. Paris, 1822.' },
+    ],
+  })
+  const { ask, calls } = fakeAsk([{ verdict: 'correct', passages: [{ paragraphId: 'pb-para', quote: 'Heat flows from a hotter body' }] }])
+  await judgePdfNote('Heat flows from hot to cold.', 'ctx', docId, {}, ask)
+  assert.match(calls[0].prompt, /\[pb-para\] Heat flows/)
+  for (const left of ['pb-tbl', 'pb-ex', 'pb-ref', 'Fourier', 'copper | 401', 'Exercise 1.1']) { assert.equal(calls[0].prompt.includes(left), false, left) }
 })
 
 const note = (id: string) => db.select().from(notes).where(eq(notes.id, id)).get()
