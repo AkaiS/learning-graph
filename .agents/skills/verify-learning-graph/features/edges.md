@@ -7,7 +7,8 @@ A user connects two concept nodes by dragging from one node's handle to another'
 - `edge-connect` creates an edge by dragging from the bottom handle of the source node to the target node. The new edge becomes selected.
 - `edge-describe` saves a description with the `Save` button in the edge panel.
 - `edge-reverse` flips the edge with the button titled `Reverse direction`.
-- `edge-delete` deletes the edge with the button titled `Delete edge`. For a Wikipedia-suggested edge, the button is titled `Dismiss this suggestion`.
+- `edge-delete` deletes the edge with the button titled `Delete edge`. For a Wikipedia-suggested edge, the button is titled `Dismiss this suggestion` and the dialog reads `Dismiss this suggested edge? It will not be suggested again.`
+- `edge-duplicate`: connecting two nodes that already have an edge, in either direction, adds nothing and shows the error `These nodes are already connected`.
 - `view-switch` switches the graph with the `My edges` and `Prerequisites` tabs at the bottom right of the graph (top right on phone).
 - `tidy` lays out the nodes with the `Tidy` button. It is shown only in the `My edges` view and is enabled when at least 2 nodes are shown. Choosing a Domain also tidies; choosing `All nodes` does not (see [domains.md](./domains.md)).
 - `edge-key-delete`: Delete or Backspace on a selected edge deletes it with no confirm dialog.
@@ -16,8 +17,8 @@ A user connects two concept nodes by dragging from one node's handle to another'
 ## How to get to it (user POV)
 
 - Add two concepts through `New concept`, then drag between their handles.
-- Desktop: click an existing edge. The edge panel replaces the node panel under the graph: `<source> → <target>`, a `Defined` / `Not defined yet` chip, `Reverse direction`, `Delete edge`, the description textarea and `Save`.
-- Phone: tap an edge, then `Define connection` in the `Selection` toolbar under the graph. See [phone.md](./phone.md).
+- Desktop: click an existing edge. The edge panel replaces the node panel under the graph: `<source> → <target>`, a `Defined` / `Not defined yet` chip, `Reverse direction`, `Delete edge`, the description textarea and `Save`. Enter also saves, and `Save` is disabled until the text changes. An edge the user drew shows `You drew this edge.`
+- Phone: tap an edge, then `Define connection` (`Edit definition` once it has a description) in the `Selection` toolbar under the graph. See [phone.md](./phone.md).
 
 ## Driving it with Playwright
 

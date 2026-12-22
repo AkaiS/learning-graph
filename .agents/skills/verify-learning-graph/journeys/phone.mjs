@@ -100,7 +100,7 @@ try {
   await checkScreen('graph', 'graph-node-selected')
 
   step('the ConceptSheet article button opens the article')
-  await page.getByRole('button', { name: `Open “${ARTICLE}” in the reader` }).tap()
+  await page.getByRole('button', { name: `${ARTICLE}. Open “${ARTICLE}” in the reader` }).tap()
   await page.locator('article h1', { hasText: ARTICLE }).waitFor()
   await checkScreen('reader', 'read-from-graph')
 

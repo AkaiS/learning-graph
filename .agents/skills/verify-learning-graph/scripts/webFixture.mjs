@@ -90,6 +90,18 @@ function locate(html, quote) {
   throw new Error(`quote not found in the captured copy: ${quote}`)
 }
 
+/** Writes the `judgments` row the real judge would write for a Note, and returns the route's response body. */
+export function storeJudgment(run, { noteId, claim, verdict, sourcePassages = [], sources = [] }) {
+  const judgment = { id: randomUUID(), verdict, sourcePassages, claim, createdAt: new Date().toISOString() }
+  sqlite(
+    run,
+    `insert into judgments (id, target_kind, target_id, claim, verdict, source_passages, sources, model, created_at) values (${[
+      judgment.id, 'note', noteId, claim, verdict, JSON.stringify(sourcePassages), JSON.stringify(sources), 'verify-stub', judgment.createdAt,
+    ].map(sq).join(', ')})`,
+  )
+  return judgment
+}
+
 /**
  * Replaces POST /api/notes/:id/judge for every page in `context`, so no journey calls Claude.
  * For a Note on a Web Source it writes a `stub.verdict` judgments row citing `stub.quotes` in that Web Source
@@ -109,14 +121,8 @@ export async function stubNoteJudge(context, run, step) {
     const sourcePassages = source
       ? stub.quotes.map((quote) => ({ articleTitle: source.title, ...locate(source.html, quote), quote, webSourceId: note.web_source_id }))
       : []
-    const judgment = { id: randomUUID(), verdict, sourcePassages, claim: note.text, createdAt: new Date().toISOString() }
     const sources = source ? [{ title: source.title, revision: null, webSourceId: note.web_source_id, contentHash: source.content_hash }] : []
-    sqlite(
-      run,
-      `insert into judgments (id, target_kind, target_id, claim, verdict, source_passages, sources, model, created_at) values (${[
-        judgment.id, 'note', noteId, note.text, verdict, JSON.stringify(sourcePassages), JSON.stringify(sources), 'verify-stub', judgment.createdAt,
-      ].map(sq).join(', ')})`,
-    )
+    const judgment = storeJudgment(run, { noteId, claim: note.text, verdict, sourcePassages, sources })
     stub.calls++
     step(`judge stub: note ${noteId} ${verdict}, cites ${sourcePassages.map((p) => p.paragraphId).join(', ') || 'nothing'}`)
     return route.fulfill({ json: judgment })

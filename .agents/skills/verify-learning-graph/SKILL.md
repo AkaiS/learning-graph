@@ -22,9 +22,12 @@ The user's own `npm run dev` listens on 5173 (web) and 3001 (API) and writes `da
 
 ```bash
 nvm use            # .nvmrc pins Node 24; package.json requires node >= 24
+node -v            # must print v24 or later
 npm ci             # a fresh worktree has no node_modules
 $S/scripts/setup-browser.sh
 ```
+
+If `node -v` still prints an older version after `nvm use`, another `node` comes first on `PATH`. Run `export PATH="$NVM_BIN:$PATH"`.
 
 Every later command (`launch.sh`, the journeys) must run under that Node: `launch.sh` starts the API and Vite with the `npx` on `PATH`.
 
@@ -45,6 +48,8 @@ The script:
 5. Prints the run directory on its last line. Pass it to every later command as `RUN_DIR`.
 
 For the Web Source journeys, launch with `LG_ALLOW_LOCAL_FETCH=1 $S/scripts/launch.sh <RUN_ID>`. The API then fetches pages on 127.0.0.1, so `scripts/webFixture.mjs` can serve the article; `instance.env` records the value. Leave it unset for every other run, and never set it on an instance other people can reach.
+
+For `journeys/pdf-upload.mjs`, launch with `PDF_PARSER_URL=http://127.0.0.1:<free port> $S/scripts/launch.sh <RUN_ID>`. The journey starts a stub OCR sidecar on that port; `instance.env` records the value.
 
 A fresh database has 0 nodes, 0 edges and 0 domains. There is no seed data and no login. Each journey creates its own fixtures.
 
@@ -120,17 +125,20 @@ ls "$RUN_DIR/evidence"
 | Script | Invocation | Exercised |
 | --- | --- | --- |
 | `scripts/setup-browser.sh` | once per machine | yes |
-| `scripts/launch.sh [RUN_ID]` | env `VERIFY_WEB_PORT`, `VERIFY_API_PORT` | yes |
+| `scripts/launch.sh [RUN_ID]` | env `VERIFY_WEB_PORT`, `VERIFY_API_PORT`, `LG_ALLOW_LOCAL_FETCH`, `PDF_PARSER_URL` | yes |
 | `scripts/doctor.sh RUN_DIR` | read-only | yes |
 | `scripts/stop.sh RUN_DIR` | | yes |
 | `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition) | yes |
 | `scripts/graph.mjs` | imported by journeys: `graph(page)` (including `settle()`), `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
+| `journeys/concept-sheet.mjs RUN_DIR` | touch viewport; arranges a node through the API | yes |
 | `journeys/edges.mjs RUN_DIR` | | yes |
 | `journeys/reader.mjs RUN_DIR` | | yes |
 | `journeys/reader-races.mjs RUN_DIR` | stubs article responses to control when each arrives; arranges nodes through the API | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |
+| `journeys/domains-phone.mjs RUN_DIR` | touch viewport; arranges domains through the API | yes |
+| `journeys/domains-dialog.mjs RUN_DIR` | desktop, then touch viewport; arranges domains through the API | yes |
 | `journeys/practice.mjs RUN_DIR` | calls Claude and Wikipedia | yes |
 | `journeys/challenge-history.mjs RUN_DIR` | touch and desktop viewports; challenge requests stubbed; no Claude or Wikipedia | yes |
 | `journeys/phone.mjs RUN_DIR` | touch viewport; one Claude prefetch | yes |
@@ -140,11 +148,13 @@ ls "$RUN_DIR/evidence"
 | `journeys/graph-prerequisites.mjs RUN_DIR` | inserts prerequisite rows with `sqlite3` | yes |
 | `journeys/graph-styles.mjs RUN_DIR` | writes the run's SQLite file with `sqlite3` | yes |
 | `journeys/graph-phone.mjs RUN_DIR` | touch viewport; CDP multi-touch | yes |
-| `scripts/webFixture.mjs` | imported by the Web Source journeys: `startFixture(run)`, `stubNoteJudge(context, run, step)`, `sqliteRows` | yes |
+| `journeys/tutor.mjs RUN_DIR` | no Claude, no Wikipedia | yes |
+| `scripts/webFixture.mjs` | imported by journeys: `startFixture(run)`, `stubNoteJudge(context, run, step)`, `storeJudgment(run, judgment)`, `sqliteRows` | yes |
 | `journeys/web-sources-desktop.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; judge stubbed | yes |
 | `journeys/web-sources-regressions.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; arranges nodes, a Domain and an edge through the API; judge stubbed; fails on any console error | yes |
 | `journeys/web-sources-phone.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; touch viewport; judge stubbed | yes |
 | `journeys/web-source-save-races.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; holds save responses; desktop and touch viewports; judge stubbed | yes |
+| `journeys/pdf-upload.mjs RUN_DIR` | needs `PDF_PARSER_URL` on a free local port; starts a stub OCR sidecar there; judge stubbed | yes |
 | `journeys/reading-position.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; uploads a generated PDF; desktop and touch viewports; judge and answer stubbed | yes |
 
 Upkeep: when the UI or the routes change, run the `maintain-verification-skill` workflow against this skill.
