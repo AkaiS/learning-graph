@@ -138,7 +138,10 @@ export function useGraphData() {
         understandingChecksInFlight.current.get(node.id)?.abort()
         replaceNode(node)
       }
-      if (relinked.length > 0) { await followNewArticles() }
+      if (relinked.length > 0) {
+        refreshPractice()
+        await followNewArticles()
+      }
     })
   }
 

@@ -16,7 +16,7 @@ CREATE TABLE `sources` (
 	`title` text NOT NULL,
 	`added_at` text NOT NULL,
 	FOREIGN KEY (`web_source_id`) REFERENCES `web_sources`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "sources_kind_ref" CHECK(("sources"."kind" = 'wikipedia' AND "sources"."wikipedia_title" IS NOT NULL AND "sources"."web_source_id" IS NULL) OR ("sources"."kind" IN ('web', 'pdf') AND "sources"."wikipedia_title" IS NULL AND "sources"."web_source_id" IS NOT NULL))
+	CONSTRAINT "sources_kind_ref" CHECK(("sources"."kind" = 'wikipedia' AND "sources"."wikipedia_title" IS NOT NULL AND "sources"."wikipedia_title" <> '' AND "sources"."web_source_id" IS NULL) OR ("sources"."kind" IN ('web', 'pdf') AND "sources"."wikipedia_title" IS NULL AND "sources"."web_source_id" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `sources_wikipedia_title` ON `sources` (`wikipedia_title`);--> statement-breakpoint

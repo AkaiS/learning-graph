@@ -12,7 +12,7 @@ const { autoResolveArticle, bindSource, boundSources, listSources, saveWebSource
   await import('./conceptSources.ts')
 const { createNode, createNodeFromSource } = await import('./createNode.ts')
 const { deleteNode } = await import('./deleteNode.ts')
-const { nodes, webSources } = await import('./schema.ts')
+const { nodes, sources: sourcesTable, webSources } = await import('./schema.ts')
 
 const at = '2026-01-01T00:00:00.000Z'
 
@@ -177,4 +177,24 @@ await test('deleting a Web Source removes its Source and bindings', () => {
 await test('binding to a missing Concept Node or Source reports it', () => {
   assert.equal(bindSource('nope', wikipedia('Quark').id), null)
   assert.equal(bindSource(concept('Lonely'), 'nope'), null)
+})
+
+await test('clearing a primary stored with a spelling displayTitle would change unbinds it without saving a new Source', () => {
+  const id = concept('École')
+  const source = db.transaction(() => {
+    // Migration 0026 uppercases ASCII only, so 'école' stays lower-case.
+    db.update(nodes).set({ articleTitle: 'école' }).where(eq(nodes.id, id)).run()
+    return db.insert(sourcesTable).values({ id: 'ecole', kind: 'wikipedia', wikipediaTitle: 'école', title: 'école', addedAt: at }).returning().get()
+  })
+  bindSource(id, source.id)
+  const count = listSources().length
+  const change = setPrimaryArticle(id, null)
+  assert.equal(change?.node.articleTitle, null)
+  assert.deepEqual(boundSources(id), [])
+  assert.equal(listSources().length, count)
+})
+
+await test('a Wikipedia title that is blank after normalizing is refused', () => {
+  assert.throws(() => saveWikipediaSource('___'))
+  assert.ok(listSources().every((s) => s.title !== ''))
 })

@@ -4,7 +4,7 @@ import type { AddedConcept } from '@/components/SourceToast'
 import { useSourceActions } from '@/hooks/useSourceActions'
 import { useSources } from '@/hooks/useSources'
 
-type SourceToastState = { kind: 'saved'; sourceId: string } | ({ kind: 'added' } & AddedConcept)
+type SourceToastState = { kind: 'saved'; source: Source } | ({ kind: 'added' } & AddedConcept)
 
 interface Options {
   // The Wikipedia article in the reader.
@@ -21,11 +21,11 @@ export function useSaveSource({ title, activeDomainId, onSaved }: Options) {
   const [toast, setToast] = useState<SourceToastState | null>(null)
   const [saving, setSaving] = useState(false)
   const savedSource = sources?.find((s) => s.kind === 'wikipedia' && s.wikipediaTitle === title)
-  const toastSource = toast?.kind === 'saved' ? sources?.find((s) => s.id === toast.sourceId) : undefined
+  const toastSource = toast?.kind === 'saved' ? (sources?.find((s) => s.id === toast.source.id) ?? toast.source) : undefined
 
   function showSaved(source: Source) {
     onSaved()
-    setToast({ kind: 'saved', sourceId: source.id })
+    setToast({ kind: 'saved', source })
   }
 
   async function saveSource(articleTitle: string) {

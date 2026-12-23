@@ -87,3 +87,19 @@ await test('POST /sources/:id/concept makes a Concept Node in the Domain, with t
   assert.deepEqual((await call(z.array(Source), 'GET', `/nodes/${node.id}/sources`)).body.map((s) => s.nodeIds), [[node.id]])
   assert.equal((await send(sourceRoutes, 'POST', '/sources/nope/concept', {})).status, 404)
 })
+
+await test('POST /sources/:id/concept rejects a malformed body or a missing domain without creating a node', async () => {
+  const { body: source } = await call(Source, 'POST', '/sources', { wikipediaTitle: 'Alpha decay' })
+  const before = (await call(z.array(Source), 'GET', '/sources')).body.find((s) => s.id === source.id)?.nodeIds.length
+  assert.equal((await send(sourceRoutes, 'POST', `/sources/${source.id}/concept`, null)).status, 400)
+  assert.equal((await send(sourceRoutes, 'POST', `/sources/${source.id}/concept`, { domainId: { id: 'x' } })).status, 400)
+  assert.equal((await send(sourceRoutes, 'POST', `/sources/${source.id}/concept`, { domainId: 'no-such-domain' })).status, 404)
+  const after = (await call(z.array(Source), 'GET', '/sources')).body.find((s) => s.id === source.id)?.nodeIds.length
+  assert.equal(after, before)
+})
+
+await test('POST /sources answers 400 to a body that is not a JSON object', async () => {
+  for (const body of [null, ['Alpha decay'], 'Alpha decay']) {
+    assert.equal((await send(sourceRoutes, 'POST', '/sources', body)).status, 400)
+  }
+})

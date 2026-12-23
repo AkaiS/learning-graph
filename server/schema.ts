@@ -141,7 +141,7 @@ export const sources = sqliteTable(
     uniqueIndex('sources_web_source_id').on(t.webSourceId),
     check(
       'sources_kind_ref',
-      sql`(${t.kind} = 'wikipedia' AND ${t.wikipediaTitle} IS NOT NULL AND ${t.webSourceId} IS NULL) OR (${t.kind} IN ('web', 'pdf') AND ${t.wikipediaTitle} IS NULL AND ${t.webSourceId} IS NOT NULL)`,
+      sql`(${t.kind} = 'wikipedia' AND ${t.wikipediaTitle} IS NOT NULL AND ${t.wikipediaTitle} <> '' AND ${t.webSourceId} IS NULL) OR (${t.kind} IN ('web', 'pdf') AND ${t.wikipediaTitle} IS NULL AND ${t.webSourceId} IS NOT NULL)`,
     ),
   ],
 )

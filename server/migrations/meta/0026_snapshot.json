@@ -2015,7 +2015,7 @@
       "checkConstraints": {
         "sources_kind_ref": {
           "name": "sources_kind_ref",
-          "value": "(\"sources\".\"kind\" = 'wikipedia' AND \"sources\".\"wikipedia_title\" IS NOT NULL AND \"sources\".\"web_source_id\" IS NULL) OR (\"sources\".\"kind\" IN ('web', 'pdf') AND \"sources\".\"wikipedia_title\" IS NULL AND \"sources\".\"web_source_id\" IS NOT NULL)"
+          "value": "(\"sources\".\"kind\" = 'wikipedia' AND \"sources\".\"wikipedia_title\" IS NOT NULL AND \"sources\".\"wikipedia_title\" <> '' AND \"sources\".\"web_source_id\" IS NULL) OR (\"sources\".\"kind\" IN ('web', 'pdf') AND \"sources\".\"wikipedia_title\" IS NULL AND \"sources\".\"web_source_id\" IS NOT NULL)"
         }
       }
     },

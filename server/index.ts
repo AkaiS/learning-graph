@@ -85,7 +85,7 @@ app.post('/nodes', async (c) => {
   if (!term) { return c.json({ error: 'term is required' }, 400) }
   const row = createNode({
     term,
-    articleTitle: body.articleTitle?.trim() || null,
+    articleTitle: displayTitle(body.articleTitle ?? '') || null,
     spot: typeof body.x === 'number' && typeof body.y === 'number' ? { x: body.x, y: body.y } : undefined,
     domainId: body.domainId ?? null,
     autoResolveWikipedia: body.autoResolveWikipedia !== false,
@@ -97,7 +97,7 @@ app.post('/nodes', async (c) => {
 app.patch('/nodes/:id', async (c) => {
   const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
   const id = c.req.param('id')
-  const articleTitle = body.articleTitle === undefined ? undefined : body.articleTitle?.trim() || null
+  const articleTitle = body.articleTitle === undefined ? undefined : displayTitle(body.articleTitle ?? '') || null
   const set: Partial<Omit<typeof nodes.$inferInsert, 'articleTitle'>> = {}
   if (body.term?.trim()) { set.term = body.term.trim() }
   if (articleTitle) { set.autoResolveWikipedia = true }

@@ -72,6 +72,7 @@ export function getSource(id: string): Source | null {
 /** Saves the article as a Source, or returns the one already saved. `title` must be past redirects. */
 export function saveWikipediaSource(title: string): SavedSource {
   const wikipediaTitle = displayTitle(title)
+  if (!wikipediaTitle) { throw new Error('A Wikipedia Source needs a title') }
   const inserted = db
     .insert(sources)
     .values({ id: randomUUID(), kind: 'wikipedia', wikipediaTitle, title: wikipediaTitle, addedAt: now() })
@@ -118,8 +119,10 @@ export function setPrimaryArticle(nodeId: string, title: string | null): Binding
       writePrimary(nodeId, source.title)
       return changeFrom(before)
     }
-    if (before.articleTitle === null) { return changeFrom(before) }
-    return unbindSource(nodeId, saveWikipediaSource(before.articleTitle).source.id)
+    const primary = before.articleTitle === null
+      ? undefined
+      : db.select().from(sources).where(eq(sources.wikipediaTitle, before.articleTitle)).get()
+    return primary ? unbindSource(nodeId, primary.id) : changeFrom(before)
   })
 }
 

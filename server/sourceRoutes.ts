@@ -1,18 +1,37 @@
+import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
+import { z } from 'zod/mini'
+import type { Context } from 'hono'
 import { errorMessage } from '../shared/errorMessage.ts'
 import { bindSource, boundSources, getSource, listSources, saveWikipediaSource, unbindSource } from './conceptSources.ts'
 import type { BindingChange } from './conceptSources.ts'
 import { createNodeFromSource } from './createNode.ts'
+import { db } from './db.ts'
+import { domains } from './schema.ts'
 import { prefetchSourceClaims, refreshSourceClaims } from './sourceClaims.ts'
 import { getArticle } from './wikipedia.ts'
 
 export const sourceRoutes = new Hono()
 
+const SaveBody = z.object({ wikipediaTitle: z.string() })
+const ConceptBody = z.object({ domainId: z.optional(z.nullable(z.string())) })
+
+/** Parses the JSON body, an empty body as `{}`. Null when it is not JSON or does not fit `schema`. */
+async function parseBody<T>(c: Context, schema: z.ZodMiniType<T>): Promise<T | null> {
+  const text = await c.req.text()
+  try {
+    const parsed = schema.safeParse(text.trim() ? JSON.parse(text) : {})
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
 sourceRoutes.get('/sources', (c) => c.json(listSources()))
 
 sourceRoutes.post('/sources', async (c) => {
-  const { wikipediaTitle } = await c.req.json<{ wikipediaTitle?: unknown }>()
-  if (typeof wikipediaTitle !== 'string' || !wikipediaTitle.trim()) { return c.json({ error: 'wikipediaTitle is required' }, 400) }
+  const wikipediaTitle = (await parseBody(c, SaveBody))?.wikipediaTitle
+  if (!wikipediaTitle?.trim()) { return c.json({ error: 'wikipediaTitle is required' }, 400) }
   try {
     const article = await getArticle(wikipediaTitle)
     if (!article) { return c.json({ error: `No Wikipedia article "${wikipediaTitle}"` }, 404) }
@@ -24,11 +43,16 @@ sourceRoutes.post('/sources', async (c) => {
 })
 
 sourceRoutes.post('/sources/:id/concept', async (c) => {
-  const { domainId } = await c.req.json<{ domainId?: string | null }>().catch(() => ({ domainId: null }))
+  const body = await parseBody(c, ConceptBody)
+  if (!body) { return c.json({ error: 'body must be {"domainId"?: string | null}' }, 400) }
+  const domainId = body.domainId ?? null
+  if (domainId !== null && !db.select().from(domains).where(eq(domains.id, domainId)).get()) {
+    return c.json({ error: 'domain not found' }, 404)
+  }
   const source = getSource(c.req.param('id'))
   if (!source) { return c.json({ error: 'not found' }, 404) }
-  const node = createNodeFromSource(source, domainId ?? null)
-  prefetchSourceClaims(node.id, domainId ?? null)
+  const node = createNodeFromSource(source, domainId)
+  prefetchSourceClaims(node.id, domainId)
   return c.json(node, 201)
 })
 
