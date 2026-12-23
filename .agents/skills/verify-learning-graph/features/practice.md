@@ -6,8 +6,8 @@ A node that has a note and is Marked Understood appears in the Practice list und
 
 - `recall-fail` grades a wrong Recall answer `Not yet`. The stage stays `Untested`, Marked Understood is cleared, and the result reads `Stage: Untested. You can try again now.` The node then moves to `Write more about these` until it is marked understood again.
 - `recall-pass` grades a right Recall answer `Passed`. The stage becomes `Recalled`, and the result reads `Stage: Untested → Recalled. Next review in N minutes|hours|days.`, the time until the card's `due_at`. Right after a failure FSRS-7 schedules minutes, not days.
-- `reader-hidden`: while a challenge is unanswered, the desktop reader is covered by `The reader is hidden while you answer a challenge.`
 - `review-date` keeps a passed node out of the queue until its `due_at`.
+- `open-close`: while an unanswered challenge is open, `The reader is hidden while you answer a challenge.` covers the reader and the phone `Read` tab shows a lock. Closing or grading the challenge uncovers it. `journeys/challenge-history.mjs` checks this on phone and desktop with stubbed challenges; the history rules are in [routing.md](./routing.md).
 - `due-review` and the `articulate` / `apply` modes need a due date in the past or a held stage (two passes at least 20 h apart, `streak >= 2`). The journey does not reach them; `server/mastery.test.ts` covers them.
 
 ## How to get to it (user POV)
@@ -28,9 +28,11 @@ Steps (`journeys/practice.mjs`):
 - Fill `getByPlaceholder('Your answer, from memory')`, click `getByRole('button', { name: 'Submit', exact: true })`, and wait for `getByText(/^Stage: /)`.
 - Read the card with `sqlite3 -json <run>/state/learning-graph.db "select * from mastery"` and the due date with `GET /api/practice` (`mastery[nodeId].dueAt`).
 
+Without Claude (`journeys/challenge-history.mjs`): a `Qzxv` node with a note and Marked Understood is listed under `Ready for a challenge`. The journey answers `POST /api/challenges` and `POST /api/challenges/:id/answer` with `page.route`, and reads the history position from `navigation.currentEntry.index`.
+
 ## Gotchas
 
-- Each grade is a real Claude call (about 5 s each), plus Wikipedia fetches for the article. The preconditions add Source Claim extraction (from `POST /api/nodes` with an `articleTitle`) and one background understanding check. The journey does not challenge an edge. A Qzxv node has no article, so it cannot be graded.
+- Each grade is a real Claude call (about 5 s each), plus Wikipedia fetches for the article. The preconditions add Source Claim extraction (from `POST /api/nodes` with an `articleTitle`) and one background understanding check. The journey does not challenge an edge. A Qzxv node has no article, so it cannot be graded by the real API.
 - The graph side of Practice (node colour per `NodeStatus`, the `Recalled` `StageBadge`) is checked without Claude by `journeys/graph-styles.mjs`. See [graph.md](./graph.md).
 - The grader decides pass or fail. A clearly wrong answer and a textbook answer keep the journey stable.
 - The card fields are only in SQLite. `GET /api/practice` returns `items`, `nodeStatus`, and `mastery[nodeId]` with `stage`, `held` and `dueAt`.

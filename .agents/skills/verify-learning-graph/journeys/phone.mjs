@@ -139,7 +139,8 @@ try {
   await page.keyboard.press('Enter')
   await page.keyboard.type(NOTE_LINES[1])
   expect((await composer.inputValue()) === NOTE_LINES.join('\n'), 'Enter inserted a line break instead of saving')
-  expect((await nav.count()) === 0 || !(await nav.isVisible()), 'the bottom bar is hidden while the note box has focus')
+  // The bottom bar is hidden while the note box has focus.
+  await nav.waitFor({ state: 'hidden' })
   expect(await page.evaluate(() => location.hash) === '#graph', 'the note is written on the Graph screen')
   await s.capture('note-draft')
   await page.getByRole('button', { name: 'Save note' }).tap()

@@ -2,7 +2,7 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { MessageSquareIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Domain, MatchingArticle, PracticeItem } from '@/api'
+import type { MatchingArticle } from '@/api'
 import { WebSourcesPage } from '@/components/WebSourcesPage'
 import { DomainMembership } from '@/components/Domains'
 import { AppBrand } from '@/components/AppBrand'
@@ -17,7 +17,6 @@ import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
 import { PracticeButton } from '@/components/PracticeButton'
-import type { ChallengeTarget } from '@/components/Practice'
 import { ReaderPane } from '@/components/ReaderPane'
 import { TutorWorkspace } from '@/components/TutorWorkspace'
 import { Button } from '@/components/ui/button'
@@ -25,16 +24,18 @@ import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { SourceNotesPanel } from '@/components/SourceNotesPanel'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
 import { PhoneLayout } from '@/components/layouts/PhoneLayout'
+import { useActiveDomain } from '@/hooks/useActiveDomain'
 import { useAppRouter } from '@/hooks/useAppRouter'
+import { useChallenge } from '@/hooks/useChallenge'
 import { ConceptCatalogContext } from '@/hooks/useConceptCatalog'
 import { useGraphData } from '@/hooks/useGraphData'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
-import { loadQuickNoteOpen, loadStoredDomain, saveQuickNoteOpen, saveStoredDomain } from '@/lib/persistence'
+import { loadQuickNoteOpen, saveQuickNoteOpen } from '@/lib/persistence'
 import { mergeRoute, readerSourceOf, showSavedPreview } from '@/lib/router'
-import type { BottomTab, ChallengeRef, HistoryMode, PhoneScreen } from '@/lib/router'
+import type { BottomTab, HistoryMode, PhoneScreen } from '@/lib/router'
 import { confirmNodeDelete } from '@/lib/utils'
 import { freeSpotNear } from '../shared/graphPlacement'
 
@@ -46,6 +47,13 @@ export default function App() {
   )
 }
 
+// One value, so a node tap cannot finish a connection while EdgeDefineSheet hides its banner.
+type PhoneEdgeAction =
+  // An edge is being drawn from this node (GraphPane's "Tap the node … points at").
+  | { kind: 'connect'; fromId: string }
+  // This edge's EdgeDefineSheet is open on the Graph screen.
+  | { kind: 'define'; edgeId: string }
+
 function Workspace() {
   const phone = usePhoneLayout()
   const { route, navKind, navigate, stepHistory } = useAppRouter(phone)
@@ -55,30 +63,22 @@ function Workspace() {
   const noteSource = noteSourceOf(readerSource)
   const sourceNotesOpen = route.sourceNotes && noteSource !== null
 
-  const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
   // The phone domain drawer's action slot; ReaderPane portals its Add/Note pill into it.
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
-  const [challengeOpen, setChallengeOpen] = useState(false)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
-  const [tidyRequest, setTidyRequest] = useState<number | null>(null)
   const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
-  // The edge whose EdgeDefineSheet is open on the phone Graph screen.
-  const [definingEdgeId, setDefiningEdgeId] = useState<string | null>(null)
-  // The node a phone edge is being drawn from (GraphPane's "Tap the node … points at").
-  const [connectFrom, setConnectFrom] = useState<string | null>(null)
+  const [phoneEdgeAction, setPhoneEdgeAction] = useState<PhoneEdgeAction | null>(null)
+  const connectFrom = phoneEdgeAction?.kind === 'connect' ? phoneEdgeAction.fromId : null
   // Desktop shows Practice in a popover from the reader's search row, open exactly when
   // the route's tab is Practice, so Back, Forward and reload keep it in step with the URL.
   const practiceOpen = !phone && route.mode === 'workspace' && bottomTab === 'practice'
-  const pushedChallengeRef = useRef(false)
   const graphRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
-  const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
-  const defineSheetOpen = phone && screen === 'graph' && definingEdgeId !== null && definingEdgeId === selectedEdgeId
+  const defineSheetOpen = phone && screen === 'graph' && phoneEdgeAction?.kind === 'define' && phoneEdgeAction.edgeId === selectedEdgeId
   // On phone the selected concept's ConceptSheet takes the domain drawer's place on Graph.
   const conceptSheetOpen = phone && screen === 'graph' && selectedId !== null && selectedEdgeId === null && connectFrom === null
   const keyboardOpen = useTextFieldFocused(phone)
-  const visualViewport = useVisualViewport(effectiveQuickNoteOpen || keyboardOpen)
 
   useEffect(() => {
     saveQuickNoteOpen(quickNoteOpen)
@@ -92,11 +92,15 @@ function Workspace() {
     prevScreen.current = screen
   }, [screen])
 
-  const fallBackToFirstDomain = useCallback((ds: Array<Domain>) => {
-    setActiveDomainId((id) => (ds.some((d) => d.id === id) ? id : (ds[0]?.id ?? null)))
-  }, [])
-  const graph = useGraphData(fallBackToFirstDomain)
+  const graph = useGraphData()
   const { loaded, nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
+  const { domain, members, shownNodes, shownEdges, shownPractice, tidyRequest, chooseDomain, makeDomain, removeDomain } =
+    useActiveDomain(graph)
+
+  const { challengeOpen, setChallengeOpen, activeChallenge, openChallenge, closeChallenge, handleChallengeGraded } =
+    useChallenge({ phone, route, nodes, edges, navigate, stepHistory })
+  const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
+  const visualViewport = useVisualViewport(effectiveQuickNoteOpen || keyboardOpen)
 
   useEffect(() => {
     if (!loaded) { return }
@@ -118,12 +122,6 @@ function Workspace() {
       )
     }
   }, [loaded, nodes, edges, selectedId, selectedEdgeId, challengeRef, navigate])
-
-  const chooseDomain = (id: string | null) => {
-    setActiveDomainId(id)
-    if (id) { setTidyRequest((prev) => (prev ?? 0) + 1) }
-    saveStoredDomain(id)
-  }
 
   const selectNode = useCallback(
     (id: string | null) => {
@@ -276,19 +274,6 @@ function Workspace() {
     })
   }
 
-  const domain = domains.find((d) => d.id === activeDomainId) ?? null
-  const members = domain ? new Set(domain.memberIds) : null
-  const shownNodes = members ? nodes.filter((n) => members.has(n.id)) : nodes
-  const shownEdges = members ? edges.filter((e) => members.has(e.sourceId) && members.has(e.targetId)) : edges
-  const edgeById = new Map(edges.map((e) => [e.id, e]))
-  const inDomain = (i: PracticeItem) => {
-    if (!members) { return true }
-    if (i.targetKind === 'node') { return members.has(i.targetId) }
-    const e = edgeById.get(i.targetId)
-    return !!e && members.has(e.sourceId) && members.has(e.targetId)
-  }
-  const shownPractice = practice && members ? { ...practice, items: practice.items.filter(inDomain) } : practice
-
   function showNode(id: string) {
     if (domain && !domain.memberIds.includes(id)) {
       chooseDomain(domains.find((d) => d.memberIds.includes(id))?.id ?? null)
@@ -302,58 +287,10 @@ function Workspace() {
     setCenterRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }))
   }
 
-  function makeDomain(centerId: string) {
-    graph.createDomain(centerId, (created) => chooseDomain(created.id))
-  }
-
-  function removeDomain(d: Domain) {
-    if (!window.confirm(`Remove the domain “${d.name}”? Its nodes stay in the graph.`)) { return }
-    graph.deleteDomain(d.id, (rest) => {
-      if (activeDomainId === d.id) { chooseDomain(rest[0]?.id ?? null) }
-    })
-  }
-
   const selected = nodes.find((n) => n.id === selectedId) ?? null
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null
   const edgeSource = selectedEdge && nodes.find((n) => n.id === selectedEdge.sourceId)
   const edgeTarget = selectedEdge && nodes.find((n) => n.id === selectedEdge.targetId)
-
-  const activeChallenge: ChallengeTarget | null = (() => {
-    if (bottomTab !== 'practice' || !challengeRef) { return null }
-    if (challengeRef.targetKind === 'node') {
-      const node = nodes.find((n) => n.id === challengeRef.targetId)
-      return node ? { ...challengeRef, title: node.term } : null
-    }
-    const edge = edges.find((e) => e.id === challengeRef.targetId)
-    if (!edge) { return null }
-    const src = nodes.find((n) => n.id === edge.sourceId)
-    const tgt = nodes.find((n) => n.id === edge.targetId)
-    if (!src || !tgt) { return null }
-    return { ...challengeRef, title: `${src.term} → ${tgt.term}` }
-  })()
-
-  const openChallenge = useCallback(
-    (ref: ChallengeRef) => {
-      const res = navigate({ bottomTab: 'practice', challenge: ref })
-      pushedChallengeRef.current = res.mode === 'push'
-    },
-    [navigate],
-  )
-
-  const closeChallenge = useCallback(() => {
-    if (phone && pushedChallengeRef.current) {
-      pushedChallengeRef.current = false
-      stepHistory(-1)
-      return
-    }
-    pushedChallengeRef.current = false
-    navigate({ challenge: null }, 'replace')
-  }, [phone, navigate, stepHistory])
-
-  const handleChallengeGraded = useCallback(() => {
-    pushedChallengeRef.current = false
-    navigate({ challenge: null }, 'replace')
-  }, [navigate])
 
   // To do and Practice items are one list on both layouts.
   const practiceKinds = [...TODO_KINDS, ...PRACTICE_KINDS]
@@ -372,7 +309,7 @@ function Workspace() {
   // Phone has no full edge view: opening an edge (e.g. from To do) shows it on the Graph
   // screen with its EdgeDefineSheet open.
   function defineEdgeOnPhone(id: string) {
-    setDefiningEdgeId(id)
+    setPhoneEdgeAction({ kind: 'define', edgeId: id })
     navigate((prev) => mergeRoute(prev, { selectedEdgeId: id, selectedId: null, screen: 'graph' }))
   }
 
@@ -488,17 +425,16 @@ function Workspace() {
     />
   )
 
-  const domainPicker = domains.length > 0 && (
-    <DomainPicker
-      domains={domains}
-      activeDomainId={domain?.id ?? null}
-      nodeCount={nodes.length}
-      selected={selected}
-      onSelectDomain={chooseDomain}
-      onMakeDomain={makeDomain}
-      onRemoveDomain={removeDomain}
-    />
-  )
+  const domainPickerProps = {
+    domains,
+    activeDomainId: domain?.id ?? null,
+    nodeCount: nodes.length,
+    selected,
+    onSelectDomain: chooseDomain,
+    onMakeDomain: makeDomain,
+    onRemoveDomain: removeDomain,
+  }
+  const domainPicker = domains.length > 0 && <DomainPicker {...domainPickerProps} />
 
   const graphPane = (
     <div ref={graphRef} className="h-full">
@@ -528,10 +464,14 @@ function Workspace() {
         phone={
           phone
             ? {
-                onDefineEdge: () => setDefiningEdgeId(selectedEdgeId),
+                onDefineEdge: () => { if (selectedEdgeId) { setPhoneEdgeAction({ kind: 'define', edgeId: selectedEdgeId }) } },
                 sheetOpen: defineSheetOpen,
                 connectFrom,
-                onConnectFromChange: setConnectFrom,
+                onConnectFromChange: (id) =>
+                  setPhoneEdgeAction((prev) => {
+                    if (id) { return { kind: 'connect', fromId: id } }
+                    return prev?.kind === 'connect' ? null : prev
+                  }),
               }
             : undefined
         }
@@ -569,7 +509,7 @@ function Workspace() {
         onNotesChanged={refreshPractice}
         onOpenWebSource={openWebSource}
         onOpenMatchingArticle={openMatchingArticle}
-        onConnect={graphView === 'edges' ? () => setConnectFrom(selected.id) : undefined}
+        onConnect={graphView === 'edges' ? () => setPhoneEdgeAction({ kind: 'connect', fromId: selected.id }) : undefined}
         onClose={() => navigate({ selectedId: null })}
         writing={route.writing}
         entryId={route.entryId}
@@ -585,7 +525,7 @@ function Workspace() {
         onOpenPassage={openPassage}
         onReverse={() => void graph.patchEdge(selectedEdge.id, { reverse: true })}
         onDelete={() => deleteEdges([selectedEdge.id])}
-        onDismiss={() => setDefiningEdgeId(null)}
+        onDismiss={() => setPhoneEdgeAction(null)}
       />
     ) : null
 
@@ -664,15 +604,7 @@ function Workspace() {
           <div className="@container flex h-12 items-center gap-1 px-2">
             <AppBrand />
             {domains.length > 0 ? (
-              <DomainHeaderPanel
-                domains={domains}
-                activeDomainId={domain?.id ?? null}
-                nodeCount={nodes.length}
-                selected={selected}
-                onSelectDomain={chooseDomain}
-                onMakeDomain={makeDomain}
-                onRemoveDomain={removeDomain}
-              />
+              <DomainHeaderPanel {...domainPickerProps} />
             ) : (
               <TitleSearch
                 pill
@@ -703,16 +635,7 @@ function Workspace() {
               {screen === 'graph' && graphSheet}
               {screen === 'reader' && !effectiveQuickNoteOpen && sourceNotesPanel}
               {screen === 'reader' && !sourceNotesPanel && !keyboardOpen && !effectiveQuickNoteOpen && (
-                <DomainDrawer
-                  domains={domains}
-                  activeDomainId={domain?.id ?? null}
-                  nodeCount={nodes.length}
-                  selected={selected}
-                  onSelectDomain={chooseDomain}
-                  onMakeDomain={makeDomain}
-                  onRemoveDomain={removeDomain}
-                  actionSlotRef={setDrawerSlot}
-                />
+                <DomainDrawer {...domainPickerProps} actionSlotRef={setDrawerSlot} />
               )}
             </>
           }

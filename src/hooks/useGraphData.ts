@@ -13,7 +13,7 @@ export function hasNewArticle(prev: Array<GraphNode>, next: Array<GraphNode>) {
   return [...articleKeys(next)].some((k) => !known.has(k))
 }
 
-export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) {
+export function useGraphData() {
   const [nodes, setNodes] = useState<Array<GraphNode>>([])
   const [edges, setEdges] = useState<Array<GraphEdge>>([])
   const [domains, setDomains] = useState<Array<Domain>>([])
@@ -67,13 +67,12 @@ export function useGraphData(onDomainsLoaded: (domains: Array<Domain>) => void) 
       setEdges(g.edges)
       setDomains(g.domains)
       setLoaded(true)
-      onDomainsLoaded(g.domains)
       if (hasNewArticle(g.nodes, await syncEdges())) { void suggestPrerequisites() }
       refreshPractice()
       setPrerequisites(await api.listPrerequisites())
     }
     load().then(() => setError(null), (error_: unknown) => setError(errorMessage(error_)))
-  }, [syncEdges, suggestPrerequisites, refreshPractice, onDomainsLoaded])
+  }, [syncEdges, suggestPrerequisites, refreshPractice])
 
   async function addNode(
     term: string,
