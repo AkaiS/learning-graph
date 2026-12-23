@@ -566,6 +566,12 @@ export function prefetchSourceClaims(nodeId: string, domainId: string | null): v
   })
 }
 
+/** The Concept Node's primary article changed: drop work on the old one, then extract the new one's Source Claims. */
+export function refreshSourceClaims(nodeId: string): void {
+  invalidateNode(nodeId)
+  prefetchSourceClaims(nodeId, null)
+}
+
 export function prefetchUnderstandingCheck(nodeId: string, domainId: string | null): void {
   void checkNodeUnderstanding(nodeId, domainId, { priority: 'background' }).catch((error: unknown) => {
     if (isAbortError(error)) { return }

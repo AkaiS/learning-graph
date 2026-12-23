@@ -21,6 +21,7 @@ const { webSourceRoutes } = await import('./webSourceRoutes.ts')
 const { noteRoutes } = await import('./noteRoutes.ts')
 const { questionRoutes } = await import('./questionRoutes.ts')
 const ws = await import('./webSources.ts')
+const { listSources } = await import('./conceptSources.ts')
 const { Hono } = await import('hono')
 
 const app = new Hono().basePath('/api')
@@ -135,6 +136,8 @@ await test('uploading the same bytes again returns the saved Web Source', async 
   const first = await capturePdfSource({ bytes })
   const again = await capturePdfSource({ bytes: bytes.slice() })
   assert.deepEqual([again.created, again.pageChanged, again.source.id], [false, false, first.source.id])
+  const saved = listSources().filter((s) => s.kind !== 'wikipedia' && s.webSourceId === first.source.id)
+  assert.deepEqual(saved.map((s) => [s.kind, s.title]), [['pdf', first.source.title]])
 })
 
 await test('a page range is its own Web Source, and the raw PDF stays until no Web Source uses it', async () => {
