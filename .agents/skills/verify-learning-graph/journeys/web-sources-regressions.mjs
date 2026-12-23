@@ -22,8 +22,8 @@ page.on('pageerror', (e) => consoleErrors.push(e.message))
 page.on('response', (r) => { if (r.status() >= 400) { step(`HTTP ${r.status()} ${r.request().method()} ${r.url()}`) } })
 let ok = false
 
-const savedList = page.locator('div.absolute.inset-0').filter({ has: page.getByRole('heading', { name: 'Saved articles' }) })
-const rows = savedList.locator('li')
+const sourceList = page.locator('div.absolute.inset-0').filter({ has: page.getByRole('heading', { name: 'Sources', exact: true }) })
+const rows = sourceList.locator('li[aria-label]')
 const notesHeading = page.getByText('Notes on this page', { exact: true })
 const noteCard = (text) => page.locator('div.group.rounded-md.border').filter({ hasText: text })
 const param = (name) => new URL(page.url()).searchParams.get(name)
@@ -53,14 +53,14 @@ async function closeNotes() {
   await notesHeading.waitFor({ state: 'hidden' })
 }
 
-async function openSavedArticles() {
-  await page.getByRole('button', { name: 'Articles', exact: true }).click()
-  await savedList.waitFor()
+async function openSources() {
+  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await sourceList.waitFor()
 }
 
-async function closeSavedArticles() {
-  await page.getByRole('button', { name: 'Close saved articles' }).click()
-  await savedList.waitFor({ state: 'hidden' })
+async function closeSources() {
+  await page.getByRole('button', { name: 'Close sources' }).click()
+  await sourceList.waitFor({ state: 'hidden' })
 }
 
 async function fitAndClick(id) {
@@ -118,21 +118,21 @@ try {
   expect(judge.calls === 2, `the judge stub answered twice (got ${judge.calls})`)
   await s.capture('two-sources-saved')
 
-  step('1. Saved articles: the unlinked-note article is first; No concept yet and the Domain pill filter')
-  await openSavedArticles()
-  let texts = await until(rowTexts, (t) => t.length === 2, 'Saved articles lists 2 rows')
+  step('1. Sources: the unlinked-note article is first; No concept yet and the Domain pill filter')
+  await openSources()
+  let texts = await until(rowTexts, (t) => t.length === 2, 'Sources lists 2 rows')
   expect(texts[0].includes(SECOND_ARTICLE_TITLE) && texts[0].includes('1 unlinked note'), `first row is ${SECOND_ARTICLE_TITLE} with "1 unlinked note" (got ${JSON.stringify(texts)})`)
   expect(!texts[1].includes('unlinked note'), 'the linked article has no unlinked badge')
-  await s.capture('saved-articles-elevated')
-  await savedList.getByRole('button', { name: 'No concept yet', exact: true }).click()
+  await s.capture('sources-elevated')
+  await sourceList.getByRole('button', { name: 'No concept yet', exact: true }).click()
   texts = await until(rowTexts, (t) => t.length === 1, 'No concept yet shows 1 row')
   expect(texts[0].includes(SECOND_ARTICLE_TITLE), `No concept yet shows ${SECOND_ARTICLE_TITLE}`)
   await s.capture('filter-no-concept')
-  await savedList.getByRole('button', { name: domain.name, exact: true }).click()
+  await sourceList.getByRole('button', { name: domain.name, exact: true }).click()
   texts = await until(rowTexts, (t) => t.length === 1 && t[0].includes(ARTICLE_TITLE), `the "${domain.name}" Domain pill shows only ${ARTICLE_TITLE}`)
   await s.capture('filter-domain')
-  await savedList.getByRole('button', { name: 'All', exact: true }).click()
-  await closeSavedArticles()
+  await sourceList.getByRole('button', { name: 'All', exact: true }).click()
+  await closeSources()
 
   step(`2. Finding 7: pick "${C}" and "${D}" rapidly while the first PATCH /api/notes/* is held 250 ms`)
   let patches = 0
@@ -158,10 +158,10 @@ try {
   await s.capture('rapid-link-persisted')
 
   step(`3. Finding 10: open ${ARTICLE_TITLE}, select edge A → B, then Notes shows Notes on this page`)
-  await openSavedArticles()
+  await openSources()
   await rows.filter({ hasText: ARTICLE_TITLE }).getByRole('button', { name: new RegExp(`^${ARTICLE_TITLE}`) }).click()
   await page.waitForURL((u) => u.searchParams.get('src') === w1)
-  if (await savedList.isVisible()) { await closeSavedArticles() }
+  if (await sourceList.isVisible()) { await closeSources() }
   await closeNotes()
   await page.locator('.react-flow__controls-fitview').click()
   await g.settle()
@@ -199,18 +199,18 @@ try {
   await page.getByRole('button', { name: 'Verified · 1' }).waitFor()
   await s.capture('unverified-row-keeps-verified')
 
-  step(`5. Finding 9: unlink "${D}", then delete "${C}" while Saved articles shows No concept yet`)
-  await openSavedArticles()
+  step(`5. Finding 9: unlink "${D}", then delete "${C}" while Sources shows No concept yet`)
+  await openSources()
   await rows.filter({ hasText: SECOND_ARTICLE_TITLE }).getByRole('button', { name: new RegExp(`^${SECOND_ARTICLE_TITLE}`) }).click()
   await page.waitForURL((u) => u.searchParams.get('src') === w2)
-  if (await savedList.isVisible()) { await closeSavedArticles() }
+  if (await sourceList.isVisible()) { await closeSources() }
   await openNotes()
   await noteCard(NOTE_UNLINKED).getByRole('button', { name: `Unlink ${D}` }).click()
   await until(() => noteOn(w2, NOTE_UNLINKED), (n) => n?.nodeIds.join() === nC.id, `the ${SECOND_ARTICLE_TITLE} Note links only ${C}`)
   await closeNotes()
-  await openSavedArticles()
-  await savedList.getByRole('button', { name: 'No concept yet', exact: true }).click()
-  await savedList.getByText('No saved articles match this filter.').waitFor()
+  await openSources()
+  await sourceList.getByRole('button', { name: 'No concept yet', exact: true }).click()
+  await sourceList.getByText('No sources match this filter.').waitFor()
   await s.capture('no-concept-empty')
   await fitAndClick(nC.id)
   await page.getByRole('heading', { name: C, level: 2 }).waitFor()
@@ -222,10 +222,10 @@ try {
   await s.capture('deleted-node-refreshes-list')
   const afterNodeDelete = (await s.api('/web-sources')).find((w) => w.id === w2)
   expect(afterNodeDelete.linkedNodeIds.length === 0 && afterNodeDelete.unlinkedNoteCount === 1, `GET /api/web-sources: ${SECOND_ARTICLE_TITLE} has no links`)
-  await savedList.getByRole('button', { name: 'All', exact: true }).click()
-  await closeSavedArticles()
+  await sourceList.getByRole('button', { name: 'All', exact: true }).click()
+  await closeSources()
 
-  step(`6. Finding 8: with ${ARTICLE_TITLE} open and "${A}" selected, delete ${ARTICLE_TITLE} from Saved articles`)
+  step(`6. Finding 8: with ${ARTICLE_TITLE} open and "${A}" selected, delete ${ARTICLE_TITLE} from Sources`)
   await fitAndClick(nA.id)
   await page.getByRole('heading', { name: A, level: 2 }).waitFor()
   await page.locator('details').getByRole('button', { name: new RegExp(`^${ARTICLE_TITLE}`) }).click()
@@ -233,11 +233,11 @@ try {
   await page.getByText(`Checked against: ${ARTICLE_TITLE}`).waitFor()
   await page.getByText(NOTE_LINKED).waitFor()
   await s.capture('before-source-delete')
-  await openSavedArticles()
+  await openSources()
   page.once('dialog', (d) => d.accept())
-  await savedList.getByRole('button', { name: `Delete ${ARTICLE_TITLE}` }).click()
-  await until(rowTexts, (t) => t.length === 1, 'Saved articles lists 1 row after the delete')
-  await closeSavedArticles()
+  await sourceList.getByRole('button', { name: `Delete ${ARTICLE_TITLE}` }).click()
+  await until(rowTexts, (t) => t.length === 1, 'Sources lists 1 row after the delete')
+  await closeSources()
   await until(() => param('src'), (src) => src !== w1, `the URL drops ?src=${w1}`)
   await until(() => page.getByText(NOTE_LINKED).count(), (n) => n === 0, 'NodePanel drops the deleted Note')
   await until(() => page.getByText(/^Checked against:/).count(), (n) => n === 0, 'the Checked against chip is gone')

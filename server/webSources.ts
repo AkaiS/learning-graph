@@ -14,6 +14,7 @@ import { extractWikipediaTitle, normalizeUrl, toSafeWebUrl } from '../shared/web
 import type { SafeWebUrl } from '../shared/webUrl.ts'
 import { displayTitle } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
+import { saveWebSourceRow } from './conceptSources.ts'
 import { db } from './db.ts'
 import { deleteJudgments, latestJudgment, linkedNodeIds, nodeNotes } from './entries.ts'
 import { headOf, queryWindow } from './judge.ts'
@@ -271,6 +272,7 @@ function commitCapture(tx: DbTx, { urlKey, url, captured }: CapturePlan): WebSou
         .where(eq(webSources.id, existing.id))
         .returning(summaryColumns)
         .get()
+      saveWebSourceRow(tx, row)
       return { source: summaryOf(row), created: false, pageChanged }
     }
     return { source: summaryOf(existing), created: false, pageChanged }
@@ -288,6 +290,7 @@ function commitCapture(tx: DbTx, { urlKey, url, captured }: CapturePlan): WebSou
     })
     .returning(summaryColumns)
     .get()
+  saveWebSourceRow(tx, row)
   return { source: summaryOf(row), created: true, pageChanged: false }
 }
 

@@ -152,6 +152,19 @@ export const WebSourceSummary = z.object({
 })
 export type WebSourceSummary = z.infer<typeof WebSourceSummary>
 
+const sourceFields = {
+  id: z.string(),
+  title: z.string(),
+  addedAt: z.string(),
+  /** The Concept Nodes it is bound to, in the order they were bound. */
+  nodeIds: z.array(z.string()),
+}
+export const Source = z.discriminatedUnion('kind', [
+  z.object({ ...sourceFields, kind: z.literal('wikipedia'), wikipediaTitle: z.string() }),
+  z.object({ ...sourceFields, kind: z.enum(['web', 'pdf']), webSourceId: z.string() }),
+])
+export type Source = z.infer<typeof Source>
+
 export const WebSourcePreview = z.object({
   previewId: z.string(),
   url: z.string(),

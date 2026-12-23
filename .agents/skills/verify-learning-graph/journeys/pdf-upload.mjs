@@ -77,9 +77,9 @@ try {
     await chooser.setFiles(file)
   }
 
-  step('open Saved articles and upload sample.pdf')
-  await page.getByRole('button', { name: 'Articles', exact: true }).click()
-  await page.getByRole('heading', { name: 'Saved articles' }).waitFor()
+  step('open Sources and upload sample.pdf')
+  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor()
   await upload(pdfPath)
 
   await page.waitForURL((url) => url.searchParams.has('src'), { timeout: 15000 })
@@ -127,22 +127,22 @@ try {
   await s.capture('pdf-note-judged')
 
   step('a file that is not a PDF is refused, and the same PDF again opens the saved one')
-  await page.getByRole('button', { name: 'Articles', exact: true }).click()
+  await page.getByRole('button', { name: 'Sources', exact: true }).click()
   await upload({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('plain text') })
   await page.getByText('The file is not a PDF').waitFor()
   await s.capture('refused')
   await upload(pdfPath)
-  await page.getByRole('heading', { name: 'Saved articles' }).waitFor({ state: 'detached' })
+  await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor({ state: 'detached' })
   expect(new URL(page.url()).searchParams.get('src') === sourceId, 'the second upload opens the same Web Source')
   expect((await s.api('/web-sources')).length === 1, 'the second upload adds no row')
 
-  step('return to Saved articles, confirm PDF row, and delete with raw-file cleanup')
-  await page.getByRole('button', { name: 'Articles', exact: true }).click()
+  step('return to Sources, confirm PDF row, and delete with raw-file cleanup')
+  await page.getByRole('button', { name: 'Sources', exact: true }).click()
   await page.getByText('PDF · 2 pages').waitFor()
-  await s.capture('saved-articles-list')
+  await s.capture('sources-list')
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: `Delete ${TITLE}` }).click()
-  await page.getByText('No saved articles yet.').waitFor({ timeout: 10000 })
+  await page.getByText(/^No sources yet\./).waitFor({ timeout: 10000 })
 
   const afterSources = await s.api('/web-sources')
   expect(afterSources.length === 0, `GET /api/web-sources is [] after delete (got ${afterSources.length})`)
@@ -153,13 +153,13 @@ try {
   expect(remainingPdfs.length === 0, `raw PDF cleaned up from disk (remaining: ${JSON.stringify(remainingPdfs)})`)
   await s.capture('pdf-deleted')
 
-  step('phone: upload the PDF from Saved articles')
+  step('phone: upload the PDF from Sources')
   const phone = await page.context().browser().newPage({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true })
   const shot = (name) => phone.screenshot({ path: path.join(run.evidence, `pdf-upload/phone-${name}.png`) })
   try {
     await phone.goto(`${run.WEB_URL}/#read`)
-    await phone.getByRole('button', { name: 'Saved articles', exact: true }).tap()
-    await phone.getByText('No saved articles yet.').waitFor()
+    await phone.getByRole('button', { name: 'Sources', exact: true }).tap()
+    await phone.getByText(/^No sources yet\./).waitFor()
     const phoneUpload = async (file) => {
       const [chooser] = await Promise.all([
         phone.waitForEvent('filechooser'),

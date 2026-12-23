@@ -13,6 +13,7 @@ import {
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EntryKind, GraphNode, MatchingArticle, NodeEntry, UnderstandingCheck } from '@/api'
+import { BoundSources } from '@/components/BoundSources'
 import type { PassageTarget } from '@/components/Judgment'
 import { MatchingArticles } from '@/components/MatchingArticles'
 import { NodeHeader } from '@/components/NodeHeader'
@@ -168,6 +169,7 @@ function Overview({
         {notes} {notes === 1 ? 'note' : 'notes'} · {questions} {questions === 1 ? 'question' : 'questions'}
       </p>
       <div className="px-2">
+        <BoundSources node={node} phone />
         <MatchingArticles nodeId={node.id} phone onOpen={onOpenMatchingArticle} />
       </div>
       {showCheck ? (

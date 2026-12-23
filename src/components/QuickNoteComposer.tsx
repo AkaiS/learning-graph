@@ -11,27 +11,27 @@ import { cn } from '@/lib/utils'
 // "Note" (or "Draft" with an unsaved draft) opens the quick note composer.
 export function WhisperPill({
   hasDraft,
-  inGraph,
+  saved,
   onClick,
 }: {
   hasDraft: boolean
-  inGraph: boolean
+  saved: boolean
   onClick: () => void
 }) {
-  const adding = !inGraph && !hasDraft
-  const Icon = adding ? PlusIcon : PencilLineIcon
+  const saving = !saved && !hasDraft
+  const Icon = saving ? PlusIcon : PencilLineIcon
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={adding ? 'Add to graph' : hasDraft ? 'Resume draft note' : 'Add note'}
+      aria-label={saving ? 'Save source' : hasDraft ? 'Resume draft note' : 'Add note'}
       className={cn(
         'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium',
-        adding ? 'border-transparent bg-primary text-primary-foreground' : 'bg-card text-foreground',
+        saving ? 'border-transparent bg-primary text-primary-foreground' : 'bg-card text-foreground',
       )}
     >
       <Icon className="size-4 shrink-0" />
-      <span>{adding ? 'Add' : hasDraft ? 'Draft' : 'Note'}</span>
+      <span>{saving ? 'Save source' : hasDraft ? 'Draft' : 'Note'}</span>
       {hasDraft && <span className="size-2 rounded-full bg-amber-500" aria-hidden />}
     </button>
   )

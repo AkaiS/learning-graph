@@ -3,7 +3,7 @@ import '@xyflow/react/dist/style.css'
 import { MessageSquareIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MatchingArticle } from '@/api'
-import { WebSourcesPage } from '@/components/WebSourcesPage'
+import { SourcesPage } from '@/components/SourcesPage'
 import { DomainMembership } from '@/components/Domains'
 import { AppBrand } from '@/components/AppBrand'
 import { DomainDrawer } from '@/components/DomainDrawer'
@@ -29,6 +29,8 @@ import { useAppRouter } from '@/hooks/useAppRouter'
 import { useChallenge } from '@/hooks/useChallenge'
 import { ConceptCatalogContext } from '@/hooks/useConceptCatalog'
 import { useGraphData } from '@/hooks/useGraphData'
+import { SourceActionsContext } from '@/hooks/useSourceActions'
+import type { SourceActions } from '@/hooks/useSourceActions'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
@@ -63,7 +65,7 @@ function Workspace() {
   const noteSource = noteSourceOf(readerSource)
   const sourceNotesOpen = route.sourceNotes && noteSource !== null
 
-  // The phone domain drawer's action slot; ReaderPane portals its Add/Note pill into it.
+  // The phone domain drawer's action slot; ReaderPane portals its Save source/Note pill into it.
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
@@ -162,12 +164,14 @@ function Workspace() {
       freeSpotNear(center, nodes),
       articleTitle,
       domain?.id ?? null,
-      (node) => {
-        setCenterRequest({ id: node.id, nonce: Date.now() })
-        if (select) { selectNode(node.id) }
-      },
+      (node) => showCreated(node.id, select),
       autoResolveWikipedia,
     )
+  }
+
+  function showCreated(id: string, select: boolean) {
+    setCenterRequest({ id, nonce: Date.now() })
+    if (select) { selectNode(id) }
   }
 
   const navigateArticle = useCallback(
@@ -361,7 +365,6 @@ function Workspace() {
         navKind={navKind}
         scrollTarget={scrollTarget}
         nodes={nodes}
-        onAddArticleNode={(title) => addNode(title, true, title)}
         activeDomainId={domain?.id ?? null}
         domains={domains}
         onMoveToDomain={graph.moveDomainMember}
@@ -398,10 +401,10 @@ function Workspace() {
         }
       />
       {route.sourcesList && (
-        <WebSourcesPage
+        <SourcesPage
           domains={domains}
           nodes={nodes}
-          onOpen={openWebSource}
+          onOpenWebSource={openWebSource}
           onDeleted={(id) => {
             if (route.webSource === id) { navigate({ webSource: null, sourceNotes: false }, 'replace') }
             refreshPractice()
@@ -588,9 +591,17 @@ function Workspace() {
     activeDomainMemberIds: members ?? new Set<string>(),
     createConcept: (term: string) => addNode(term, false, null, false),
   }
+  const sourceActions: SourceActions = {
+    saveArticle: graph.saveArticleSource,
+    open: (source) =>
+      source.kind === 'wikipedia' ? navigate({ article: source.wikipediaTitle, screen: 'reader' }) : openWebSource(source.webSourceId),
+    setConcepts: graph.setSourceConcepts,
+    newConcept: (source) => graph.addConceptFromSource(source, domain?.id ?? null, (node) => showCreated(node.id, !phone)),
+  }
 
   return (
     <ConceptCatalogContext value={conceptCatalog}>
+    <SourceActionsContext value={sourceActions}>
     <div
       className="flex h-dvh flex-col bg-background text-foreground"
       style={
@@ -653,6 +664,7 @@ function Workspace() {
         <DesktopLayout {...layout} />
       )}
     </div>
+    </SourceActionsContext>
     </ConceptCatalogContext>
   )
 }
