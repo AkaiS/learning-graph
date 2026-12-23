@@ -16,6 +16,17 @@ await test('parseArticleLink opens other links externally, adding https: to prot
   assert.deepEqual(parseArticleLink('https://archive.org/a'), { kind: 'external', url: 'https://archive.org/a' })
 })
 
+await test('parseArticleLink opens image links on Wikipedia', () => {
+  assert.deepEqual(parseArticleLink("./File:Newton's_Cradle.jpg"), {
+    kind: 'external',
+    url: "https://en.wikipedia.org/wiki/File:Newton's_Cradle.jpg",
+  })
+  assert.deepEqual(parseArticleLink('./File:Caf%C3%A9.jpg'), {
+    kind: 'external',
+    url: 'https://en.wikipedia.org/wiki/File:Caf%C3%A9.jpg',
+  })
+})
+
 await test('parseArticleLink ignores an empty href', () => {
   assert.equal(parseArticleLink(''), null)
 })
