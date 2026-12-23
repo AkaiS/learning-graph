@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import type { EntryKind, GraphNode, MatchingArticle, UnderstandingCheck } from '@/api'
 import type { PassageTarget } from '@/components/Judgment'
+import { BoundSources } from '@/components/BoundSources'
 import { EntryComposer, EntryList } from '@/components/EntryList'
 import { MatchingArticles } from '@/components/MatchingArticles'
 import { UnderstandingCheckBanner, UnderstoodButton } from '@/components/UnderstandingCheckBanner'
@@ -204,6 +205,7 @@ function SelectedNodePanel({
             />
           )}
         </div>
+        <BoundSources node={node} />
         <MatchingArticles nodeId={node.id} onOpen={onOpenMatchingArticle} />
         {!node.understoodAt && (
           <UnderstandingCheckBanner

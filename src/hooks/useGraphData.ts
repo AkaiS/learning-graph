@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite } from '@/api'
+import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite, Source } from '@/api'
 import { emitNotesChanged } from '@/lib/notesSignal'
+import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { errorMessage } from '../../shared/errorMessage'
 
 function articleKeys(ns: Array<GraphNode>) {
@@ -24,12 +25,14 @@ export function useGraphData() {
   const [understandingCheckErrors, setUnderstandingCheckErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
-  async function run<T>(fn: () => Promise<T>) {
+  async function run<T>(fn: () => Promise<T>): Promise<T | null> {
     try {
-      await fn()
+      const result = await fn()
       setError(null)
+      return result
     } catch (error_) {
       setError(errorMessage(error_))
+      return null
     }
   }
 
@@ -56,6 +59,7 @@ export function useGraphData() {
   const syncEdges = useCallback(async () => {
     const result = await api.suggestEdges()
     setNodes(result.nodes)
+    emitSourcesChanged()
     if (result.edges.length) { setEdges((es) => [...es, ...result.edges]) }
     return result.nodes
   }, [])
@@ -74,7 +78,22 @@ export function useGraphData() {
     load().then(() => setError(null), (error_: unknown) => setError(errorMessage(error_)))
   }, [syncEdges, suggestPrerequisites, refreshPractice])
 
-  async function addNode(
+  async function followNewArticles() {
+    emitSourcesChanged()
+    if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
+  }
+
+  function showCreatedNode(node: GraphNode, domainId: string | null, onCreated?: (node: GraphNode) => void) {
+    setNodes((ns) => [...ns, node])
+    if (domainId) {
+      setDomains((ds) => ds.map((d) => (d.id === domainId ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
+    }
+    onCreated?.(node)
+    void run(followNewArticles)
+    return node
+  }
+
+  function addNode(
     term: string,
     position: { x: number; y: number },
     articleTitle: string | null,
@@ -82,22 +101,45 @@ export function useGraphData() {
     onCreated?: (node: GraphNode) => void,
     autoResolveWikipedia = true,
   ): Promise<GraphNode | null> {
-    try {
+    return run(async () => {
       const node = await api.createNode(term.trim(), position.x, position.y, articleTitle, domainId, autoResolveWikipedia)
-      setNodes((ns) => [...ns, node])
-      if (domainId) {
-        setDomains((ds) => ds.map((d) => (d.id === domainId ? { ...d, memberIds: [...d.memberIds, node.id] } : d)))
+      return showCreatedNode(node, domainId, onCreated)
+    })
+  }
+
+  function saveArticleSource(title: string): Promise<Source | null> {
+    return run(async () => {
+      const source = await api.saveSource(title)
+      emitSourcesChanged()
+      return source
+    })
+  }
+
+  function addConceptFromSource(
+    source: Source,
+    domainId: string | null,
+    onCreated: (node: GraphNode) => void,
+  ): Promise<GraphNode | null> {
+    return run(async () => showCreatedNode(await api.createConceptFromSource(source.id, domainId), domainId, onCreated))
+  }
+
+  function setSourceConcepts(source: Source, nodeIds: Array<string>) {
+    const added = nodeIds.filter((id) => !source.nodeIds.includes(id))
+    const removed = source.nodeIds.filter((id) => !nodeIds.includes(id))
+    void run(async () => {
+      const updated = await Promise.all([
+        ...added.map((id) => api.bindSource(id, source.id)),
+        ...removed.map((id) => api.unbindSource(id, source.id)),
+      ])
+      emitSourcesChanged()
+      const oldArticles = new Map(nodes.map((n) => [n.id, n.articleTitle]))
+      const relinked = updated.filter((n) => n.articleTitle !== (oldArticles.get(n.id) ?? null))
+      for (const node of relinked) {
+        understandingChecksInFlight.current.get(node.id)?.abort()
+        replaceNode(node)
       }
-      onCreated?.(node)
-      setError(null)
-      void run(async () => {
-        if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
-      })
-      return node
-    } catch (error_) {
-      setError(errorMessage(error_))
-      return null
-    }
+      if (relinked.length > 0) { await followNewArticles() }
+    })
   }
 
   function replaceNode(updated: GraphNode) {
@@ -131,6 +173,7 @@ export function useGraphData() {
       setUnderstandingCheckErrors((errs) => Object.fromEntries(Object.entries(errs).filter(([id]) => !ids.includes(id))))
       onDeleted()
       emitNotesChanged()
+      emitSourcesChanged()
       setPrerequisites(await api.listPrerequisites())
       setDomains((await api.getGraph()).domains)
     })
@@ -140,7 +183,7 @@ export function useGraphData() {
     understandingChecksInFlight.current.get(id)?.abort()
     return run(async () => {
       replaceNode(await api.updateNode(id, { articleTitle }))
-      if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
+      await followNewArticles()
     })
   }
 
@@ -150,7 +193,7 @@ export function useGraphData() {
       if (!top) { throw new Error(`No Wikipedia article found for "${node.term}"`) }
       replaceNode(await api.updateNode(node.id, { articleTitle: top.title }))
       onLinked(top.title)
-      if (hasNewArticle(nodes, await syncEdges())) { void suggestPrerequisites() }
+      await followNewArticles()
     })
   }
 
@@ -283,6 +326,9 @@ export function useGraphData() {
     moveNodes,
     deleteNodes,
     linkArticle,
+    saveArticleSource,
+    addConceptFromSource,
+    setSourceConcepts,
     resolveNodeArticle,
     markUnderstood,
     checkUnderstanding,
