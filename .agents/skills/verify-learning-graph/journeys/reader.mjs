@@ -46,6 +46,24 @@ try {
   expect(Math.abs(shown.cx - pane.cx) <= 12 && Math.abs(shown.cy - pane.cy) <= 12, 'In graph centres the node in the graph pane')
   await s.capture('in-graph')
 
+  step('click an image: its Wikipedia file page opens in a new tab and the reader keeps the article')
+  // Abort the new tab's request: the journey checks the address, not Wikipedia's page.
+  await page.context().route('https://en.wikipedia.org/wiki/File:*', (route) => route.abort())
+  const image = page.locator('article a[href^="./File:"] img').first()
+  await image.scrollIntoViewIfNeeded()
+  const imageRequest = page.context().waitForEvent('request', {
+    predicate: (r) => r.url().includes('/File:') || r.url().includes('/File%3A'),
+    timeout: 10000,
+  })
+  await image.click()
+  const imageUrl = (await imageRequest).url()
+  step(`image click requested ${imageUrl}`)
+  await page.waitForTimeout(700)
+  await s.capture('after-image-click')
+  expect(imageUrl.startsWith('https://en.wikipedia.org/wiki/File:'), 'the image opens on Wikipedia, not through /api/articles')
+  expect((await h1.textContent()).trim() === QUERY, 'the reader still shows the article')
+  expect(page.context().pages().length === 2, 'the image opened in a new tab')
+
   step('click an internal article link to open a second article')
   const link = page.locator('article a[href^="./"]').first()
   await link.waitFor()
