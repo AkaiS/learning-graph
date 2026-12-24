@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "build": "tsc -b && vite build",
+    "build:extension": "tsc -b && vite build -c vite.extension.config.ts",
     "lint": "oxlint",
     "preview": "vite preview",
     "dev:api": "tsx watch --include 'server/migrations/**' --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./server/instrumentation.ts server/index.ts",
@@ -24,7 +25,7 @@
     "verify:prerequisites": "tsx verification/prerequisites/check.ts",
     "arch:check": "tsx scripts/arch-check.ts",
     "arch:sample": "tsx scripts/arch-sample.ts",
-    "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts && npm run test:components",
+    "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts extension/src/*.test.ts && npm run test:components",
     "test:components": "tsx --tsconfig tsconfig.test.json --test \"src/components/**/*.test.tsx\"",
     "test:extraction": "tsx scripts/extraction/compare.ts",
     "typecheck": "tsc -b"

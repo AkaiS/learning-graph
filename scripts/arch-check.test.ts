@@ -26,6 +26,23 @@ void test('flags hard boundary violations without allowing ratcheting', () => {
   assert.equal(result.hardViolations.length, 4)
 })
 
+void test('keeps extension/ apart: it imports only extension/ and shared/, and the app never imports it', () => {
+  const files = [
+    analyzeSource(ROOT, 'extension/src/sidepanel.ts', `import { connectHost } from './hostBridge.ts'\nimport { parseAppMessage } from '../../shared/embedBridge.ts'\nexport const a = [connectHost, parseAppMessage]`),
+    analyzeSource(ROOT, 'extension/src/bad.ts', `import { api } from '../../src/api.ts'\nexport const b = api`),
+    analyzeSource(ROOT, 'src/bad.ts', `import { connectHost } from '../extension/src/hostBridge.ts'\nexport const c = connectHost`),
+    analyzeSource(ROOT, 'server/bad.ts', `import { connectHost } from '../extension/src/hostBridge.ts'\nexport const d = connectHost`),
+    analyzeSource(ROOT, 'shared/bad.ts', `import { connectHost } from '../extension/src/hostBridge.ts'\nexport const e = connectHost`),
+  ]
+  const violations = evaluateFitness(files)
+  assert.deepEqual(
+    violations.filter((v) => v.rule === 'extension-boundary').map((v) => v.file).sort(),
+    ['extension/src/bad.ts', 'server/bad.ts', 'src/bad.ts'],
+  )
+  assert.ok(violations.some((v) => v.rule === 'shared-is-leaf' && v.file === 'shared/bad.ts'))
+  assert.ok(violations.every((v) => v.hard))
+})
+
 void test('catches God components by stateful hook entanglement while allowing long pure views', () => {
   const pureViewLines = Array.from({ length: 250 }, (_, i) => `  <div key={${i}}>row {${i}}</div>`).join('\n')
   const pureView = analyzeSource(

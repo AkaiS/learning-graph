@@ -22,7 +22,7 @@ export interface FileMetrics {
 }
 
 const STATEFUL_HOOKS = ['useState', 'useRef', 'useEffect', 'useLayoutEffect', 'useReducer'] as const
-const TRACKED_ROOTS = ['src', 'server', 'shared']
+const TRACKED_ROOTS = ['src', 'server', 'shared', 'extension']
 const EXTENSIONS = ['.ts', '.tsx']
 
 export function collectSourceFiles(rootDir: string): Array<string> {
