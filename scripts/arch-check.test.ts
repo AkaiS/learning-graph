@@ -228,3 +228,21 @@ void test('flags imports into server/sourceIndex/ outside server/sourceIndex.ts 
   })
   assert.equal(result.hardViolations.length, 2)
 })
+
+void test('flags hand-written guards against late async results as hard violations', () => {
+  const guards = [
+    'export function f() { let cancelled = false; return () => { cancelled = true } }',
+    'export function f() { let seq = 0; const mine = ++seq; return mine }',
+    'export function f() { if (fetchSeqRef.current !== mine) { return } }',
+    'export function f() { return ++enterSeq.current }',
+  ]
+  const violations = evaluateFitness(guards.map((code, i) => analyzeSource(ROOT, `src/hooks/use${i}.ts`, code)))
+  assert.deepEqual(violations.map((v) => v.rule), Array(4).fill('no-hand-written-stale-guard'))
+  assert.ok(violations.every((v) => v.hard))
+
+  const allowed = [
+    analyzeSource(ROOT, 'src/hooks/useOk.ts', 'export function f() { const latest = createLatest(); return () => latest.cancel() }'),
+    analyzeSource(ROOT, 'server/worker.ts', 'export function f() { let cancelled = false; return () => { cancelled = true } }'),
+  ]
+  assert.deepEqual(evaluateFitness(allowed), [])
+})

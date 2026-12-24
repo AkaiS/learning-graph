@@ -9,6 +9,7 @@ import { SourceRow } from '@/components/sources-page/SourceRow'
 import type { SourceListItem } from '@/components/sources-page/SourceRow'
 import { useSources } from '@/hooks/useSources'
 import { evictWebSourceRef } from '@/hooks/useWebSourceRef'
+import { createLatest } from '@/lib/latest'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { cn } from '@/lib/utils'
@@ -55,27 +56,23 @@ export function SourcesPage({
   const { sources, error: sourcesError } = useSources()
   const [webSources, setWebSources] = useState<Array<WebSourceSummary> | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tick, setTick] = useState(0)
-
-  useEffect(() => subscribeNotesChanged(() => setTick((n) => n + 1)), [])
 
   useEffect(() => {
-    let cancelled = false
-    api
-      .listWebSources()
-      .then((rows) => {
-        if (!cancelled) {
-          setWebSources(rows)
-          setError(null)
-        }
-      })
-      .catch((error_: unknown) => {
-        if (!cancelled) { setError(errorMessage(error_)) }
-      })
+    const latest = createLatest()
+    const load = () => void latest.start(api.listWebSources(), {
+      done: (rows) => {
+        setWebSources(rows)
+        setError(null)
+      },
+      failed: (error_) => setError(errorMessage(error_)),
+    })
+    load()
+    const unsubscribe = subscribeNotesChanged(load)
     return () => {
-      cancelled = true
+      latest.cancel()
+      unsubscribe()
     }
-  }, [tick])
+  }, [])
 
   async function handleDelete(source: WebSourceSummary) {
     if (source.noteCount > 0 && !window.confirm(`Delete "${source.title}" and its ${source.noteCount} note(s)?`)) {

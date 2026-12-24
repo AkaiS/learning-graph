@@ -3,6 +3,7 @@ import type { Dispatch, KeyboardEvent, PointerEvent, RefObject } from 'react'
 import { api } from '@/api'
 import { useDrag } from '@/hooks/useDrag'
 import { cleanArticle } from '@/lib/cleanArticle'
+import { createLatest } from '@/lib/latest'
 import { isElement } from '@/lib/utils'
 import { loadTutorLayout, saveTutorLayout } from '@/lib/persistence'
 import {
@@ -279,19 +280,13 @@ function useGraphArticle(title: string | null): GraphArticleLoad | null {
 
   useEffect(() => {
     if (!title) { return }
-    let live = true
-    api.getArticle(title).then(
-      (article) => {
-        // A redirect resolves to the canonical title, which heads the article.
-        if (live) { setLoaded({ title, heading: article.title, html: cleanArticle(article.html) }) }
-      },
-      (error: unknown) => {
-        if (live) { setLoaded({ title, error: errorMessage(error) }) }
-      },
-    )
-    return () => {
-      live = false
-    }
+    const latest = createLatest()
+    void latest.start(api.getArticle(title), {
+      // A redirect resolves to the canonical title, which heads the article.
+      done: (article) => setLoaded({ title, heading: article.title, html: cleanArticle(article.html) }),
+      failed: (error) => setLoaded({ title, error: errorMessage(error) }),
+    })
+    return () => latest.cancel()
   }, [title])
 
   if (!title) { return null }

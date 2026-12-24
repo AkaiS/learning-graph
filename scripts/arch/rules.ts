@@ -9,6 +9,7 @@ export type HardRuleId =
   | 'no-unsafe-hash-selector'
   | 'no-direct-body-class-mutation'
   | 'no-source-index-internals'
+  | 'no-hand-written-stale-guard'
 
 export type RatchetRuleId =
   | 'component-hook-entanglement'
@@ -187,6 +188,16 @@ export function evaluateFitness(
         file: file.path,
         key: `no-direct-body-class-mutation:${file.path}`,
         detail: `${file.bodyClassMutations} document.body.classList mutation(s) outside src/hooks/: use a shared hook (e.g. useDrag) that removes the class on unmount`,
+      })
+    }
+
+    if (file.path.startsWith('src/') && file.staleGuards > 0) {
+      violations.push({
+        rule: 'no-hand-written-stale-guard',
+        hard: true,
+        file: file.path,
+        key: `no-hand-written-stale-guard:${file.path}`,
+        detail: `${file.staleGuards} hand-written guard(s) against late async results: use createLatest() from src/lib/latest.ts, which covers success and failure`,
       })
     }
 
