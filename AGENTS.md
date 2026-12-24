@@ -14,6 +14,7 @@
 - `docs/ARCHITECTURE_GOVERNANCE.md` — supervisory architectural governance workflow: periodic hotspot acceptance sampling (`npm run arch:sample`), deep-module rules, and fitness tripwires/ratchets (`npm run arch:check`).
 - `docs/DECOMPOSITION_PRINCIPLES.md` — canonical principles for **Core Knowledge**, **Atomic Knowledge**, `boundary` classification, and linked Concept Nodes (used for both Golden Set curation and extraction prompts).
 - `docs/BACKLOG.md` — open learning-design threads and planned work.
+- `docs/TRIAGE.md` — priority and complexity of each backlog item.
 - `docs/plans/` — detailed design and implementation plans.
 - Eval suites. Read the subsystem's `EVAL.md` (harness, dataset, commands, required report format) before you change any prompt, model, or retrieval step it covers:
   - `evals/source-claims/EVAL.md` — Source Claim extraction.
