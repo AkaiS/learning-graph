@@ -123,26 +123,27 @@ export function useGraphData() {
     return run(async () => showCreatedNode(await api.createConceptFromSource(source.id, domainId), domainId, onCreated))
   }
 
-  function setSourceConcepts(source: Source, nodeIds: Array<string>) {
+  async function setSourceConcepts(source: Source, nodeIds: Array<string>): Promise<void> {
     const added = nodeIds.filter((id) => !source.nodeIds.includes(id))
     const removed = source.nodeIds.filter((id) => !nodeIds.includes(id))
-    void run(async () => {
-      const updated = await Promise.all([
+    const updated = await run(() =>
+      Promise.all([
         ...added.map((id) => api.bindSource(id, source.id)),
         ...removed.map((id) => api.unbindSource(id, source.id)),
-      ])
-      emitSourcesChanged()
-      const oldArticles = new Map(nodes.map((n) => [n.id, n.articleTitle]))
-      const relinked = updated.filter((n) => n.articleTitle !== (oldArticles.get(n.id) ?? null))
-      for (const node of relinked) {
-        understandingChecksInFlight.current.get(node.id)?.abort()
-        replaceNode(node)
-      }
-      if (relinked.length > 0) {
-        refreshPractice()
-        await followNewArticles()
-      }
-    })
+      ]),
+    )
+    if (!updated) { return }
+    emitSourcesChanged()
+    const oldArticles = new Map(nodes.map((n) => [n.id, n.articleTitle]))
+    const relinked = updated.filter((n) => n.articleTitle !== (oldArticles.get(n.id) ?? null))
+    for (const node of relinked) {
+      understandingChecksInFlight.current.get(node.id)?.abort()
+      replaceNode(node)
+    }
+    if (relinked.length > 0) {
+      refreshPractice()
+      void run(followNewArticles)
+    }
   }
 
   function replaceNode(updated: GraphNode) {

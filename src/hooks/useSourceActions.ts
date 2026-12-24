@@ -5,16 +5,16 @@ import type { GraphNode, Source } from '@/api'
 export interface SourceActions {
   saveArticle: (title: string) => Promise<Source | null>
   open: (source: Source) => void
-  /** Binds and unbinds until the Source is bound to exactly these Concept Nodes. */
-  setConcepts: (source: Source, nodeIds: Array<string>) => void
-  /** Makes a Concept Node named after the Source, in the active Domain, with the Source bound. */
-  newConcept: (source: Source) => Promise<GraphNode | null>
+  /** Binds and unbinds until the Source is bound to exactly these Concept Nodes. Ends once the bindings are stored. */
+  setConcepts: (source: Source, nodeIds: Array<string>) => Promise<void>
+  /** Makes a Concept Node named after the Source, with the Source bound. It joins the active Domain unless `domainId` names another, or none (null). */
+  newConcept: (source: Source, domainId?: string | null) => Promise<GraphNode | null>
 }
 
 export const SourceActionsContext = createContext<SourceActions>({
   saveArticle: () => Promise.resolve(null),
   open: () => {},
-  setConcepts: () => {},
+  setConcepts: () => Promise.resolve(),
   newConcept: () => Promise.resolve(null),
 })
 
