@@ -4,10 +4,12 @@ import type { Domain, GraphNode } from '@/api'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
 import { AddedToast, SavedToast } from '@/components/SourceToast'
 import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
+import { SaveButton } from '@/components/reader-pane/SaveButton'
+import { SaveDestinationLine } from '@/components/reader-pane/SaveDestinationLine'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
-import { useSaveSource } from '@/components/reader-pane/useSaveSource'
+import { destinationLabel, useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
@@ -39,7 +41,6 @@ interface Props {
   source: ReaderSource | null
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
-  nodes: Array<GraphNode>
   activeDomainId: string | null
   domains: Array<Domain>
   onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
@@ -59,15 +60,14 @@ interface Props {
   mobile?: MobileReaderConfig
   // The app brand, shown before the search field (mark only when the row is narrow).
   brand?: React.ReactNode
-  // Extra controls at the end of the desktop search row.
-  topBarExtra?: React.ReactNode
+  // The app menu at the end of the desktop search row.
+  menu?: React.ReactNode
 }
 
 export function ReaderPane({
   source,
   navKind,
   scrollTarget,
-  nodes,
   activeDomainId,
   domains,
   onMoveToDomain,
@@ -86,7 +86,7 @@ export function ReaderPane({
   phone,
   mobile,
   brand,
-  topBarExtra,
+  menu,
 }: Props) {
   const {
     scrollRef,
@@ -99,7 +99,7 @@ export function ReaderPane({
     refreshNote,
     refresh,
     saving,
-    save,
+    save: savePage,
     openArticle,
     handleContentClick,
   } = useReaderArticle({ source, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, onPreviewSaved, phone })
@@ -127,47 +127,26 @@ export function ReaderPane({
     handleSaveSourceNote,
   } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, onPreviewSaved)
   const articleTitle = article && !noteSource ? article.title : null
-  const {
-    savedSource,
-    toast,
-    toastSource,
-    setToast,
-    saving: savingSource,
-    saveSource,
-    showSaved,
-    makeConcept,
-  } = useSaveSource({ title: articleTitle, activeDomainId, onSaved: clearQuickStatus })
+  const save = useSaveSource(articleTitle)
+  const { destination, toast, setToast } = save
   const toastShown = phone ? !!mobile?.active && !composerOpen : true
-
-  const articleNode = article && !noteSource
-    ? (nodes.find((n) => n.articleTitle === article.title) ??
-      nodes.find((n) => savedSource?.nodeIds.includes(n.id)) ??
-      nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
-    : undefined
+  const showInGraph = phone && mobile ? mobile.onViewNodePanel : onSelectNode
+  const savePanel = { save, domains, activeDomainId, phone, onShowInGraph: showInGraph }
 
   return (
     <div className="flex h-full flex-col">
       <ReaderToolbar
-        article={article}
-        source={source}
-        articleNode={articleNode}
-        loadingTitle={loadingTitle}
+        title={loadingTitle ?? article?.title ?? ''}
+        loading={loading}
         phone={phone && !!mobile}
         brand={brand}
-        topBarExtra={topBarExtra}
-        saved={!!savedSource}
-        saving={savingSource}
-        verified={verified}
-        notesOpen={sourceNotesOpen}
-        onToggleNotes={onToggleSourceNotes}
+        saveControl={<SaveButton {...savePanel} />}
+        menu={menu}
+        notes={article && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
         onOpenArticle={openArticle}
         onPreviewUrl={onPreviewUrl}
         onOpenWebSource={onOpenWebSource}
         onOpenSourcesList={onOpenSourcesList}
-        onSelectNode={onSelectNode}
-        onSaveSource={() => {
-          if (savedSource) { showSaved(savedSource) } else if (articleTitle) { void saveSource(articleTitle) }
-        }}
       />
       {phone && mobile?.graphError && (
         <p className="border-b bg-destructive/10 px-3 py-1 text-xs text-destructive">{mobile.graphError}</p>
@@ -203,6 +182,7 @@ export function ReaderPane({
           {article && !loadingTitle && (
             <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
               <h1 className="mb-1">{article.title}</h1>
+              {phone && mobile && <SaveDestinationLine {...savePanel} />}
               {source && (
                 <ArticleMeta
                   article={article}
@@ -213,7 +193,7 @@ export function ReaderPane({
                   refreshNote={refreshNote}
                   onRefresh={() => void refresh()}
                   saving={saving}
-                  onSave={() => void save()}
+                  onSave={() => void savePage()}
                   notesOpen={sourceNotesOpen}
                   onToggleNotes={onToggleSourceNotes}
                 />
@@ -227,10 +207,10 @@ export function ReaderPane({
           createPortal(
             <WhisperPill
               hasDraft={quickDraft.trim().length > 0}
-              saved={!!savedSource || !!noteSource}
+              saved={destination?.kind !== 'unsaved'}
               onClick={() => {
-                if (articleTitle && !savedSource && !quickDraft.trim()) {
-                  void saveSource(articleTitle)
+                if (destination?.kind === 'unsaved' && !quickDraft.trim()) {
+                  void save.saveToDefault({ announce: true })
                   return
                 }
                 openComposer()
@@ -239,11 +219,12 @@ export function ReaderPane({
             mobile.actionSlot,
           )}
 
-        {toastSource && toastShown && (
+        {toast?.kind === 'saved' && destination && toastShown && (
           <SavedToast
-            key={toastSource.id}
-            source={toastSource}
-            onNewConcept={() => makeConcept(toastSource)}
+            key={toast.source.id}
+            source={toast.source}
+            place={destinationLabel(destination)}
+            onNewConcept={() => save.makeConcept(activeDomainId)}
             onDone={() => setToast(null)}
           />
         )}
@@ -262,7 +243,7 @@ export function ReaderPane({
             }}
             onView={() => {
               setToast(null)
-              if (phone && mobile) { mobile.onViewNodePanel(toast.nodeId) } else { onSelectNode(toast.nodeId) }
+              showInGraph(toast.nodeId)
             }}
             onDone={() => setToast(null)}
           />
@@ -295,7 +276,7 @@ export function ReaderPane({
       {phone && mobile && composerOpen && article && (
         <QuickNoteComposer
           articleTitle={article.title}
-          articleNode={articleNode}
+          articleNode={save.articleNode}
           selectedNode={mobile.selectedNode}
           draft={quickDraft}
           onDraftChange={setQuickDraft}

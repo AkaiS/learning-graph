@@ -1,6 +1,5 @@
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { MessageSquareIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MatchingArticle } from '@/api'
 import { SourcesPage } from '@/components/SourcesPage'
@@ -16,10 +15,9 @@ import { ConceptSheet } from '@/components/ConceptSheet'
 import type { PassageTarget } from '@/components/Judgment'
 import { NodePanel } from '@/components/NodePanel'
 import { PRACTICE_KINDS, PracticePanel, TODO_KINDS } from '@/components/Practice'
-import { PracticeButton } from '@/components/PracticeButton'
+import { ReaderMenu } from '@/components/ReaderMenu'
 import { ReaderPane } from '@/components/ReaderPane'
 import { TutorWorkspace } from '@/components/TutorWorkspace'
-import { Button } from '@/components/ui/button'
 import type { ReaderScrollTarget } from '@/components/ReaderPane'
 import { SourceNotesPanel } from '@/components/SourceNotesPanel'
 import { DesktopLayout } from '@/components/layouts/DesktopLayout'
@@ -72,7 +70,7 @@ function Workspace() {
   const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
   const [phoneEdgeAction, setPhoneEdgeAction] = useState<PhoneEdgeAction | null>(null)
   const connectFrom = phoneEdgeAction?.kind === 'connect' ? phoneEdgeAction.fromId : null
-  // Desktop shows Practice in a popover from the reader's search row, open exactly when
+  // Desktop shows Practice in a popover from the reader's Menu, open exactly when
   // the route's tab is Practice, so Back, Forward and reload keep it in step with the URL.
   const practiceOpen = !phone && route.mode === 'workspace' && bottomTab === 'practice'
   const graphRef = useRef<HTMLDivElement>(null)
@@ -336,21 +334,21 @@ function Workspace() {
     onOpenPassage: openPassage,
     onChallengeOpen: setChallengeOpen,
   }
-  const readerActions = phone ? null : (
-    <>
-      <Button variant="outline" size="sm" onClick={() => navigate({ mode: 'tutor' })}>
-        <MessageSquareIcon /> Tutor
-      </Button>
-      <PracticeButton
-        count={practiceCount}
-        open={practiceOpen}
-        onOpenChange={(open) => {
+  const openSourcesList = () => navigate({ sourcesList: true, screen: 'reader' })
+  const readerMenu = phone ? null : (
+    <ReaderMenu
+      onOpenSources={openSourcesList}
+      onOpenTutor={() => navigate({ mode: 'tutor' })}
+      practice={{
+        count: practiceCount,
+        open: practiceOpen,
+        onOpenChange: (open) => {
           navigate({ bottomTab: open ? 'practice' : 'selection' }, 'replace')
           if (open) { refreshPractice() }
-        }}
-        panel={practicePanelProps}
-      />
-    </>
+        },
+        panel: practicePanelProps,
+      }}
+    />
   )
 
   const reader = (
@@ -364,7 +362,6 @@ function Workspace() {
         source={readerSource}
         navKind={navKind}
         scrollTarget={scrollTarget}
-        nodes={nodes}
         activeDomainId={domain?.id ?? null}
         domains={domains}
         onMoveToDomain={graph.moveDomainMember}
@@ -374,7 +371,7 @@ function Workspace() {
         onCanonicalArticle={handleCanonicalArticle}
         onOpenWebSource={openWebSource}
         onPreviewSaved={handlePreviewSaved}
-        onOpenSourcesList={() => navigate({ sourcesList: true, screen: 'reader' })}
+        onOpenSourcesList={openSourcesList}
         onPreviewUrl={previewUrl}
         verified={route.verified}
         onVerifiedChange={(verified) => navigate({ verified }, 'replace')}
@@ -382,7 +379,7 @@ function Workspace() {
         onToggleSourceNotes={() => navigate({ sourceNotes: !sourceNotesOpen })}
         phone={phone}
         brand={<AppBrand />}
-        topBarExtra={readerActions}
+        menu={readerMenu}
         mobile={
           phone
             ? {
@@ -532,7 +529,7 @@ function Workspace() {
       />
     ) : null
 
-  // Phone's Practice screen; desktop's sits in PracticeButton's popover.
+  // Phone's Practice screen; desktop's sits in ReaderMenu's popover.
   const panel = phone ? (
       <PracticePanel
         {...practicePanelProps}
@@ -596,7 +593,12 @@ function Workspace() {
     open: (source) =>
       source.kind === 'wikipedia' ? navigate({ article: source.wikipediaTitle, screen: 'reader' }) : openWebSource(source.webSourceId),
     setConcepts: graph.setSourceConcepts,
-    newConcept: (source) => graph.addConceptFromSource(source, domain?.id ?? null, (node) => showCreated(node.id, !phone)),
+    newConcept: (source, domainId = domain?.id ?? null) =>
+      graph.addConceptFromSource(source, domainId, (node) => {
+        // The graph draws only the active Domain, so it can centre only on a node that joined it.
+        if (!domain || domain.id === domainId) { showCreated(node.id, !phone) }
+        else if (!phone) { selectNode(node.id) }
+      }),
   }
 
   return (

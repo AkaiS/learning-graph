@@ -6,7 +6,7 @@ import { pdfPagesLabel } from '@/lib/pdfPages'
 import type { ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-function formatSaved(iso: string): string {
+function formatDay(iso: string): string {
   const d = new Date(iso)
   return d.toDateString() === new Date().toDateString()
     ? `today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
@@ -56,9 +56,9 @@ export function ArticleMeta({
           <span
             title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
               article.revision ? `, revision ${article.revision}` : ''
-            }. The reader shows this saved copy until you refresh it.`}
+            }. The reader shows this version until you refresh it.`}
           >
-            Saved copy · {formatSaved(article.fetchedAt)}
+            Fetched · {formatDay(article.fetchedAt)}
           </span>
           <button type="button" className={linkButton} onClick={onRefresh} disabled={refreshing} title="Fetch the current version from Wikipedia">
             <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
@@ -68,12 +68,12 @@ export function ArticleMeta({
       )}
       {source.kind === 'web' && article.pdfMeta && (
         <span title={`Uploaded ${new Date(article.fetchedAt).toLocaleString()}${article.pdfMeta.filename ? ` from ${article.pdfMeta.filename}` : ''}`}>
-          PDF · {pdfPagesLabel(article.pdfMeta)} · {article.pdfMeta.parser === 'http_sidecar' ? 'OCR' : 'text layer'} · {formatSaved(article.fetchedAt)}
+          PDF · {pdfPagesLabel(article.pdfMeta)} · {article.pdfMeta.parser === 'http_sidecar' ? 'OCR' : 'text layer'} · {formatDay(article.fetchedAt)}
         </span>
       )}
       {source.kind === 'web' && !article.pdfMeta && (
         <span title={`Saved ${new Date(article.fetchedAt).toLocaleString()} from ${article.canonicalUrl}`}>
-          Captured from {article.siteName || hostOf(article.canonicalUrl)} · {formatSaved(article.fetchedAt)}
+          Captured from {article.siteName || hostOf(article.canonicalUrl)} · {formatDay(article.fetchedAt)}
         </span>
       )}
       {source.kind === 'preview' && (
@@ -85,11 +85,10 @@ export function ArticleMeta({
           </button>
         </>
       )}
-      {web && (
-        <a className={linkButton} href={article.canonicalUrl} target="_blank" rel="noopener">
-          <ExternalLinkIcon className="size-3" /> Open original
-        </a>
-      )}
+      <a className={linkButton} href={article.canonicalUrl} target="_blank" rel="noopener">
+        <ExternalLinkIcon className="size-3" /> {web ? 'Open original' : 'Open on Wikipedia'}
+      </a>
+      {!phone && <VerifiedToggle verified={verified} phone={false} />}
       {refreshNote && <span>· {refreshNote}</span>}
       {source.kind === 'web' && article.pdfMeta && article.pdfMeta.warnings.length > 0 && (
         <span className="w-full text-amber-700 dark:text-amber-400" title={article.pdfMeta.warnings.join('\n')}>

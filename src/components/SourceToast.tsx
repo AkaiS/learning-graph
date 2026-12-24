@@ -3,7 +3,6 @@ import { Popover } from 'radix-ui'
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { Domain, Source } from '@/api'
 import { SourceConcepts } from '@/components/SourceConcepts'
-import { useConceptCatalog } from '@/hooks/useConceptCatalog'
 import { cn } from '@/lib/utils'
 
 const TOAST_MS = 6000
@@ -26,12 +25,20 @@ function useToastTimer(paused: boolean, restartKey: string, onDone: () => void) 
   }, [paused, restartKey])
 }
 
-// Shown after the reader saves its article as a Source: bind it to concepts, or make a concept from it.
-export function SavedToast({ source, onNewConcept, onDone }: { source: Source; onNewConcept: () => Promise<void>; onDone: () => void }) {
+// Shown after the reader's pill saves its article: names the place, and offers to bind the Source or make a concept from it.
+export function SavedToast({
+  source,
+  place,
+  onNewConcept,
+  onDone,
+}: {
+  source: Source
+  place: string
+  onNewConcept: () => Promise<void>
+  onDone: () => void
+}) {
   const [binding, setBinding] = useState(false)
-  const { nodes } = useConceptCatalog()
-  const bound = nodes.filter((n) => source.nodeIds.includes(n.id)).map((n) => n.term)
-  useToastTimer(binding, bound.join('\n'), onDone)
+  useToastTimer(binding, source.nodeIds.join('\n'), onDone)
 
   return (
     <div
@@ -43,8 +50,7 @@ export function SavedToast({ source, onNewConcept, onDone }: { source: Source; o
       )}
     >
       <p className={cn('min-w-0 truncate', binding ? 'px-1' : 'max-w-56')}>
-        {bound.length > 0 ? 'Bound to ' : 'Saved '}
-        <span className="font-semibold">{bound.length > 0 ? bound.join(', ') : source.title}</span>
+        Saved to <span className="font-semibold">{place}</span>
       </p>
       <SourceConcepts source={source} binding={binding} onBindingChange={setBinding} onNewConcept={onNewConcept} />
     </div>
