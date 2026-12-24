@@ -20,6 +20,7 @@ import {
 } from '../shared/types'
 import type {
   ChallengeMode,
+  CoursePlace,
   EntryKind,
   Mastery,
   MasteryStage,
@@ -40,6 +41,7 @@ export type {
   Article,
   Challenge,
   ChallengeMode,
+  CoursePlace,
   Domain,
   EntryKind,
   GraphEdge,
@@ -87,9 +89,14 @@ async function fetchOk(path: string, init?: RequestInit): Promise<Response> {
   })
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null)
-    throw new Error(hasErrorField(body) ? body.error : `Request failed: ${res.status}`)
+    throw Object.assign(new Error(hasErrorField(body) ? body.error : `Request failed: ${res.status}`), { status: res.status })
   }
   return res
+}
+
+/** Whether the server refused because what the request refers to is gone or has changed (409). */
+export function isConflict(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 409
 }
 
 async function send(path: string, init: RequestInit): Promise<void> {
@@ -175,7 +182,9 @@ export const api = {
     request(z.object({ source: z.nullable(WebSourceSummary) }), '/web-sources/lookup', json('POST', { url })),
   previewWebSource: (url: string, signal?: AbortSignal) =>
     request(WebSourcePreview, '/web-sources/preview', { ...json('POST', { url }), signal }),
-  captureWebSource: (capture: { url: string; previewId?: string; title?: string; html?: string }) =>
+  previewBrowserPage: (page: { url: string; title: string; html: string }) =>
+    request(WebSourcePreview, '/web-sources/preview', json('POST', page)),
+  captureWebSource: (capture: { url: string; previewId?: string; title?: string; html?: string; coursePlace?: CoursePlace }) =>
     request(WebSourceCapture, '/web-sources', json('POST', capture)),
   uploadPdfSource: (file: File, options: { title?: string; startPage?: number; endPage?: number; parser?: PdfParserChoice } = {}) => {
     const form = new FormData()
@@ -198,7 +207,14 @@ export const api = {
     nodeIds: Array<string>
     domainId: string | null
   }) => request(NodeEntry, '/notes', json('POST', input)),
-  captureNote: (input: { url: string; previewId?: string; text: string; nodeIds: Array<string>; domainId?: string | null }) =>
+  captureNote: (input: {
+    url: string
+    previewId?: string
+    coursePlace?: CoursePlace
+    text: string
+    nodeIds: Array<string>
+    domainId?: string | null
+  }) =>
     request(z.object({ source: WebSourceSummary, note: NodeEntry }), '/web-sources/capture-note', json('POST', input)),
   setNoteNodes: (noteId: string, nodeIds: Array<string>) =>
     request(NodeEntry, `/notes/${noteId}`, json('PATCH', { nodeIds })),

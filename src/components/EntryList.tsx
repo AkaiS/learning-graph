@@ -101,6 +101,7 @@ export function EntryComposer({
   placeholder,
   error,
   hidden,
+  disabled = false,
   header,
   onDraftChange,
   onSave,
@@ -109,6 +110,8 @@ export function EntryComposer({
   placeholder: string
   error: string | null
   hidden: boolean
+  // The draft can be typed and not saved yet.
+  disabled?: boolean
   // Shown above the textarea, e.g. a Notes/Questions switch.
   header?: ReactNode
   onDraftChange: (draft: string) => void
@@ -124,7 +127,7 @@ export function EntryComposer({
         onKeyDown={(e) => {
           if (isSubmitEnter(e)) {
             e.preventDefault()
-            onSave()
+            if (!disabled) { onSave() }
           }
         }}
         placeholder={placeholder}
@@ -132,7 +135,7 @@ export function EntryComposer({
       />
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted-foreground pointer-coarse:invisible">Enter to save · Shift+Enter for a new line</span>
-        <Button size="sm" onClick={onSave} disabled={!draft.trim()}>
+        <Button size="sm" onClick={onSave} disabled={disabled || !draft.trim()}>
           Save
         </Button>
       </div>
