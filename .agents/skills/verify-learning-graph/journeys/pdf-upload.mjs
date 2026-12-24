@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { sqliteRows, stubNoteJudge } from '../scripts/webFixture.mjs'
 
 const TITLE = 'Gauss Law Verification Notes'
@@ -78,7 +78,7 @@ try {
   }
 
   step('open Sources and upload sample.pdf')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor()
   await upload(pdfPath)
 
@@ -127,7 +127,7 @@ try {
   await s.capture('pdf-note-judged')
 
   step('a file that is not a PDF is refused, and the same PDF again opens the saved one')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await upload({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('plain text') })
   await page.getByText('The file is not a PDF').waitFor()
   await s.capture('refused')
@@ -137,7 +137,7 @@ try {
   expect((await s.api('/web-sources')).length === 1, 'the second upload adds no row')
 
   step('return to Sources, confirm PDF row, and delete with raw-file cleanup')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await page.getByText('PDF · 2 pages').waitFor()
   await s.capture('sources-list')
   page.once('dialog', (dialog) => dialog.accept())

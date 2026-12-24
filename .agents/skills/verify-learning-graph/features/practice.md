@@ -1,6 +1,6 @@
 # Practice
 
-A node that has a note and is Marked Understood appears in the Practice list under `Ready for a challenge`. So does an edge whose latest Judgment is `correct`. On desktop the list is in a popover opened by the `Practice` button at the right of the reader's top bar; on phone it is the `Practice` screen in the bottom bar. The same list holds the To do sections (`Define these connections`, `Write more about these`, `Revise these definitions`). The user answers a challenge from memory, Claude grades it against the node's Wikipedia article (for an edge, the articles of both its nodes), and the Mastery Stage moves. The list and its count hold only the shown Domain's items. A ts-fsrs FSRS-7 card on the node's `mastery` row (`server/mastery.ts`) sets the next review date: a pass rates `Good`, a fail rates `Again`. When that date passes, the node is listed under `Due for review`.
+A node that has a note and is Marked Understood appears in the Practice list under `Ready for a challenge`. So does an edge whose latest Judgment is `correct`. On desktop the list is in a popover opened by `Practice` in the reader's `Menu`; on phone it is the `Practice` screen in the bottom bar. The same list holds the To do sections (`Define these connections`, `Write more about these`, `Revise these definitions`). The user answers a challenge from memory, Claude grades it against the node's Wikipedia article (for an edge, the articles of both its nodes), and the Mastery Stage moves. The list and its count hold only the shown Domain's items. A ts-fsrs FSRS-7 card on the node's `mastery` row (`server/mastery.ts`) sets the next review date: a pass rates `Good`, a fail rates `Again`. When that date passes, the node is listed under `Due for review`.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ A node that has a note and is Marked Understood appears in the Practice list und
 ## How to get to it (user POV)
 
 - Write a note on a node that has a Wikipedia article, then use `Check understanding` (or `Mark understood anyway` after the check) in the node panel (desktop) or the `ConceptSheet` (phone). `Check understanding` appears only once the node has a Note.
-- Desktop: click the `Practice <count>` button in the reader's top bar. Phone: tap `Practice <count>` in the bottom bar. The count includes To do items. Then click the node under `Ready for a challenge (N)`.
+- Desktop: click `Menu` at the right of the reader's top bar, then `Practice <count>`. Phone: tap `Practice <count>` in the bottom bar. The count includes To do items. Then click the node under `Ready for a challenge (N)`.
 - Type in `Your answer, from memory`, click `Submit`, and use `Back to Practice` to return to the queue: an icon button with that title in the challenge header, and a text button after grading.
 
 ## Driving it with Playwright
@@ -24,7 +24,7 @@ Preconditions, arranged through the API so the run skips the `Check understandin
 
 Steps (`journeys/practice.mjs`):
 
-- Open the popover with `getByRole('button', { name: /^Practice/ })` only when its `aria-expanded` is not `true`: the trigger toggles, so a second click closes the popover. Then `getByRole('button', { name: /Photosynthesis\s*Recall challenge/ })`.
+- Open the popover with `openMenuItem(page, 'Practice')` from `scripts/lib.mjs`; it is `getByRole('dialog', { name: 'Practice' })`. `waitForPracticeCount(page, n)` reads the count in the Menu. Then `getByRole('button', { name: /Photosynthesis\s*Recall challenge/ })`.
 - Fill `getByPlaceholder('Your answer, from memory')`, click `getByRole('button', { name: 'Submit', exact: true })`, and wait for `getByText(/^Stage: /)`.
 - Read the card with `sqlite3 -json <run>/state/learning-graph.db "select * from mastery"` and the due date with `GET /api/practice` (`mastery[nodeId].dueAt`).
 

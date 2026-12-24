@@ -2,7 +2,7 @@
 // position after each. Phone pushes an entry on open; desktop never does. Challenge requests are
 // stubbed in the browser, so no Claude call starts.
 // Usage: node .agents/skills/verify-learning-graph/journeys/challenge-history.mjs RUN_DIR
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 
 const NODE_A = 'Qzxv challenge alpha'
 const NODE_B = 'Qzxv challenge beta'
@@ -217,7 +217,7 @@ if (!process.exitCode) {
     const open = { ...list, challenge: nodeRef }
 
     await page.goto(run.WEB_URL)
-    await page.getByRole('button', { name: /^Practice/ }).click()
+    await openMenuItem(page, 'Practice')
     await d.list.waitFor()
     const start = await d.at()
 

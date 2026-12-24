@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 import { ARTICLE_TITLE, SECOND_ARTICLE_TITLE, startFixture, stubNoteJudge } from '../scripts/webFixture.mjs'
 
@@ -54,7 +54,7 @@ async function closeNotes() {
 }
 
 async function openSources() {
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await sourceList.waitFor()
 }
 

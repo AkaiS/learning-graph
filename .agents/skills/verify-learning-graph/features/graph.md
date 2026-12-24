@@ -12,7 +12,7 @@ The right pane (the Graph screen on phone) draws concept nodes and edges. The us
 - `drag` (desktop): dragging a node saves its new position (`PATCH /api/nodes/:id`), and its edges' ends follow it on its border.
 - `pan-zoom`: `Zoom In`, `Zoom Out` and `Fit View` controls, the mouse wheel, and a drag on the empty pane. Minimum zoom 0.2 on desktop. On phone: one-finger pan and two-finger pinch, minimum zoom 0.05.
 - `pan-to-selection`: selecting an off-screen node from a panel (for example an EdgePanel endpoint button) pans it into view at the same zoom.
-- `show-node`: the reader's `In graph` button selects the node and centres the graph on it (see [reader.md](./reader.md)).
+- `show-node`: `Show in graph` in the reader's save panel selects the node and centres the graph on it (see [reader.md](./reader.md)).
 - `open-node`: a double-click on a node opens its article in the reader, or looks one up when it has none. On desktop, one click on a node that has an article also opens it, unless a Web Source or a preview is open.
 - `key-delete`: Delete or Backspace on a focused node opens `Delete "<term>"? Its notes and edges are deleted too.` and deletes the node and its edges; on a selected edge it deletes the edge with no dialog.
 - `prerequisites-view`: confirmed prerequisites are drawn as arrows, each prerequisite in a row above what builds on it (`dagLayout`), learn-together pairs as dashed lines without an arrow, and user edges are hidden. Nodes with no prerequisite or learn-together pair stack in a column 160 px to the right of the hierarchy; when no pair exists at all, every node is in one row. The view is read-only and its layout is not saved; switching back to `My edges` draws the saved positions again.

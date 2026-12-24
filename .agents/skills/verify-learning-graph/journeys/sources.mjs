@@ -1,6 +1,6 @@
 // Save an article as a Source, make a concept from it, bind a second Source, unbind the primary.
 // Runs the same steps on the desktop layout, then on the phone layout with other articles.
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 
 const run = loadRun(process.argv[2])
 const LAYOUTS = [
@@ -22,13 +22,38 @@ for (const { feature, phone, first, second, page: options } of LAYOUTS) {
     await page.goto(`${run.WEB_URL}/?article=${encodeURIComponent(title)}`)
     await page.locator('article h1', { hasText: title }).waitFor({ timeout: 20000 })
   }
-  const saveSource = async (title) => {
-    await button('Save source').click()
-    await page.getByRole('status').filter({ hasText: `Saved ${title}` }).waitFor()
-    await button(phone ? 'Add note' : 'Saved').waitFor()
+  const saveSource = async () => {
+    if (phone) {
+      await button('Save source').click()
+      await page.getByRole('status').filter({ hasText: 'Saved to Sources' }).waitFor()
+      await button('Add note').waitFor()
+    } else {
+      await button('Save to Sources').click()
+      await button('Saved to Sources').waitFor()
+    }
+  }
+  const bindTo = async (term) => {
+    if (phone) {
+      await button('Bind to concept…').click()
+      await page.getByRole('combobox', { name: 'Search or create concept' }).fill(term)
+      await page.getByRole('option', { name: term, exact: true }).click()
+      await button(`Unlink ${term}`).waitFor()
+      await s.capture('binding')
+      await page.keyboard.press('Escape')
+      await button('Done').click()
+      await page.getByRole('status').filter({ hasText: `Saved to ${term}` }).waitFor()
+    } else {
+      await button('Saved to Sources').click()
+      await page.getByRole('textbox', { name: 'Find a concept' }).fill(term)
+      await page.getByRole('listitem').getByRole('button', { name: term, exact: true, pressed: false }).click()
+      await button(`Show in graph: ${term}`).waitFor()
+      await s.capture('binding')
+      await page.keyboard.press('Escape')
+      await button(`Saved to ${term}`).waitFor()
+    }
   }
   const openSources = async () => {
-    await button('Sources').click()
+    if (phone) { await button('Sources').click() } else { await openMenuItem(page, 'Sources') }
     await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor()
   }
   const openConceptSources = async (id) => {
@@ -45,8 +70,8 @@ for (const { feature, phone, first, second, page: options } of LAYOUTS) {
     step(`1. save "${first}" from the reader: a Source and no Concept Node`)
     await openArticle(first)
     await s.capture('article-not-saved')
-    await saveSource(first)
-    await s.capture('saved-toast')
+    await saveSource()
+    await s.capture('saved')
     expect((await s.api('/graph')).nodes.length === nodesBefore, 'saving adds no Concept Node')
     await openSources()
     await row(first).waitFor()
@@ -66,18 +91,10 @@ for (const { feature, phone, first, second, page: options } of LAYOUTS) {
     await button('No concept yet').click()
     await row(first).waitFor({ state: 'detached' })
 
-    step(`3. save "${second}" and bind it to "${first}" from the toast`)
+    step(`3. save "${second}" and bind it to "${first}" from the ${phone ? 'toast' : 'save panel'}`)
     await openArticle(second)
-    await saveSource(second)
-    await button('Bind to concept…').click()
-    const search = page.getByRole('combobox', { name: 'Search or create concept' })
-    await search.fill(first)
-    await page.getByRole('option', { name: first, exact: true }).click()
-    await button(`Unlink ${first}`).waitFor()
-    await s.capture('binding')
-    await page.keyboard.press('Escape')
-    await button('Done').click()
-    await page.getByRole('status').filter({ hasText: `Bound to ${first}` }).waitFor()
+    await saveSource()
+    await bindTo(first)
     expect((await boundTitles(node.id)).join() === [first, second].join(), 'both Sources are bound, in order')
     expect((await nodeNamed(first)).articleTitle === first, 'the second Source does not replace the primary')
     await openConceptSources(node.id)

@@ -54,6 +54,19 @@ export async function session(run, feature, pageOptions = {}) {
   }
 }
 
+// Desktop: Sources, Tutor and Practice are items of the reader bar's Menu.
+export async function openMenuItem(page, name) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click()
+}
+
+export async function waitForPracticeCount(page, count) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.getByRole('menuitem', { name: `Practice ${count}`, exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+}
+
 export function expect(cond, msg) {
   if (!cond) { throw new Error(`expectation failed: ${msg}`) }
 }

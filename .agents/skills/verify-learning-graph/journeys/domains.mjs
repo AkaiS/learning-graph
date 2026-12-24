@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, session, waitForPracticeCount } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 const run = loadRun(process.argv[2])
@@ -35,7 +35,7 @@ try {
   const storedDomain = () => page.evaluate(() => localStorage.getItem('learning-graph.domain'))
   const expectShown = async (name, { practice, nodes, edges }) => {
     await page.getByRole('button', { name: `Domain: ${name}`, exact: true }).waitFor()
-    await page.getByRole('button', { name: `Practice ${practice}`, exact: true }).waitFor()
+    await waitForPracticeCount(page, practice)
     await page.waitForFunction((n) => document.querySelectorAll('.react-flow__node').length === n, nodes)
     expect((await g.edgeCount()) === edges, `${name} shows ${edges} edges`)
     step(`"${name}" shows ${nodes} nodes, ${edges} edges and ${practice} practice items`)
@@ -161,7 +161,7 @@ try {
   await manage()
   await remove('Qzxv Beta', 5, true)
   await page.waitForFunction(() => document.querySelectorAll('.react-flow__node').length === 8)
-  await page.getByRole('button', { name: 'Practice 5', exact: true, includeHidden: true }).waitFor()
+  await waitForPracticeCount(page, 5)
   expect((await switcher.count()) === 0, 'the switcher is gone')
   expect((await storedDomain()) === null, 'no Domain is stored')
   ok = true
