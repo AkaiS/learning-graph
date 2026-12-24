@@ -21,7 +21,8 @@ function hostOf(url: string): string {
   }
 }
 
-const linkButton = 'flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50'
+// The negative margin lines the text up with the lines above and below; the padding is for the hover shape.
+const linkButton = '-mx-1 flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50'
 
 export function ArticleMeta({
   article,
@@ -50,7 +51,7 @@ export function ArticleMeta({
 }) {
   const web = source.kind !== 'wikipedia'
   return (
-    <div className="not-prose mb-6 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+    <div className="not-prose mb-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
       {source.kind === 'wikipedia' && (
         <>
           <span
