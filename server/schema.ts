@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type {
   ChallengeMode,
+  CoursePlace,
   MasteryStage,
   PdfSourceMeta,
   PracticeTargetKind,
@@ -72,6 +73,8 @@ export const webSources = sqliteTable(
     /** sha256 of the uploaded PDF's bytes, the name of its file in the PDF store. Null for a web page. */
     pdfHash: text('pdf_hash'),
     pdfMeta: text('pdf_meta', { mode: 'json' }).$type<PdfSourceMeta>(),
+    /** Set only on a course page. */
+    coursePlace: text('course_place', { mode: 'json' }).$type<CoursePlace>(),
   },
   (t) => [uniqueIndex('web_sources_url_key').on(t.urlKey), index('web_sources_pdf_hash').on(t.pdfHash)],
 )

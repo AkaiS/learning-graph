@@ -1,0 +1,1 @@
+ALTER TABLE `web_sources` ADD `course_place` text;

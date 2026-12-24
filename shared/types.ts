@@ -137,6 +137,17 @@ export const Article = z.object({
 })
 export type Article = z.infer<typeof Article>
 
+const CourseUnit = z.object({ number: z.nullable(z.int().check(z.nonnegative())), title: z.string() })
+/** Where a course page sits in its course. A part the page does not show is null or empty. */
+export const CoursePlace = z.object({
+  course: z.string(),
+  chapter: z.nullable(CourseUnit),
+  lesson: z.nullable(CourseUnit),
+  page: z.nullable(z.int().check(z.nonnegative())),
+  pageTitle: z.string(),
+})
+export type CoursePlace = z.infer<typeof CoursePlace>
+
 export const WebSourceSummary = z.object({
   id: z.string(),
   url: z.string(),
@@ -149,6 +160,7 @@ export const WebSourceSummary = z.object({
   unlinkedNoteCount: z.number(),
   linkedNodeIds: z.array(z.string()),
   pdfMeta: z.optional(z.nullable(PdfSourceMeta)),
+  coursePlace: z.nullable(CoursePlace),
 })
 export type WebSourceSummary = z.infer<typeof WebSourceSummary>
 

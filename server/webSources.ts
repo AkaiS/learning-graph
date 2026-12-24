@@ -119,6 +119,7 @@ function toSummaries(rows: Array<Omit<WebSourceRow, 'html'>>): Array<WebSourceSu
       unlinkedNoteCount: s?.unlinkedNoteCount ?? 0,
       linkedNodeIds: s?.linkedNodeIds ?? [],
       pdfMeta: r.pdfMeta ?? null,
+      coursePlace: r.coursePlace,
     }
   })
 }
@@ -135,6 +136,7 @@ export const summaryColumns = {
   capturedAt: webSources.capturedAt,
   pdfHash: webSources.pdfHash,
   pdfMeta: webSources.pdfMeta,
+  coursePlace: webSources.coursePlace,
 }
 
 export function summaryOf(row: Omit<WebSourceRow, 'html'>): WebSourceSummary {
