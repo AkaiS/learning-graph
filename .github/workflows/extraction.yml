@@ -2,9 +2,21 @@ name: Article extraction
 
 on:
   pull_request:
+    # scripts/extraction-paths.test.ts fails when extraction loads a file this list misses.
+    paths: &paths
+      - 'server/**'
+      - 'shared/**'
+      - 'scripts/extraction/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.nvmrc'
+      - '.npmrc'
+      - 'tsconfig*.json'
+      - '.github/workflows/extraction.yml'
   # A cache saved on main is the only one every PR can read.
   push:
     branches: [main]
+    paths: *paths
 
 concurrency:
   group: extraction-${{ github.event.pull_request.number || github.ref }}
@@ -29,6 +41,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Check that the paths filter covers every file extraction loads
+        run: node --test scripts/extraction-paths.test.ts
       - uses: actions/cache/restore@v4
         id: pages
         with:
