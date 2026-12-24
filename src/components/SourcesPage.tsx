@@ -5,10 +5,12 @@ import type { Domain, GraphNode, WebSourceSummary } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PdfUploadButton } from '@/components/PdfUploadButton'
+import { CourseSources } from '@/components/sources-page/CourseSources'
 import { SourceRow } from '@/components/sources-page/SourceRow'
 import type { SourceListItem } from '@/components/sources-page/SourceRow'
 import { useSources } from '@/hooks/useSources'
 import { evictWebSourceRef } from '@/hooks/useWebSourceRef'
+import { groupByCourse, unitLabel } from '@/lib/courseOutline'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { cn } from '@/lib/utils'
@@ -34,7 +36,9 @@ type FilterScope = 'all' | 'unlinked' | string
 const conceptIds = ({ source, web }: SourceListItem) => [...source.nodeIds, ...(web?.linkedNodeIds ?? [])]
 
 function matchesText({ source, web }: SourceListItem, needle: string): boolean {
-  return [source.title, web?.siteName ?? '', web?.url ?? ''].some((text) => text.toLowerCase().includes(needle))
+  const place = web?.coursePlace
+  const course = place ? [place.course, `chapter ${unitLabel(place.chapter)}`, `lesson ${unitLabel(place.lesson)}`] : []
+  return [source.title, web?.siteName ?? '', web?.url ?? '', ...course].some((text) => text.toLowerCase().includes(needle))
 }
 
 export function SourcesPage({
@@ -111,6 +115,10 @@ export function SourcesPage({
       return ids.some((id) => nodeById.get(id)?.term.toLowerCase().includes(needle))
     })
     .toSorted((a, b) => priorityOf(a) - priorityOf(b))
+  const { courses, others } = groupByCourse(visible, ({ web }) => web?.coursePlace ?? null)
+  const row = (item: SourceListItem) => (
+    <SourceRow key={item.source.id} item={item} termOf={(id) => nodeById.get(id)?.term} onDelete={(web) => void handleDelete(web)} />
+  )
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background">
@@ -127,7 +135,7 @@ export function SourcesPage({
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter by title, site, or concept…"
+          placeholder="Filter by title, course, site, or concept…"
           aria-label="Filter sources"
         />
         <div className="flex flex-wrap items-center gap-1.5">
@@ -157,21 +165,15 @@ export function SourcesPage({
             <p>
               {needle || scope !== 'all'
                 ? 'No sources match this filter.'
-                : 'No sources yet. Save a Wikipedia article from the reader, paste a link in the search bar, capture a page from your browser, or upload a PDF.'}
+                : 'No sources yet. Save a Wikipedia article from the reader, paste a link in the search bar, save a page from Chrome’s side panel, or upload a PDF.'}
             </p>
           </div>
         )}
         {items !== null && visible.length > 0 && (
-          <ul className="space-y-1.5">
-            {visible.map((item) => (
-              <SourceRow
-                key={item.source.id}
-                item={item}
-                termOf={(id) => nodeById.get(id)?.term}
-                onDelete={(web) => void handleDelete(web)}
-              />
-            ))}
-          </ul>
+          <div className="space-y-3">
+            {courses.map((group) => <CourseSources key={group.key} group={group}>{row}</CourseSources>)}
+            {others.length > 0 && <ul aria-label="Other sources" className="space-y-1.5">{others.map(row)}</ul>}
+          </div>
         )}
       </div>
     </div>

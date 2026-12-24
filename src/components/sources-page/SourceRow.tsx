@@ -26,6 +26,7 @@ function hostOf(url: string): string {
 
 function originOf({ source, web }: SourceListItem): string {
   if (!web) { return KIND_LABELS[source.kind] }
+  if (web.coursePlace) { return web.coursePlace.page === null ? 'Course page' : `Page ${web.coursePlace.page}` }
   return web.pdfMeta ? `PDF · ${pdfPagesLabel(web.pdfMeta)}` : web.siteName || hostOf(web.url)
 }
 
