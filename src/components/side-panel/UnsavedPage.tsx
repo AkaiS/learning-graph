@@ -39,7 +39,7 @@ export function UnsavedPage({ session, open, canRead, onRead, onAllowSite, onEdi
         <>
           {fields && <CoursePlaceForm fields={fields} disabled={saving} onEdit={onEdit} />}
           <p className="text-xs text-muted-foreground">
-            Saved as <span className="font-medium text-foreground" data-testid="resulting-title">{sessionTitle(session)}</span>
+            Will be saved as <span className="font-medium text-foreground" data-testid="resulting-title">{sessionTitle(session)}</span>
           </p>
         </>
       )}
