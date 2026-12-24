@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { api } from '@/api'
 import { Button } from '@/components/ui/button'
 import { emitNotesChanged } from '@/lib/notesSignal'
+import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { errorMessage } from '../../shared/errorMessage'
 
 export function PdfUploadButton({ onUploaded, onError }: { onUploaded: (id: string) => void; onError: (message: string) => void }) {
@@ -14,6 +15,7 @@ export function PdfUploadButton({ onUploaded, onError }: { onUploaded: (id: stri
     try {
       const { source } = await api.uploadPdfSource(file)
       emitNotesChanged()
+      emitSourcesChanged()
       onUploaded(source.id)
     } catch (error) {
       onError(errorMessage(error))

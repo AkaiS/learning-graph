@@ -1,13 +1,13 @@
 import { Loader2Icon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import type { Domain, GraphNode } from '@/api'
-import { AddedToast } from '@/components/AddToGraph'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
+import { AddedToast, SavedToast } from '@/components/SourceToast'
 import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
-import { useAddArticle } from '@/components/reader-pane/useAddArticle'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
+import { useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
@@ -31,7 +31,7 @@ export interface MobileReaderConfig {
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
   graphError: string | null
-  // The domain drawer's action slot: the Add/Note pill renders there.
+  // The domain drawer's action slot: the Save source/Note pill renders there.
   actionSlot: HTMLElement | null
 }
 
@@ -40,7 +40,6 @@ interface Props {
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
   nodes: Array<GraphNode>
-  onAddArticleNode: (title: string) => Promise<GraphNode | null>
   activeDomainId: string | null
   domains: Array<Domain>
   onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
@@ -69,7 +68,6 @@ export function ReaderPane({
   navKind,
   scrollTarget,
   nodes,
-  onAddArticleNode,
   activeDomainId,
   domains,
   onMoveToDomain,
@@ -128,16 +126,22 @@ export function ReaderPane({
     proseTapHandlers,
     handleSaveSourceNote,
   } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, onPreviewSaved)
-  const { added, setAdded, adding, addArticleNow } = useAddArticle({
-    phone,
-    mobile,
-    activeDomainId,
-    onAddArticleNode,
-    onAdded: clearQuickStatus,
-  })
+  const articleTitle = article && !noteSource ? article.title : null
+  const {
+    savedSource,
+    toast,
+    toastSource,
+    setToast,
+    saving: savingSource,
+    saveSource,
+    showSaved,
+    makeConcept,
+  } = useSaveSource({ title: articleTitle, activeDomainId, onSaved: clearQuickStatus })
+  const toastShown = phone ? !!mobile?.active && !composerOpen : true
 
   const articleNode = article && !noteSource
     ? (nodes.find((n) => n.articleTitle === article.title) ??
+      nodes.find((n) => savedSource?.nodeIds.includes(n.id)) ??
       nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
     : undefined
 
@@ -151,7 +155,8 @@ export function ReaderPane({
         phone={phone && !!mobile}
         brand={brand}
         topBarExtra={topBarExtra}
-        adding={adding}
+        saved={!!savedSource}
+        saving={savingSource}
         verified={verified}
         notesOpen={sourceNotesOpen}
         onToggleNotes={onToggleSourceNotes}
@@ -160,7 +165,9 @@ export function ReaderPane({
         onOpenWebSource={onOpenWebSource}
         onOpenSourcesList={onOpenSourcesList}
         onSelectNode={onSelectNode}
-        onAddArticle={(title) => void addArticleNow(title)}
+        onSaveSource={() => {
+          if (savedSource) { showSaved(savedSource) } else if (articleTitle) { void saveSource(articleTitle) }
+        }}
       />
       {phone && mobile?.graphError && (
         <p className="border-b bg-destructive/10 px-3 py-1 text-xs text-destructive">{mobile.graphError}</p>
@@ -220,10 +227,10 @@ export function ReaderPane({
           createPortal(
             <WhisperPill
               hasDraft={quickDraft.trim().length > 0}
-              inGraph={!!articleNode || !!noteSource}
+              saved={!!savedSource || !!noteSource}
               onClick={() => {
-                if (!noteSource && !articleNode && !quickDraft.trim()) {
-                  void addArticleNow(article.title)
+                if (articleTitle && !savedSource && !quickDraft.trim()) {
+                  void saveSource(articleTitle)
                   return
                 }
                 openComposer()
@@ -232,27 +239,36 @@ export function ReaderPane({
             mobile.actionSlot,
           )}
 
-        {added && (phone ? mobile?.active && !composerOpen : true) && (
-          <AddedToast
-            added={added}
-            domains={domains}
-            onMove={(to) => {
-              onMoveToDomain(added.nodeId, added.domainId, to)
-              setAdded({ ...added, domainId: to })
-            }}
-            onMakeDomain={() => {
-              onMakeDomain(added.nodeId)
-              setAdded({ ...added, ownDomain: true })
-            }}
-            onView={() => {
-              setAdded(null)
-              if (phone && mobile) { mobile.onViewNodePanel(added.nodeId) } else { onSelectNode(added.nodeId) }
-            }}
-            onDone={() => setAdded(null)}
+        {toastSource && toastShown && (
+          <SavedToast
+            key={toastSource.id}
+            source={toastSource}
+            onNewConcept={() => makeConcept(toastSource)}
+            onDone={() => setToast(null)}
           />
         )}
 
-        {phone && mobile?.active && quickStatus && !added && !composerOpen && (
+        {toast?.kind === 'added' && toastShown && (
+          <AddedToast
+            added={toast}
+            domains={domains}
+            onMove={(to) => {
+              onMoveToDomain(toast.nodeId, toast.domainId, to)
+              setToast({ ...toast, domainId: to })
+            }}
+            onMakeDomain={() => {
+              onMakeDomain(toast.nodeId)
+              setToast({ ...toast, ownDomain: true })
+            }}
+            onView={() => {
+              setToast(null)
+              if (phone && mobile) { mobile.onViewNodePanel(toast.nodeId) } else { onSelectNode(toast.nodeId) }
+            }}
+            onDone={() => setToast(null)}
+          />
+        )}
+
+        {phone && mobile?.active && quickStatus && !toast && !composerOpen && (
           <div
             role="status"
             aria-live="polite"

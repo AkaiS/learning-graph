@@ -14,6 +14,7 @@ const { judgments, noteNodes, nodes, notes, webSources } = await import('./schem
 const { noteRoutes, noteJudgeInput } = await import('./noteRoutes.ts')
 const { webSourceRoutes } = await import('./webSourceRoutes.ts')
 const ws = await import('./webSources.ts')
+const { listSources } = await import('./conceptSources.ts')
 const { nodeArticle, resolveNodeArticles } = await import('./sources.ts')
 const { locatePassage } = await import('./judge.ts')
 const { Hono } = await import('hono')
@@ -130,6 +131,17 @@ await test('I6 and I5: one Web Source per URL key, and its html is frozen once i
   assert.equal(article.webSourceId, id)
   assert.equal(article.revision, null)
   assert.equal(article.canonicalUrl, url)
+})
+
+await test('a captured page is also a Source, and a new capture renames both', async () => {
+  const url = 'https://blog.test/renamed-page'
+  const { body } = await call(WebSourceCapture, 'POST', '/web-sources', { url, html: page('Clocks'), title: 'Clocks' })
+  const savedAs = () => listSources().filter((s) => s.kind === 'web' && s.webSourceId === body.source.id).map((s) => s.title)
+  assert.deepEqual(savedAs(), [body.source.title])
+
+  const again = await call(WebSourceCapture, 'POST', '/web-sources', { url, html: page('Vector clocks'), title: 'Vector clocks' })
+  assert.notEqual(again.body.source.title, body.source.title)
+  assert.deepEqual(savedAs(), [again.body.source.title])
 })
 
 await test('a Wikipedia URL or a bad URL is refused with 400', async () => {

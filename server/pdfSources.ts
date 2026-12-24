@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import type { PdfParserChoice, PdfSourceMeta, WebSourceCapture } from '../shared/types.ts'
 import { toSafePdfUrl } from '../shared/webUrl.ts'
+import { saveWebSourceRow } from './conceptSources.ts'
 import { db, dbPath } from './db.ts'
 import { canonicalParseHash, createHttpSidecarParser, createPdfjsParser, createPdfStore, createRoutedPdfParser, probePdf, validatePageRange } from './pdf/index.ts'
 import type { ParsedPdf, PdfPageRange, PdfParseOptions, PdfParser, PdfStore, PdfWarning } from './pdf/index.ts'
@@ -166,6 +167,7 @@ async function savePdfSource(input: PdfUploadInput, bytes: Uint8Array, hash: str
         })
         .returning(summaryColumns)
         .get()
+      saveWebSourceRow(tx, row)
       replaceGeometry(tx, row.id, parsed)
       return { source: summaryOf(row), created: true, pageChanged: false }
     }
@@ -179,6 +181,7 @@ async function savePdfSource(input: PdfUploadInput, bytes: Uint8Array, hash: str
     const hasNotes = !!tx.select({ id: notes.id }).from(notes).where(eq(notes.webSourceId, existing.id)).get()
     if (!reparsed || hasNotes) { return { source: summaryOf(existing), created: false, pageChanged } }
     const row = tx.update(webSources).set(columns).where(eq(webSources.id, existing.id)).returning(summaryColumns).get()
+    saveWebSourceRow(tx, row)
     replaceGeometry(tx, row.id, parsed)
     return { source: summaryOf(row), created: false, pageChanged }
   })

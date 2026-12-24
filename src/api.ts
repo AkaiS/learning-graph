@@ -11,6 +11,7 @@ import {
   Practice,
   Prerequisite,
   QuestionAnswer,
+  Source,
   UnderstandingCheck,
   VerifiedPassage,
   WebSourceCapture,
@@ -57,6 +58,7 @@ export type {
   PracticeTargetKind,
   Prerequisite,
   QuestionAnswer,
+  Source,
   SourcePassage,
   UnderstandingCheck,
   UnderstandingCheckGap,
@@ -162,6 +164,13 @@ export const api = {
     request(Challenge, `/challenges/${id}/answer`, json('POST', { answer })),
   getArticle: (title: string, refresh = false) =>
     request(Article, `/articles/${encodeURIComponent(title)}${refresh ? '?refresh=1' : ''}`),
+  listSources: (nodeId?: string) => request(z.array(Source), nodeId ? `/nodes/${nodeId}/sources` : '/sources'),
+  saveSource: (wikipediaTitle: string) => request(Source, '/sources', json('POST', { wikipediaTitle })),
+  bindSource: (nodeId: string, sourceId: string) => request(GraphNode, `/nodes/${nodeId}/sources/${sourceId}`, { method: 'PUT' }),
+  unbindSource: (nodeId: string, sourceId: string) =>
+    request(GraphNode, `/nodes/${nodeId}/sources/${sourceId}`, { method: 'DELETE' }),
+  createConceptFromSource: (sourceId: string, domainId: string | null) =>
+    request(GraphNode, `/sources/${sourceId}/concept`, json('POST', { domainId })),
   lookupWebSource: (url: string) =>
     request(z.object({ source: z.nullable(WebSourceSummary) }), '/web-sources/lookup', json('POST', { url })),
   previewWebSource: (url: string, signal?: AbortSignal) =>

@@ -1,12 +1,3 @@
-const listeners = new Set<() => void>()
+import { createChangeSignal } from '@/lib/changeSignal'
 
-export function emitNotesChanged(): void {
-  for (const listener of Array.from(listeners)) { listener() }
-}
-
-export function subscribeNotesChanged(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const { emit: emitNotesChanged, subscribe: subscribeNotesChanged } = createChangeSignal()

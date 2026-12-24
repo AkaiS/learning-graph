@@ -124,7 +124,7 @@ try {
   await g.waitNode({ term: TERM })
 
   step('upload a long PDF with a text layer')
-  await page.getByRole('button', { name: 'Articles', exact: true }).click()
+  await page.getByRole('button', { name: 'Sources', exact: true }).click()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload PDF' }).click()])
   await chooser.setFiles(pdfPath)
   await page.waitForURL((url) => url.searchParams.has('src'), { timeout: 30000 })

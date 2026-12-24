@@ -80,12 +80,12 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 
 ## 10. Remove Articles from a Concept Node
 - [x] Triaged
-- **Status:** Idea
+- **Status:** Partly done. Learners can unbind a **Bound Source** from a Concept Node (`DELETE /nodes/:id/sources/:sourceId`). A Web Source that is listed under `Articles (N)` only because a Note on it links the Concept Node still has no remove action. See item 14.
 - **Summary:** Let learners remove/detach articles (Wikipedia source articles or Web Sources) from a Concept Node.
 
 ## 11. Rethink Automatic Article Retrieval for Manually Added Concept Nodes
 - [x] Triaged
-- **Status:** Idea
+- **Status:** Partly done. The reader saves a **Source** instead of adding a Concept Node, and unbinding the last Wikipedia article turns auto-retrieval off for that Concept Node. `resolveNodeArticles` still searches Wikipedia for Concept Nodes with `autoResolveWikipedia` on. See item 14.
 - **Summary:** Revisit how manually added Concept Nodes automatically retrieve articles, so article association is intentional and fits the learner's workflow.
 
 ## 12. Native PDF Reader & Direct Page Highlighting
@@ -104,3 +104,13 @@ Lightweight index of open learning-design threads and planned work. Detailed des
   - **Cost and latency telemetry:** Record per-call retrieval latency, token/dollar cost (building on `AgentUsage` in `server/judge.ts`), `window` path (`whole`, `section`, `tools`), `agent.tool_calls`, `agent.tool_chars`, and Pass 1-to-Pass 2 escalation rate.
   - **Retrieval quality eval (R1, `evals/retrieval/`):** Deterministic (zero-LLM) dev/holdout suite over SHA-256-locked textbooks and long articles, stratified into `lexical`, `paraphrase`, and `symbolic` queries, measuring `Recall@8`, `Recall@20`, `MRR`, and p95 latency.
   - **Judgment and escalation eval (J1, `evals/note-judgment/`):** Measure verdict accuracy, false-`not_addressed` rate, Pass 2 escalation appropriateness (how often the agent escalates when evidence actually exists vs. when it does not), verbatim grounding, average turns, latency, and cost across `wiki-long`, `web-long`, `pdf-in-section`, and `pdf-cross-chapter`. Use these metrics to gate future upgrades (such as hybrid local embeddings).
+
+## 14. Read All Bound Sources in the Knowledge Pipeline
+- [x] Triaged
+- **Status:** Planned (phase 2 of detaching Sources from Concept Nodes; phase 1 added the `sources` and `node_sources` tables)
+- **Depends on:** Items 10 and 11, which phase 1 partly addresses
+- **Why:** A Concept Node can have many **Bound Sources**, but the pipeline reads only the primary Wikipedia article in `nodes.article_title`. A bound PDF Source, Web Source or second article changes nothing the learner is checked against.
+- **Summary:**
+  - Make Source Claims, Note Judgment, Understanding Check, prerequisites, and Domains/Series read every Bound Source (`server/sourceClaims.ts`, `judge.ts`, `prerequisite.ts`, `domains.ts`, `challenge.ts`, `practice.ts`, `answer.ts`).
+  - Retire `nodes.article_title` and the primary. Until then `server/conceptSources.ts` is the only module that writes the column.
+  - Each step that changes what a model reads needs its eval suite run first.

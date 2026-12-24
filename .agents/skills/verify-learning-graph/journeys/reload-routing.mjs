@@ -166,8 +166,8 @@ if (!process.exitCode) {
     const h1 = page.locator('article h1')
     await h1.filter({ hasText: ARTICLE }).waitFor({ timeout: 15000 })
 
-    step('mobile: Add to graph (the pill then reads Add note); scroll down, open the quick-note composer, type a draft')
-    await page.getByRole('button', { name: 'Add to graph' }).tap()
+    step('mobile: Save source (the pill then reads Add note); scroll down, open the quick-note composer, type a draft')
+    await page.getByRole('button', { name: 'Save source' }).tap()
     await page.getByRole('button', { name: 'Add note' }).waitFor()
     await page.evaluate(() => {
       const scroller = document.querySelector('article')?.closest('.overflow-y-auto')

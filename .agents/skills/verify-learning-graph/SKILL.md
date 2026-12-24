@@ -102,7 +102,7 @@ Do not create state through `POST /api/...` and then claim that a UI journey wor
 
 - **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article and was not created with `autoResolveWikipedia: false`.
 - **Claude Agent SDK (the user's subscription).** These actions start Claude calls:
-  - creating or linking a node with an `articleTitle` (`prefetchSourceClaims`), which includes the desktop reader `Node` button and the phone `Add to graph` pill
+  - creating or linking a node with an `articleTitle` (`prefetchSourceClaims`), which includes `New concept` on a Wikipedia Source and binding one to a concept that has no article. `Save source` alone starts no Claude call
   - saving a Note (`prefetchGapCheck` + automatic `judge`), saving an Edge description (automatic `judge`), or saving a Question (automatic `answer`) on a node that has or matches a Wikipedia article
   - saving a Note through `POST /api/nodes/:id/notes` on a node with an article starts a background understanding check (`prefetchUnderstandingCheck`)
   - `Check`, `Check understanding`, `Answer` / `Re-answer`, and Practice grading

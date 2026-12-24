@@ -183,6 +183,13 @@
       "when": 1797968564870,
       "tag": "0025_paragraph_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797989146788,
+      "tag": "0026_sources",
+      "breakpoints": true
     }
   ]
 }

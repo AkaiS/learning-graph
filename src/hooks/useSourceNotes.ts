@@ -3,6 +3,7 @@ import { api } from '@/api'
 import type { Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
+import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { readingBlockId } from '@/lib/readingPosition'
 import type { ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../shared/errorMessage'
@@ -31,6 +32,7 @@ function shownPreviewId(url: string): string {
 export async function savePreview(url: string): Promise<string> {
   const { source } = await api.captureWebSource({ url, previewId: shownPreviewId(url) })
   emitNotesChanged()
+  emitSourcesChanged()
   return source.id
 }
 
@@ -64,6 +66,7 @@ export async function saveSourceNote({
 }): Promise<{ note: NodeEntry; webSourceId: string }> {
   const { note, webSourceId } = await writeNote(source, text, nodeIds, activeDomainId)
   emitNotesChanged()
+  if (source.kind === 'unsaved') { emitSourcesChanged() }
   onNotesChanged()
   judgeNote(note.id, onNotesChanged, onJudged)
   return { note, webSourceId }

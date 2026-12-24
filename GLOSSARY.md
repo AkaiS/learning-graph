@@ -7,7 +7,7 @@ A personal study workspace where learners map concepts from Wikipedia into a gra
 ### Graph
 
 **Concept Node**:
-A single subject on the graph, usually anchored to one Wikipedia source article. A Concept Node the learner names without picking an article has no Wikipedia article and is never bound to one automatically; Notes link to Concept Nodes many-to-many.
+A single subject on the graph, with zero or more Bound Sources. A Concept Node the learner names without picking an article has no Wikipedia article and is never bound to one automatically; Notes link to Concept Nodes many-to-many.
 _Avoid_: Concept, topic, item, page
 
 **Concept Edge**:
@@ -33,6 +33,16 @@ _Avoid_: Bridge node, edge concept
 **Outer Fringe**:
 Unmastered Concept Nodes whose Concept Prerequisites are all mastered — the frontier of what is ready to learn next.
 _Avoid_: Unlocked nodes, next up, frontier
+
+### Sources
+
+**Source**:
+A Wikipedia article, Web Source, or PDF Source the learner has saved. Saving a Source adds nothing to the graph.
+_Avoid_: Saved article, reference, resource, material
+
+**Bound Source**:
+A Source the learner attached to a Concept Node; the relation is many-to-many and separate from the links of Notes. When a Concept Node has bound Wikipedia articles, exactly one of them is the primary: the article its Source Claims are extracted from.
+_Avoid_: Linked article, attached source, anchor article, node article
 
 ### Article Decomposition
 

@@ -6,12 +6,12 @@ Priority is importance to the kernel: the code that decides what a learner knows
 
 | # | Item | Priority | Complexity | Why |
 |---|---|---|---|---|
-| 14 | Read all Bound Sources in the knowledge pipeline (entry is on `t3/detach-sources-from-concepts`) | High | High | Source Claims, Challenges and Understanding Checks read only `nodes.article_title`. |
+| 14 | Read all Bound Sources in the knowledge pipeline | High | High | Source Claims, Challenges and Understanding Checks read only `nodes.article_title`. |
 | 11 | Automatic article retrieval | High | Low | `resolveNodeArticles` attaches the top Wikipedia hit without asking. A wrong hit gives wrong Source Claims and Challenges. |
 | 5 | OpenStax questions | High | High | `docs/plans/learning-system-path.md` bases the understanding score on banked Challenges. |
 | 8 | Orphaned practice rows | Medium | Low | The answer route in `server/practice.ts` also saves `mastery` without checking that the target still exists. |
 | 13 | Retrieval telemetry and evals | Medium | Medium | Retrieval latency and escalation rate are not recorded, and J1 needs harder cases. |
-| 10 | Remove articles from a Concept Node | Medium | Low | Mostly built on `t3/detach-sources-from-concepts`. |
+| 10 | Remove articles from a Concept Node | Medium | Low | Unbinding a Bound Source is done. A Web Source listed only because of a Note still has no remove action. |
 | 1 | Source Claims phase 2 | Medium | Medium | Aiming Challenges at gaps is the part that matters. `server/challenge.ts` has no eval suite yet. |
 | 2 | Past-question boomerang | Medium | Medium | Questions have no resolved state and never reach Practice. |
 | 3 | Outer Fringe and failure diagnostics | Medium | Medium | Decide first whether Marked Understood counts, because few Concept Nodes have Mastery. |

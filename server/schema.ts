@@ -1,4 +1,5 @@
-import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type {
   ChallengeMode,
   MasteryStage,
@@ -119,6 +120,45 @@ export const noteNodes = sqliteTable(
     linkedAt: text('linked_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.noteId, t.nodeId] }), index('note_nodes_node_id').on(t.nodeId)],
+)
+
+/**
+ * Every Source the learner saved. A Wikipedia Source is known by its title, a page or PDF by its Web Source.
+ * `title` is a copy: saveWebSourceRow() keeps it equal to `web_sources.title`.
+ */
+export const sources = sqliteTable(
+  'sources',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull().$type<SourceDocKind>(),
+    wikipediaTitle: text('wikipedia_title'),
+    webSourceId: text('web_source_id').references(() => webSources.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    addedAt: text('added_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('sources_wikipedia_title').on(t.wikipediaTitle),
+    uniqueIndex('sources_web_source_id').on(t.webSourceId),
+    check(
+      'sources_kind_ref',
+      sql`(${t.kind} = 'wikipedia' AND ${t.wikipediaTitle} IS NOT NULL AND ${t.wikipediaTitle} <> '' AND ${t.webSourceId} IS NULL) OR (${t.kind} IN ('web', 'pdf') AND ${t.wikipediaTitle} IS NULL AND ${t.webSourceId} IS NOT NULL)`,
+    ),
+  ],
+)
+
+/** Bound Sources. `nodes.article_title` names one of them, the primary: see conceptSources.ts. */
+export const nodeSources = sqliteTable(
+  'node_sources',
+  {
+    nodeId: text('node_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => sources.id, { onDelete: 'cascade' }),
+    boundAt: text('bound_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.nodeId, t.sourceId] }), index('node_sources_source_id').on(t.sourceId)],
 )
 
 export const questions = sqliteTable('questions', {

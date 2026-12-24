@@ -6,15 +6,16 @@ import { trace } from '@opentelemetry/api'
 import { Hono } from 'hono'
 import { routePath } from 'hono/route'
 import { errorMessage } from '../shared/errorMessage.ts'
-import { freeSpotNear } from '../shared/graphPlacement.ts'
 import type { GraphEdge } from '../shared/types.ts'
 import { agentLimiter, isAbortError } from './agentLimiter.ts'
 import { articleLinks, displayTitle } from './articleLinks.ts'
+import { setPrimaryArticle } from './conceptSources.ts'
+import { createNode } from './createNode.ts'
 import { db, dbPath } from './db.ts'
 import { deleteNode } from './deleteNode.ts'
 import { deleteJudgments, JudgmentTargetGoneError, latestJudgment, nodeHasNotes, runJudge } from './entries.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
-import { checkNodeUnderstanding, invalidateNode, prefetchSourceClaims } from './sourceClaims.ts'
+import { checkNodeUnderstanding, invalidateNode, prefetchSourceClaims, refreshSourceClaims } from './sourceClaims.ts'
 import { loadSources } from './judge.ts'
 import { noteRoutes } from './noteRoutes.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
@@ -22,6 +23,7 @@ import { practiceRoutes } from './practice.ts'
 import { questionRoutes } from './questionRoutes.ts'
 import { allowedHostsFromEnv, loadCaptureToken, requestGuard } from './requestGuard.ts'
 import { articleOpens, edges, nodes } from './schema.ts'
+import { sourceRoutes } from './sourceRoutes.ts'
 import { nodeArticle, resolveNodeArticles } from './sources.ts'
 import { webSourceRoutes } from './webSourceRoutes.ts'
 import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
@@ -81,48 +83,33 @@ app.post('/nodes', async (c) => {
   }>()
   const term = body.term?.trim()
   if (!term) { return c.json({ error: 'term is required' }, 400) }
-  const spot = typeof body.x === 'number' && typeof body.y === 'number' ? { x: body.x, y: body.y } : placeNewNode()
-  const row = {
-    id: randomUUID(),
+  const row = createNode({
     term,
-    articleTitle: body.articleTitle?.trim() || null,
-    ...spot,
-    createdAt: now(),
-    understoodAt: null,
-    lastUnderstandingCheck: null,
+    articleTitle: displayTitle(body.articleTitle ?? '') || null,
+    spot: typeof body.x === 'number' && typeof body.y === 'number' ? { x: body.x, y: body.y } : undefined,
+    domainId: body.domainId ?? null,
     autoResolveWikipedia: body.autoResolveWikipedia !== false,
-  }
-  db.insert(nodes).values(row).run()
-  if (body.domainId) { addMember(body.domainId, row.id) }
+  })
   if (row.articleTitle) { prefetchSourceClaims(row.id, body.domainId ?? null) }
   return c.json(row, 201)
 })
 
-function placeNewNode() {
-  const all = db.select({ x: nodes.x, y: nodes.y }).from(nodes).all()
-  const center = all.length === 0
-    ? { x: 0, y: 0 }
-    : { x: all.reduce((sum, n) => sum + n.x, 0) / all.length, y: all.reduce((sum, n) => sum + n.y, 0) / all.length }
-  return freeSpotNear(center, all)
-}
-
 app.patch('/nodes/:id', async (c) => {
   const body = await c.req.json<{ term?: string; articleTitle?: string | null; x?: number; y?: number }>()
-  const set: Partial<typeof nodes.$inferInsert> = {}
+  const id = c.req.param('id')
+  const articleTitle = body.articleTitle === undefined ? undefined : displayTitle(body.articleTitle ?? '') || null
+  const set: Partial<Omit<typeof nodes.$inferInsert, 'articleTitle'>> = {}
   if (body.term?.trim()) { set.term = body.term.trim() }
-  if (body.articleTitle !== undefined) {
-    set.articleTitle = body.articleTitle?.trim() || null
-    set.lastUnderstandingCheck = null
-    if (set.articleTitle) { set.autoResolveWikipedia = true }
-  }
+  if (articleTitle) { set.autoResolveWikipedia = true }
   if (typeof body.x === 'number') { set.x = body.x }
   if (typeof body.y === 'number') { set.y = body.y }
-  if (Object.keys(set).length === 0) { return c.json({ error: 'nothing to update' }, 400) }
-  const row = db.update(nodes).set(set).where(eq(nodes.id, c.req.param('id'))).returning().get()
-  if (row && body.articleTitle !== undefined) {
-    invalidateNode(row.id)
-    if (row.articleTitle) { prefetchSourceClaims(row.id, null) }
-  }
+  if (Object.keys(set).length === 0 && articleTitle === undefined) { return c.json({ error: 'nothing to update' }, 400) }
+  const row = db.transaction(() => {
+    if (Object.keys(set).length > 0) { db.update(nodes).set(set).where(eq(nodes.id, id)).run() }
+    if (articleTitle !== undefined) { setPrimaryArticle(id, articleTitle) }
+    return db.select().from(nodes).where(eq(nodes.id, id)).get()
+  })
+  if (row && articleTitle !== undefined) { refreshSourceClaims(id) }
   return row ? c.json(row) : c.json({ error: 'not found' }, 404)
 })
 
@@ -330,6 +317,7 @@ app.post('/edges/suggest', async (c) => {
 app.route('/', noteRoutes)
 app.route('/', questionRoutes)
 app.route('/', webSourceRoutes)
+app.route('/', sourceRoutes)
 
 app.get('/search', async (c) => {
   const q = c.req.query('q')?.trim()
