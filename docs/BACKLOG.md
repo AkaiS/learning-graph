@@ -2,9 +2,12 @@
 
 Lightweight index of open learning-design threads and planned work. Detailed designs live in `docs/plans/`.
 
+`- [x] Triaged` means the item has a priority and complexity in [TRIAGE.md](TRIAGE.md). Give new items `- [ ] Triaged`.
+
 ---
 
 ## 1. Source Claims & Completeness
+- [x] Triaged
 - **Status:** Phase 1 implemented (lazy extraction + soft Understanding Check + reader Source Passage highlighting); Phase 2 next
 - **Plan:** [docs/plans/concept-components.md](plans/concept-components.md)
 - **Summary:** Decompose articles into discrete, passage-grounded Source Claims (`core` vs. `extended`) so the app can measure *completeness* (coverage), not only *truthfulness* (precision).
@@ -18,11 +21,13 @@ Lightweight index of open learning-design threads and planned work. Detailed des
   - Categorize `extended` Source Claims by direction (mathematical underpinnings, history of discovery, edge cases, applications) so learners can choose *how* they want to deepen a topic.
 
 ## 2. Close the Loop on Questions (Past-Question Boomerang)
+- [x] Triaged
 - **Status:** Idea
 - **Depends on:** Independent, though questions can later map onto Source Claims
 - **Summary:** Questions currently display a ≤2-sentence grounded answer and stop there. Add a resolution state, surface unresolved questions in **To do**, and resurface answered questions in **Practice** with the answer hidden (graded against the same Source Passages) so bridged gaps stay bridged.
 
 ## 3. Actionable Prerequisite DAG (Outer Fringe & Failure Diagnostics)
+- [x] Triaged
 - **Status:** Idea
 - **Depends on:** Existing `prerequisites` table ([docs/plans/prerequisite-edges.md](plans/prerequisite-edges.md))
 - **Summary:**
@@ -30,28 +35,34 @@ Lightweight index of open learning-design threads and planned work. Detailed des
   - On a failed challenge or `incorrect` / `partially_correct` Note, surface unmastered or overdue prerequisites—and, only when hitting a wall, offer to add a missing off-graph prerequisite cited by the Source Passage—without auto-populating the graph.
 
 ## 4. Concept Edge Synthesis & Edge Completeness
+- [x] Triaged
 - **Status:** Idea (next synthesis experiment)
 - **Summary:** Use **Concept Edges** (discovered from Wikipedia or created by the learner, always defined by the learner) as the primary synthesis mechanism across Concept Nodes. Today, edge descriptions only get a truthfulness **Note Judgment**; extract the expected relationship statements between two Concept Nodes so learner-authored **Concept Edge** descriptions can also run an **Understanding Check** for completeness.
 
 ## 5. Textbook Diagnostic Questions (OpenStax)
+- [x] Triaged
 - **Status:** Idea
 - **Summary:** Use conceptual questions from textbooks such as OpenStax (cached locally in `evals/source-claims/cache/openstax/` for University Physics) to validate and reinforce understanding of **Concept Edges** and the Concept Nodes on their ends—especially as high-signal `apply` **Challenges** (or as a benchmark for generating them).
 
 ## 6. Subdomains
+- [x] Triaged
 - **Status:** Idea
 - **Summary:** Support hierarchical **Domains** (subdomains) so broad subjects like Physics can encapsulate complex sub-disciplines (e.g., Electromagnetism, Classical Mechanics, Thermodynamics) that deserve their own magnifying glass while staying organized under the parent Domain.
 
 ## 7. Remove Anchor Quotes (`SourceAnchor`)
+- [x] Triaged
 - **Status:** Done
 - **Summary:** Removed learner-attached article quotes (`anchor_article_title`, `anchor_section_title`, `anchor_quote` on `notes` and `questions`; `SourceAnchor` type; `AnchorChip` and `pendingAnchor` in `NodePanel` / `EntryList` / `App`; text-selection attach UI in `ReaderPane`; and `anchorQuote` usage in `server/practice.ts` and `server/index.ts`).
 - **Why:** Attaching verbatim quotes to Notes or Questions violates the core learning principle that everything saved by the learner should be generated/stated by the learner themselves. System-cited **Source Passages** remain the sole place verbatim article text appears.
 
 ## 8. Orphaned Practice Rows on `DELETE /edges/:id`
+- [x] Triaged
 - **Status:** Open (bug)
 - **Summary:** `DELETE /edges/:id` (`server/index.ts`) deletes the edge's `judgments` rows but not its `mastery` or `challenges` rows. These tables reference their target by `(target_kind, target_id)` with no foreign key, so nothing cascades. A learner-drawn edge (`origin = 'user'`) is deleted outright and leaves `mastery` and `challenges` rows pointing at an edge id that no longer exists. A Wikipedia edge is only set `dismissed`, and `server/practice.ts` skips dismissed edges, so its rows stay in place but are never shown.
 - **Fix:** Delete `mastery` and `challenges` rows with `target_kind = 'edge'` for the edge in the same `db.transaction` as the edge write, as `deleteNode()` in `server/deleteNode.ts` already does for a node's edges. Decide whether a dismissed Wikipedia edge keeps its practice history or loses it.
 
 ## 9. Graph Renderer: React Flow to Canvas
+- [x] Triaged
 - **Status:** Planned
 - **Why:** On a slow phone (prod build, CPU throttle 10x, 300 nodes / 1,500 edges) pinch-in runs at about 34 fps and tap to paint at about 344 ms after the `--focus-scale` fix (PR #24). Chrome traces show the remaining cost is Chrome's per-frame layer work over React Flow's DOM nodes, not React. React Flow's strength is arbitrary React components inside nodes; this app's nodes are labelled boxes and its edges straight lines (`FloatingEdge.tsx`).
 - **Evidence:**
@@ -68,20 +79,24 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Risks:** canvas `measureText` can disagree with DOM text wrapping by a few px; keyboard and screen-reader access need a hidden list kept in sync; the 10x CPU throttle does not reproduce an old phone's GPU.
 
 ## 10. Remove Articles from a Concept Node
+- [x] Triaged
 - **Status:** Idea
 - **Summary:** Let learners remove/detach articles (Wikipedia source articles or Web Sources) from a Concept Node.
 
 ## 11. Rethink Automatic Article Retrieval for Manually Added Concept Nodes
+- [x] Triaged
 - **Status:** Idea
 - **Summary:** Revisit how manually added Concept Nodes automatically retrieve articles, so article association is intentional and fits the learner's workflow.
 
 ## 12. Native PDF Reader & Direct Page Highlighting
+- [x] Triaged
 - **Status:** Idea
 - **Depends on:** Structured PDF parser IR (`pdf_block_geometry` with line-level bounding boxes, [docs/plans/pdf-parser-contract.md](plans/pdf-parser-contract.md))
 - **Why:** Storing translated HTML in `web_sources.html` for PDFs is a temporary bridge to reuse the existing `ReaderPane` in Slice 2. Reflowed HTML is a translation of the PDF that can lose layout or alter equations, and it duplicates text already stored in `source_blocks`.
 - **Summary:** Render the original PDF from disk (`pdfs/<sourceHash>.pdf`) directly in the reader (e.g. via PDF.js canvas with range streaming) and highlight cited **Source Passages** on the PDF page using `pdf_block_geometry` line rectangles (interpolated by quote offset, falling back to block regions). Once the native PDF reader is the default, stop storing redundant `web_sources.html` for PDFs (and evaluate dropping existing PDF HTML rows) while keeping `source_blocks` and `source_blocks_fts` for search and judging.
 
 ## 13. Retrieval Cost Telemetry & Evaluations (R1 / J1)
+- [x] Triaged
 - **Status:** In progress. R1 ([EVAL.md](../evals/retrieval/EVAL.md)) and J1 ([EVAL.md](../evals/note-judgment/EVAL.md)) exist with baselines. The rest of this entry is open.
 - **Depends on:** `source_blocks` / `source_blocks_fts` index and two-pass MCP escalation ([docs/plans/indexing-strategy.md](plans/indexing-strategy.md))
 - **Why:** Allowing the judge or tutor agent to call read-only MCP tools (`outline`, `search`, `read`) in Pass 2 is slower and more expensive than single-pass prompting (e.g. `agentic-peek` `v37` cost `$1.05`/node in [EVAL.md](../evals/source-claims/EVAL.md)). Without telemetry and evals, we cannot tell whether Pass 1 retrieves the right evidence, whether Pass 2 escalations happen at appropriate times, or whether the extra latency and cost are justified.
