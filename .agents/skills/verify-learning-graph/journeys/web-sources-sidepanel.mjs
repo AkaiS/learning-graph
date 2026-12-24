@@ -5,12 +5,13 @@ import path from 'node:path'
 import { extensionBrowser } from '../scripts/extension.mjs'
 import { expect, loadRun } from '../scripts/lib.mjs'
 import { CHAPTER, COURSE, DEFINITION, LESSON, PORTAL_REFERER, QUOTE, TERM, pageUrl, servePortal } from '../scripts/portalFixture.mjs'
-import { stubNoteJudge } from '../scripts/webFixture.mjs'
+import { articleHtml, ARTICLE_TITLE, stubNoteJudge } from '../scripts/webFixture.mjs'
 
 const EXISTING = 'Qzxv shoulder load'
 const CREATED = 'Qzxv desk posture'
 const NOTE = 'The invented survey says desk workers often have a shoulder that tires first.'
 const SECOND_NOTE = 'The chest works early while the upper back works late.'
+const BLOG_URL = 'https://blog.example.test/posts/harness-engineering'
 const CORRECTED_LESSON = 'Evidence of Dysfunction, corrected'
 
 const run = loadRun(process.argv[2])
@@ -184,6 +185,32 @@ try {
   await panel.getByText('Learning Graph cannot see this tab.').waitFor()
   await capture('tab-without-access', panelPage, panel.locator('body'))
 
+  step('a click on the toolbar button reads an ordinary page: a title, and no course fields')
+  await context.route(BLOG_URL, (route) => route.fulfill({ contentType: 'text/html', body: articleHtml() }))
+  const blog = await context.newPage()
+  await blog.goto(BLOG_URL)
+  await browser.clickToolbarButton(blog)
+  await panel.getByRole('heading', { name: ARTICLE_TITLE, level: 1 }).waitFor()
+  await panel.getByRole('button', { name: 'Save page' }).waitFor()
+  same(await field('Course').count(), 0, 'course fields on an ordinary page')
+  await composer.fill('A draft about harnesses.')
+  await capture('ordinary-page', panelPage, panel.locator('body'))
+  await tab.bringToFront()
+  await panel.getByRole('button', { name: 'Show the open page' }).click()
+  await panel.getByRole('heading', { name: 'Lesson 4, page 3: Tired Shoulders', level: 1 }).waitFor()
+  await panel.getByText(`Unsaved note on “${ARTICLE_TITLE}”.`).waitFor()
+  same(await composer.inputValue(), '', 'the draft shown on page 3')
+  await panel.getByRole('button', { name: 'Continue writing' }).click()
+  same(await composer.inputValue(), 'A draft about harnesses.', 'the kept draft')
+  await blog.bringToFront()
+  await panel.getByRole('button', { name: 'Save page' }).click()
+  await panel.getByRole('button', { name: 'Open in Learning Graph' }).waitFor()
+  same(await composer.inputValue(), 'A draft about harnesses.', 'the draft after "Save page"')
+  const ordinary = (await api('/web-sources')).find((source) => source.title === ARTICLE_TITLE)
+  same([ordinary?.captureMethod, ordinary?.coursePlace, ordinary?.noteCount], ['browser_dom', null, 0], 'the ordinary page')
+  await app.bringToFront()
+  await app.reload()
+
   step('Sources: the two pages are under their course, chapter and lesson')
   await app.getByRole('button', { name: 'Sources', exact: true }).click()
   const course = app.getByRole('region', { name: COURSE })
@@ -195,6 +222,7 @@ try {
   same(await rows(), ['Lesson 4, page 3: Tired Shoulders', 'Lesson 4, page 4: Knee Injuries'], 'the pages in order')
   await course.getByText('Page 3', { exact: true }).waitFor()
   same(await course.getByText('nasm.org').count(), 0, 'rows that name the host')
+  await app.getByRole('list', { name: 'Other sources' }).getByRole('listitem', { name: ARTICLE_TITLE }).waitFor()
   await capture('sources-by-course', app)
 
   step('the text filter matches the chapter, "No concept yet" still applies, and the course folds')
