@@ -185,6 +185,7 @@ export const WebSourcePreview = z.object({
   byline: z.nullable(z.string()),
   html: z.string(),
   fetchedAt: z.string(),
+  coursePlace: z.nullable(CoursePlace),
 })
 export type WebSourcePreview = z.infer<typeof WebSourcePreview>
 

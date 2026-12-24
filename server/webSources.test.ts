@@ -5,8 +5,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { count, eq } from 'drizzle-orm'
 import { z } from 'zod/mini'
-import { Article, MatchingArticle, NodeEntry, VerifiedPassage, WebSourceCapture, WebSourceSummary } from '../shared/types.ts'
-import type { SourcePassage, Verdict } from '../shared/types.ts'
+import { Article, MatchingArticle, NodeEntry, VerifiedPassage, WebSourceCapture, WebSourcePreview, WebSourceSummary } from '../shared/types.ts'
+import type { CoursePlace, SourcePassage, Verdict } from '../shared/types.ts'
 
 process.env.LG_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lg-web-sources-')), 'test.db')
 const { db } = await import('./db.ts')
@@ -93,8 +93,8 @@ await test('I7: lookup and preview write nothing to SQLite, and capture reuses t
   assert.deepEqual((await call(Lookup, 'POST', '/web-sources/lookup', { url })).body, { source: null })
   assert.equal(rowCount(webSources), 0)
 
-  const preview = await ws.previewWebSource(url, fetcher.deps)
-  const again = await ws.previewWebSource('https://blog.example.com/paxos#intro', fetcher.deps)
+  const preview = await ws.previewWebSource({ url }, fetcher.deps)
+  const again = await ws.previewWebSource({ url: 'https://blog.example.com/paxos#intro' }, fetcher.deps)
   assert.equal(again.previewId, preview.previewId)
   assert.equal(fetcher.calls.length, 1, 'the second preview of the same URL key comes from memory')
   assert.match(preview.html, /id="lgp-1"/)
@@ -366,21 +366,21 @@ await test('matchingArticles ranks the Wikipedia articles and Web Sources a node
 
 await test('listWebSources searches titles and counts Notes', async () => {
   const listed = (await call(z.array(WebSourceSummary), 'GET', '/web-sources?q=Leader%20election')).body
-  assert.deepEqual(listed.map((s) => [s.title, s.noteCount]), [['Leader election | Blog', 2]])
+  assert.deepEqual(listed.map((s) => [s.title, s.noteCount]), [['Leader election', 2]])
   assert.ok((await call(z.array(WebSourceSummary), 'GET', '/web-sources')).body.length >= 5)
 })
 
 async function searchedTitles(q: string) {
-  return (await call(z.array(WebSourceSummary), 'GET', `/web-sources?q=${encodeURIComponent(q)}`)).body.map((s) => s.title)
+  return (await call(z.array(WebSourceSummary), 'GET', `/web-sources?q=${encodeURIComponent(q)}`)).body.map((s) => s.title.replace(' | Blog', ''))
 }
 
 await test('listWebSources treats underscore, percent, and backslash in the search as literal characters', async () => {
   for (const [slug, topic] of [['us', 'Snake_case'], ['ux', 'SnakeXcase'], ['pct', '100% uptime'], ['pct0', '1000 uptime'], ['bs', String.raw`Back\slash`], ['bx', 'BackXslash']]) {
     await saved(`https://like.example.com/${slug}`, topic)
   }
-  assert.deepEqual(await searchedTitles('Snake_case'), ['Snake_case | Blog'])
-  assert.deepEqual(await searchedTitles('100%'), ['100% uptime | Blog'])
-  assert.deepEqual(await searchedTitles(String.raw`Back\slash`), [String.raw`Back\slash | Blog`])
+  assert.deepEqual(await searchedTitles('Snake_case'), ['Snake_case'])
+  assert.deepEqual(await searchedTitles('100%'), ['100% uptime'])
+  assert.deepEqual(await searchedTitles(String.raw`Back\slash`), [String.raw`Back\slash`])
 })
 
 function redirectingFetcher(finalUrl: string, topic = 'Paxos') {
@@ -404,14 +404,14 @@ await test('a fetched page is keyed and stored by the URL it redirected to', asy
     message: 'Open Wikipedia articles in the Wikipedia reader',
     wikipediaTitle: 'Paxos (computer science)',
   })
-  await assert.rejects(ws.previewWebSource('https://short.example/wiki', toWiki.deps), ws.WebSourceInputError)
+  await assert.rejects(ws.previewWebSource({ url: 'https://short.example/wiki' }, toWiki.deps), ws.WebSourceInputError)
   assert.equal(rowCount(webSources), before)
 
   const finalId = await saved('https://blog.example.com/final-target', 'Final')
   const toSaved = redirectingFetcher('https://blog.example.com/final-target?utm_source=x')
   const deduped = await ws.captureWebSource({ url: 'https://short.example/final' }, toSaved.deps)
   assert.deepEqual([deduped.created, deduped.source.id], [false, finalId])
-  const preview = await ws.previewWebSource('https://short.example/final2', toSaved.deps)
+  const preview = await ws.previewWebSource({ url: 'https://short.example/final2' }, toSaved.deps)
   assert.equal(preview.url, 'https://blog.example.com/final-target?utm_source=x')
   assert.equal((await ws.captureWebSource({ url: 'https://short.example/final2', previewId: preview.previewId }, toSaved.deps)).source.id, finalId)
   assert.equal(rowCount(webSources), before + 1)
@@ -424,7 +424,7 @@ await test('URL credentials never reach web_sources.url or preview.url', async (
   assert.equal(db.select().from(webSources).where(eq(webSources.id, pasted.body.source.id)).get()?.url, 'https://blog.example.com/creds')
 
   const fetcher = redirectingFetcher('https://user:secret@blog.example.com/creds-fetched')
-  const preview = await ws.previewWebSource('https://user:secret@blog.example.com/creds-fetched', fetcher.deps)
+  const preview = await ws.previewWebSource({ url: 'https://user:secret@blog.example.com/creds-fetched' }, fetcher.deps)
   assert.equal(preview.url, 'https://blog.example.com/creds-fetched')
   const saved2 = await ws.captureWebSource({ url: 'https://blog.example.com/creds-fetched', previewId: preview.previewId }, fetcher.deps)
   assert.equal(saved2.source.url, 'https://blog.example.com/creds-fetched')
@@ -471,7 +471,7 @@ await test('POST /web-sources/capture-note saves the Web Source and its Note tog
   assert.equal(await status('POST', '/web-sources/capture-note', { url, previewId: 'gone', text: 'x' }), 409)
   assert.deepEqual(tableCounts(), before, 'a refused request writes nothing')
 
-  const preview = await ws.previewWebSource(url, fakeFetcher().deps)
+  const preview = await ws.previewWebSource({ url }, fakeFetcher().deps)
   const Created = z.object({ source: WebSourceSummary, note: NodeEntry })
   const created = await call(Created, 'POST', '/web-sources/capture-note', {
     url, previewId: preview.previewId, text: 'Paxos needs a majority.', nodeIds: ['cn-a', 'cn-b', 'cn-a'],
@@ -481,4 +481,83 @@ await test('POST /web-sources/capture-note saves the Web Source and its Note tog
   assert.deepEqual(created.body.note.nodeIds, ['cn-a', 'cn-b'])
   assert.equal(created.body.source.noteCount, 1)
   assert.deepEqual(tableCounts(), [before[0] + 1, before[1] + 1, before[2] + 2])
+})
+
+const COURSE_URL = 'https://pages-delivery.nasm.org/s/2/o/2/a/8/p/3'
+const lessonPage = (heading: string, text = 'An invented line about how the joint behaves during a long day at a desk.') =>
+  `<html><head><title>Invented Course</title></head><body><header>CHAPTER 1 | Invented Chapter</header><header>LESSON 4 | Invented Lesson</header>
+<main><h3>${heading}</h3><p>${long(text)}</p></main><nav><a href="2">2</a><a href="3" aria-current="page">3</a></nav></body></html>`
+const readPage = (url: string, html: string, title = '') => call(WebSourcePreview, 'POST', '/web-sources/preview', { url, html, title })
+
+await test('a preview with html reads that html every time, and never serves a pasted link', async () => {
+  ws.clearPreviewCache()
+  const url = 'https://blog.example.com/read-in-chrome'
+  const first = await readPage(url, page('Gossip'))
+  const second = await readPage(url, page('Anti-entropy'))
+  assert.match(first.body.html, /Gossip/)
+  assert.match(second.body.html, /Anti-entropy/)
+  assert.doesNotMatch(second.body.html, /Gossip/)
+  assert.equal(second.body.coursePlace, null)
+
+  const fetcher = fakeFetcher()
+  const pasted = await ws.previewWebSource({ url }, fetcher.deps)
+  assert.deepEqual(fetcher.calls, [url])
+  assert.match(pasted.html, /Paxos/)
+
+  const saved1 = await call(WebSourceCapture, 'POST', '/web-sources', { url, previewId: first.body.previewId })
+  assert.equal(saved1.body.source.captureMethod, 'browser_dom')
+  assert.match(ws.getWebSource(saved1.body.source.id)?.html ?? '', /Gossip/, 'a save takes the read it names, not the latest one')
+  assert.equal(await status('POST', '/web-sources/preview', { url, html: '<html><body></body></html>' }), 422)
+})
+
+await test('a course page is saved under the Course Place the learner corrected', async () => {
+  const preview = (await readPage(COURSE_URL, lessonPage('SHOULDER DYSFUNCTION'))).body
+  const detected: CoursePlace = {
+    course: 'Invented Course',
+    chapter: { number: 1, title: 'Invented Chapter' },
+    lesson: { number: 4, title: 'Invented Lesson' },
+    page: 3,
+    pageTitle: 'Shoulder Dysfunction',
+  }
+  assert.deepEqual(preview.coursePlace, detected)
+  const save = (coursePlace: unknown) => call(WebSourceCapture, 'POST', '/web-sources', { url: COURSE_URL, previewId: preview.previewId, coursePlace })
+
+  const before = rowCount(webSources)
+  assert.equal(await status('POST', '/web-sources', { url: COURSE_URL, previewId: preview.previewId, coursePlace: { course: 7 } }), 400)
+  assert.equal(await status('POST', '/web-sources', { url: COURSE_URL, previewId: preview.previewId, coursePlace: { ...detected, page: -1 } }), 400)
+  assert.equal(rowCount(webSources), before)
+
+  const corrected = { ...detected, chapter: { number: null, title: '  ' }, pageTitle: ' Shoulder Trouble ' }
+  const { source, created } = (await save(corrected)).body
+  assert.equal(created, true)
+  assert.deepEqual(source.coursePlace, { ...detected, chapter: null, pageTitle: 'Shoulder Trouble' })
+  assert.equal(source.title, 'Lesson 4, page 3: Shoulder Trouble')
+  assert.deepEqual((await call(Lookup, 'POST', '/web-sources/lookup', { url: COURSE_URL })).body.source?.coursePlace, source.coursePlace)
+
+  const resaved = (await save(undefined)).body.source
+  assert.equal(resaved.title, 'Lesson 4, page 3: Shoulder Trouble', 'a save without a place keeps the correction')
+  const again = (await save({ ...detected, page: 5 })).body.source
+  assert.deepEqual([again.id, again.title], [source.id, 'Lesson 4, page 5: Shoulder Dysfunction'])
+  assert.ok(listSources().some((s) => s.kind === 'web' && s.webSourceId === source.id && s.title === again.title))
+  const cleared = (await save({ course: '', chapter: null, lesson: null, page: null, pageTitle: '' })).body.source
+  assert.deepEqual([cleared.coursePlace, cleared.title], [null, 'Invented Course'])
+})
+
+await test('a course page with a Note keeps its html, title and Course Place', async () => {
+  const url = COURSE_URL.replace(/3$/, '4')
+  const preview = (await readPage(url, lessonPage('NECK TENSION'))).body
+  assert.ok(preview.coursePlace)
+  const Created = z.object({ source: WebSourceSummary, note: NodeEntry })
+  const coursePlace = { ...preview.coursePlace, page: 4, pageTitle: 'Neck Trouble' }
+  const { source } = (await call(Created, 'POST', '/web-sources/capture-note', { url, previewId: preview.previewId, text: 'Desks stiffen necks.', coursePlace })).body
+  assert.equal(source.title, 'Lesson 4, page 4: Neck Trouble')
+  assert.deepEqual(source.coursePlace, coursePlace)
+  const html = ws.getWebSource(source.id)?.html
+
+  const newer = (await readPage(url, lessonPage('NECK TENSION', 'A rewritten invented line that says something else about the neck.'))).body
+  const frozen = (await call(WebSourceCapture, 'POST', '/web-sources', { url, previewId: newer.previewId, coursePlace: { ...coursePlace, page: 9 } })).body
+  assert.equal(frozen.pageChanged, true)
+  assert.deepEqual([frozen.source.title, frozen.source.coursePlace], [source.title, coursePlace])
+  assert.equal(ws.getWebSource(source.id)?.html, html)
+  assert.equal(await status('POST', '/web-sources/capture-note', { url, previewId: newer.previewId, text: 'x', coursePlace: 'page 4' }), 400)
 })

@@ -66,7 +66,7 @@ for (const [name, parts] of Object.entries(variants)) {
   await test(`a NASM page with ${name} gives its place, its lesson text and its key term`, () => {
     const { article, place, text } = read(parts)
     assert.deepEqual(place, PLACE)
-    assert.equal(article.title, 'Lesson 4, page 3: Shoulder Dysfunction')
+    assert.equal(article.title, COURSE)
     assert.match(text, /trades steadiness for reach/)
     assert.match(text, /Upper back Rear shoulder|Upper backRear shoulder/, 'a short list is lesson text')
     assert.match(text, /RELATED MUSCLES/)

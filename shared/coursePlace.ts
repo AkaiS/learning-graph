@@ -9,6 +9,11 @@ export function coursePlaceTitle({ lesson, page, pageTitle }: CoursePlace): stri
   return [label, name].filter(Boolean).join(': ')
 }
 
+/** The title of a Web Source: its Course Place when that names a part, else the page's own title. */
+export function webSourceTitle(place: CoursePlace | null, pageTitle: string): string {
+  return (place && coursePlaceTitle(place)) || pageTitle
+}
+
 function trimmedUnit(unit: CoursePlace['chapter']): CoursePlace['chapter'] {
   const title = unit?.title.trim() ?? ''
   const number = unit?.number ?? null

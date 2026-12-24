@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { DefuddleClass } from 'defuddle/node'
 import { JSDOM } from 'jsdom'
 import { normalize } from '../shared/articleText.ts'
-import { coursePlaceTitle } from '../shared/coursePlace.ts'
 import type { CoursePlace } from '../shared/types.ts'
 import { readCoursePage } from './courseSites.ts'
 import type { KeyTerm } from './keyTerms.ts'
@@ -34,10 +33,9 @@ export function extractBrowserPage(pageHtml: string, pageUrl: string, tabTitle =
   if (!normalize(new JSDOM(html).window.document.body.textContent ?? '')) {
     throw new NoArticleError('No readable article was found on this page')
   }
-  const title = normalize(parsed.title) || pageTitle || new URL(pageUrl).hostname
   return {
     article: {
-      title: (course && coursePlaceTitle(course.place)) || title,
+      title: normalize(parsed.title) || pageTitle || new URL(pageUrl).hostname,
       siteName: normalize(parsed.site) || null,
       byline: normalize(parsed.author) || null,
       html,
