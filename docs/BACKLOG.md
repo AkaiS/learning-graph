@@ -114,3 +114,12 @@ Lightweight index of open learning-design threads and planned work. Detailed des
   - Make Source Claims, Note Judgment, Understanding Check, prerequisites, and Domains/Series read every Bound Source (`server/sourceClaims.ts`, `judge.ts`, `prerequisite.ts`, `domains.ts`, `challenge.ts`, `practice.ts`, `answer.ts`).
   - Retire `nodes.article_title` and the primary. Until then `server/conceptSources.ts` is the only module that writes the column.
   - Each step that changes what a model reads needs its eval suite run first.
+
+## 15. Formulas and Tables in the `pdfjs` Parser
+- [ ] Triaged
+- **Status:** Open
+- **Why:** `pdfjs` reads two-column prose well (30 of 32 quotes, [EVAL.md](../evals/pdf-parsing/EVAL.md)), so the gate now keeps PDFs with math on up to 70% of their pages on `pdfjs`. A PDF's text layer holds positioned characters, not formulas or table cells. `pdfjs` therefore writes a formula as loose symbols, without fractions, superscripts or LaTeX, and a table as lines of text, without rows or columns. MinerU recovers both, but takes about 5 minutes for the ten eval papers where `pdfjs` takes about 1 second.
+- **Summary:**
+  - Add table and display-equation cases to the `eval:pdf` Golden Set first (a new `pdf-v2`). `pdf-v1` holds only prose, so it cannot show the problem or a fix.
+  - Decide between rebuilding tables and formulas from character positions in `server/pdf/pdfjsParser.ts` and sending only the pages that have them to MinerU. The gate routes whole PDFs today.
+  - Until then, keep loose formula symbols and figure labels from breaking up the paragraph around them. Figure labels are why one ResNet quote is missed.
