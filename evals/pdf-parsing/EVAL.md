@@ -18,7 +18,7 @@ The set covers prose only. No quote comes from a table or a display equation, so
 
 The report also gives the gate route and reasons, paragraphs, characters, 60k-character page ranges, warnings and milliseconds.
 
-Pass mark on `pdf-v1`: `pdfjs` finds at least 30 of 32 quotes, and no PDF fails to parse.
+Pass mark on `pdf-v1`: `pdfjs` finds at least 31 of 32 quotes, and no PDF fails to parse.
 
 ## Commands
 
@@ -43,19 +43,19 @@ Every run writes `last-report.json`, which git ignores. `experiments.jsonl` is t
 | Run | Parser | Quotes | Failed PDFs | Total time, 10 PDFs |
 |---|---|---:|---:|---:|
 | `pdfjs-before-columns` | `pdfjs` 1.0.1 | 15/32 | 0 | 1.2 s |
-| `pdfjs-1.1.0-columns-indent-gate` | **`pdfjs` 1.1.0 (champion)** | **30/32** | 0 | 1.3 s |
+| `pdfjs-1.1.0-columns-indent-gate` | `pdfjs` 1.1.0 | 30/32 | 0 | 1.3 s |
+| `pdfjs-1.2.0-usual-gutter` | **`pdfjs` 1.2.0 (champion)** | **31/32** | 0 | 1.1 s |
 | `pdfjs-1.1.0-columns-indent-gate` | MinerU 4.4.6 | 29/32 | 0 | 276 s |
 
-With the gate choosing the parser for each PDF, the score is also 30/32. MinerU's three misses are small differences in the text, such as "multi-ple".
+With the gate choosing the parser for each PDF, the score is also 31/32, combining the `pdfjs` 1.2.0 run with the logged MinerU run. MinerU's three misses are small differences in the text, such as "multi-ple".
 
 **Hypothesis for `pdfjs` 1.1.0.** Version 1.0.1 read across the page, so it joined each left-column line to the right-column line beside it, and it made every line of an indented abstract its own paragraph. Cutting pages at the gutter and comparing each indent with the line above should recover the missed quotes without OCR. It recovered 15 of 17.
 
-### Quotes `pdfjs` 1.1.0 misses
+**Hypothesis for `pdfjs` 1.2.0.** Version 1.1.0 did not cut a two-column page where a large figure leaves few rows of text (LIGO page 2, ResNet page 4). When at least half of a paper's pages have a gutter, cutting such a page at the paper's usual gutter should fix both. It put both pages in reading order. The LIGO quote also needed a second fix: a column's margin came out as 0 on a page whose caption has more lines than its text, so a paragraph was not joined across the two columns. No paper without a column layout changed.
 
-- ResNet, "But experiments show that our current solvers...": the paragraph crosses into a column that opens with a figure, and the figure's labels come between its two halves.
-- LIGO, "On September 14, 2015 at 09:50:45 UTC...": page 2 is not split, so left and right lines are mixed. A full-width figure and caption leave only five wide rows of text in the left column, and `splitColumns` needs six.
+### The quote `pdfjs` 1.2.0 misses
 
-ResNet page 4 is not split either, because a tall figure fills its left column. It keeps its `multi_column_suspected` warning. LIGO page 2 gets no warning. Both papers have a gutter on most other pages, so reusing that gutter on such pages is the next thing to try.
+ResNet, "But experiments show that our current solvers...": the paragraph crosses into a column that opens with a figure, and the figure's labels come between its two halves.
 
 ## Gate calibration
 
