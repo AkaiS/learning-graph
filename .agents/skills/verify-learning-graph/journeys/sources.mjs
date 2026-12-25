@@ -23,14 +23,9 @@ for (const { feature, phone, first, second, page: options } of LAYOUTS) {
     await page.locator('article h1', { hasText: title }).waitFor({ timeout: 20000 })
   }
   const saveSource = async () => {
-    if (phone) {
-      await button('Save source').click()
-      await page.getByRole('status').filter({ hasText: 'Saved to Sources' }).waitFor()
-      await button('Add note').waitFor()
-    } else {
-      await button('Save to Sources').click()
-      await button('Saved to Sources').waitFor()
-    }
+    await button('Save to Sources').click()
+    if (phone) { await page.getByRole('status').filter({ hasText: 'Saved to Sources' }).waitFor() }
+    else { await button('Saved to Sources').waitFor() }
   }
   const bindTo = async (term) => {
     if (phone) {

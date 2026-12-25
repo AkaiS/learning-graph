@@ -1,5 +1,5 @@
 // The reader names where an article is saved: before the save, after it, and in the panel that changes it.
-// Desktop first, then phone, then the panel with 400 concepts.
+// Desktop first, then phone, then a graph or a Sources list that is slow or fails, then the panel with 400 concepts.
 // Launch with ANTHROPIC_BASE_URL=http://127.0.0.1:9 so the Source Claim prefetches reach no model.
 import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
@@ -7,6 +7,8 @@ import { graph } from '../scripts/graph.mjs'
 const run = loadRun(process.argv[2])
 const ACTIVE = 'Electromagnetism'
 const OTHER = 'Vector calculus'
+const LOADING = 'Loading where this article is saved'
+const FAILED = 'Could not load where this article is saved'
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
 
 async function journey(feature, options, drive) {
@@ -55,6 +57,32 @@ function helpers(s) {
       const got = await h.stored(title)
       expect(JSON.stringify(got) === JSON.stringify(wanted), `"${title}" is stored as ${JSON.stringify(wanted)} (got ${JSON.stringify(got)})`)
       s.step(`API: "${title}" ${JSON.stringify(got)}`)
+    },
+    // On a phone the bookmark in the top bar and the line under the title can have the same name.
+    bookmark: (name) => page.locator('button:not(article button)').and(button(name)),
+    line: (name) => page.locator('article').getByRole('button', { name, exact: true }),
+    async expectNoSave() {
+      const offers = await page.getByRole('button', { name: /^(Saves? to|Saved to|Choose where to save|New concept)/ }).count()
+      expect(offers === 0, 'no control names a place or offers a save')
+    },
+    // Answers GET requests to an API path with a 500 until the returned function runs.
+    async failGet(path) {
+      const url = `**/api/${path}`
+      const handler = (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { error: `Qzxv ${path} failed` } }) : route.continue())
+      await page.route(url, handler)
+      return () => page.unroute(url, handler)
+    },
+    // Holds GET requests to an API path until the returned function runs.
+    async holdGet(path) {
+      const url = `**/api/${path}`
+      let release
+      const released = new Promise((done) => { release = done })
+      const handler = async (route) => {
+        if (route.request().method() === 'GET') { await released }
+        await route.continue()
+      }
+      await page.route(url, handler)
+      return release
     },
     nodeCount: async () => (await s.api('/graph')).nodes.length,
   }
@@ -225,15 +253,20 @@ await journey('save-destination-desktop', { viewport: { width: 1512, height: 900
 
 await journey('save-destination-phone', PHONE, async (s, h) => {
   const { page, step } = s
-  const { button, panel } = h
+  const { button, panel, bookmark, line } = h
   const TITLE = 'Laplace operator'
+  const toast = page.getByRole('status').filter({ hasText: 'Saved to' })
 
   step('1. the line under the title names the place, and its button opens the panel')
   await h.openArticle(TITLE)
-  const line = button('Saves to Sources. Choose where to save')
-  await line.waitFor()
-  await s.capture('line-unsaved')
-  await line.tap()
+  const unsavedLine = line('Saves to Sources. Choose where to save')
+  await unsavedLine.waitFor()
+  const target = await bookmark('Save to Sources').boundingBox()
+  expect(target.height >= 44, `the bookmark is 44px tall (${target.height})`)
+  const search = await page.getByRole('combobox', { name: 'Search Wikipedia' }).boundingBox()
+  step(`search field ${Math.round(search.width)}px, bookmark ${target.width}px`)
+  await s.capture('phone-unsaved')
+  await unsavedLine.tap()
   await panel.waitFor()
   await page.waitForTimeout(300)
   const box = await panel.boundingBox()
@@ -248,27 +281,37 @@ await journey('save-destination-phone', PHONE, async (s, h) => {
   await page.keyboard.press('Escape')
   await h.focused('Saves to Sources. Choose where to save')
 
-  step('2. the pill saves to the same place, and the toast names it')
-  await button('Save source').tap()
-  await page.getByRole('status').filter({ hasText: 'Saved to Sources' }).waitFor()
-  await button('Add note').waitFor()
-  await button('Saved to Sources').waitFor()
-  await s.capture('saved-to-sources')
+  step('2. the bookmark saves to the same place in one tap, and the toast names it')
+  await bookmark('Save to Sources').tap()
+  await toast.filter({ hasText: 'Saved to Sources' }).waitFor()
+  await bookmark('Saved to Sources').waitFor()
+  await line('Saved to Sources').waitFor()
+  expect((await panel.count()) === 0, 'the save opens no panel')
+  await s.capture('phone-saved')
   await h.expectStored(TITLE, [])
 
-  step(`3. a new concept in "${OTHER}" from the panel`)
-  await button('Saved to Sources').tap()
+  step('3. the note composer ends the toast: it does not come back')
+  await button('Add note').tap()
+  await toast.waitFor({ state: 'detached' })
+  await button('Hide note composer').tap()
+  await button('Add note').waitFor()
+  await page.waitForTimeout(500)
+  expect((await toast.count()) === 0, 'the toast stays away after the composer closes')
+
+  step(`4. on a saved article the bookmark opens the panel: a new concept in "${OTHER}"`)
+  await bookmark('Saved to Sources').tap()
   await panel.getByRole('combobox', { name: 'Domain for the new concept' }).selectOption({ label: OTHER })
-  await s.capture('panel-saved')
+  await page.waitForTimeout(300)
+  await s.capture('phone-panel-from-bookmark')
   await panel.getByRole('button', { name: `New concept “${TITLE}”` }).tap()
-  await button(`Saved to ${TITLE} (${OTHER})`).waitFor()
+  await bookmark(`Saved to ${TITLE} (${OTHER})`).waitFor()
   await page.getByRole('status').filter({ hasText: 'Added to' }).waitFor()
   await page.getByText(`in ${OTHER}`, { exact: true }).waitFor()
   await s.capture('saved-to-concept')
   await h.expectStored(TITLE, [domainOnly(TITLE, OTHER)])
 
-  step('4. bind a second concept, then Show in graph opens it on the Graph screen')
-  await button(`Saved to ${TITLE} (${OTHER})`).tap()
+  step('5. bind a second concept, then Show in graph opens it on the Graph screen')
+  await line(`Saved to ${TITLE} (${OTHER})`).tap()
   await h.concept('Curl').tap()
   await panel.getByRole('button', { name: 'Show in graph: Curl' }).waitFor()
   await s.capture('panel-two-concepts')
@@ -279,6 +322,134 @@ await journey('save-destination-phone', PHONE, async (s, h) => {
   await page.getByRole('heading', { name: TITLE }).filter({ visible: true }).first().waitFor()
   await graph(page).settle()
   await s.capture('shown-in-graph')
+
+  step('6. another article and another screen end the toast too')
+  await h.openArticle('Curl (mathematics)')
+  await bookmark('Save to Sources').tap()
+  await toast.waitFor()
+  await page.locator('article a[href^="./"]').first().tap()
+  await page.locator('article h1', { hasNotText: 'Curl (mathematics)' }).waitFor({ timeout: 20000 })
+  await page.goBack()
+  await page.locator('article h1', { hasText: 'Curl (mathematics)' }).waitFor({ timeout: 20000 })
+  await bookmark('Saved to Sources').waitFor()
+  await page.waitForTimeout(500)
+  expect((await toast.count()) === 0, 'the toast stays away after Back to its article')
+  await h.openArticle('Potential energy')
+  await bookmark('Save to Sources').tap()
+  await toast.waitFor()
+  const screens = page.getByRole('navigation', { name: 'Screens' })
+  await screens.getByRole('button', { name: 'Graph' }).tap()
+  await page.waitForFunction(() => location.hash === '#graph')
+  await screens.getByRole('button', { name: 'Read' }).tap()
+  await page.waitForFunction(() => location.hash === '#read')
+  await page.waitForTimeout(500)
+  expect((await toast.count()) === 0, 'the toast stays away after Graph and back')
+
+  step('7. a note on an article that is not saved makes its concept and saves the article to it')
+  await h.openArticle('Kinetic energy')
+  await bookmark('Save to Sources').waitFor()
+  await button('Add note').tap()
+  await page.getByPlaceholder('Write what you understand about Kinetic energy').fill('Qzxv note on an unsaved article')
+  await s.capture('note-on-unsaved')
+  await button('Create node and save note').tap()
+  await page.waitForFunction(() => !document.querySelector('textarea'))
+  await page.waitForTimeout(500)
+  const [bound] = await h.stored('Kinetic energy')
+  expect(bound?.term === 'Kinetic energy', 'the article is bound to its new concept')
+  const place = `Saved to ${bound.term} (${bound.domains.join(', ')})`
+  await bookmark(place).waitFor()
+  await line(place).waitFor()
+})
+
+await journey('save-destination-not-loaded-desktop', { viewport: { width: 1512, height: 900 } }, async (s, h) => {
+  const { page, step } = s
+  const { button, panel } = h
+  const retry = page.locator('[role="alert"]').getByRole('button', { name: 'Retry' })
+
+  step('1. a slow graph: the control is disabled and names no place, then names the concept')
+  const releaseGraph = await h.holdGet('graph')
+  await h.openArticle('Magnetic flux')
+  await button(LOADING).waitFor()
+  expect(await button(LOADING).isDisabled(), 'the control is disabled')
+  await h.expectNoSave()
+  await s.capture('desktop-loading')
+  releaseGraph()
+  await button(`Saved to Magnetic flux (${ACTIVE})`).waitFor()
+
+  step('2. a graph that fails: no save, and Retry loads it')
+  const healGraph = await h.failGet('graph')
+  await page.reload()
+  await page.getByText(FAILED).waitFor()
+  await h.expectNoSave()
+  await healGraph()
+  await retry.click()
+  await button(`Saved to Magnetic flux (${ACTIVE})`).waitFor()
+
+  step('3. the save is stored and the list then fails: no place, and Retry shows the save')
+  await h.openArticle('Stokes\' theorem')
+  await button('Save to Sources').waitFor()
+  const healList = await h.failGet('sources')
+  await button('Save to Sources').click()
+  await page.getByText(FAILED).waitFor()
+  await h.expectNoSave()
+  await h.expectStored('Stokes\' theorem', [])
+  await s.capture('desktop-failed')
+  const bar = page.getByRole('combobox', { name: 'Search Wikipedia' }).locator('xpath=ancestor::*[contains(@class,"@container")][1]')
+  await page.setViewportSize({ width: Math.round(1512 * (480 / (await bar.boundingBox()).width)), height: 900 })
+  await page.waitForTimeout(300)
+  const width = async (el) => Math.round((await el.boundingBox()).width)
+  step(`bar ${await width(bar)}px, title field ${await width(page.getByRole('combobox', { name: 'Search Wikipedia' }))}px, failed`)
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth), 'the narrow bar does not overflow')
+  await s.capture('narrow-failed')
+  await page.setViewportSize({ width: 1512, height: 900 })
+  await healList()
+  await retry.click()
+  await button('Saved to Sources').waitFor()
+
+  step('4. the list fails after a bind: the open panel shows no binding, and its Retry shows the new one')
+  await button('Saved to Sources').click()
+  const failAgain = await h.failGet('sources')
+  await h.concept('Curl').click()
+  await panel.getByText(FAILED).waitFor()
+  await h.expectNoSave()
+  expect((await panel.getByRole('listitem').count()) === 0, 'the panel lists no concept')
+  await s.capture('desktop-panel-failed')
+  await failAgain()
+  await panel.getByRole('button', { name: 'Retry' }).click()
+  await panel.getByRole('button', { name: 'Show in graph: Curl' }).waitFor()
+  await h.expectStored('Stokes\' theorem', [domainOnly('Curl', OTHER)])
+})
+
+await journey('save-destination-not-loaded-phone', PHONE, async (s, h) => {
+  const { page, step } = s
+  const { panel, bookmark, line } = h
+
+  step('1. a slow Sources list: the bookmark is a disabled spinner, then saves')
+  const releaseList = await h.holdGet('sources')
+  await h.openArticle('Work (physics)')
+  await bookmark(LOADING).waitFor()
+  expect((await bookmark(LOADING).isDisabled()) && (await line(LOADING).isDisabled()), 'the bookmark and the line are disabled')
+  await h.expectNoSave()
+  await s.capture('phone-loading')
+  releaseList()
+  await bookmark('Save to Sources').waitFor()
+
+  step('2. a Sources list that fails: the bookmark saves nothing and opens Retry')
+  const healList = await h.failGet('sources')
+  await page.reload()
+  // Once the graph has loaded, the app asks for the list a second time.
+  await page.waitForLoadState('networkidle')
+  await bookmark(FAILED).waitFor()
+  await h.expectNoSave()
+  await s.capture('phone-failed')
+  await bookmark(FAILED).tap()
+  await panel.getByText(FAILED).waitFor()
+  await page.waitForTimeout(300)
+  await s.capture('phone-failed-panel')
+  await h.expectStored('Work (physics)', null)
+  await healList()
+  await panel.getByRole('button', { name: 'Retry' }).tap()
+  await bookmark('Save to Sources').waitFor()
 })
 
 await journey('save-destination-many', { viewport: { width: 1512, height: 900 } }, async (s, h) => {

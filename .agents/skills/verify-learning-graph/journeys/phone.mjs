@@ -71,8 +71,8 @@ try {
   await page.locator('article h1', { hasText: ARTICLE }).waitFor({ timeout: 15000 })
   await checkScreen('reader', 'reader-article')
 
-  step('tap the Save source pill in the Domain drawer, then New concept in the toast')
-  await page.getByRole('button', { name: 'Save source' }).tap()
+  step('tap the bookmark in the top bar, then New concept in the toast')
+  await page.getByRole('button', { name: 'Save to Sources', exact: true }).tap()
   await page.getByRole('status').getByRole('button', { name: 'New concept' }).tap()
   await page.getByRole('status').filter({ hasText: 'Added to' }).waitFor()
   await page.getByRole('button', { name: 'Add note' }).waitFor()
