@@ -151,6 +151,7 @@ async function openPreviewAndSave() {
   await requests[0].respondJson({ source: null })
   await requests[1].respondJson({
     previewId: 'p1', url, title: 'Page A', siteName: null, byline: null, html: '<p>Page A text</p>', fetchedAt: '2026-01-01T00:00:00Z',
+    coursePlace: null,
   })
   await clickSave()
   assert.equal(requests.length, 3)

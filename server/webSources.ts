@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, inArray, or } from 'drizzle-orm'
+import { trimmedCoursePlace, webSourceTitle } from '../shared/coursePlace.ts'
 import type {
   Article,
+  CoursePlace,
   MatchingArticle,
   SourcePassage,
   VerifiedPassage,
@@ -14,6 +17,7 @@ import { extractWikipediaTitle, normalizeUrl, toSafeWebUrl } from '../shared/web
 import type { SafeWebUrl } from '../shared/webUrl.ts'
 import { displayTitle } from './articleLinks.ts'
 import { articleParagraphs } from './articleText.ts'
+import { extractBrowserPage } from './browserCapture.ts'
 import { saveWebSourceRow } from './conceptSources.ts'
 import { db } from './db.ts'
 import { deleteJudgments, latestJudgment, linkedNodeIds, nodeNotes } from './entries.ts'
@@ -119,6 +123,7 @@ function toSummaries(rows: Array<Omit<WebSourceRow, 'html'>>): Array<WebSourceSu
       unlinkedNoteCount: s?.unlinkedNoteCount ?? 0,
       linkedNodeIds: s?.linkedNodeIds ?? [],
       pdfMeta: r.pdfMeta ?? null,
+      coursePlace: r.coursePlace,
     }
   })
 }
@@ -135,6 +140,7 @@ export const summaryColumns = {
   capturedAt: webSources.capturedAt,
   pdfHash: webSources.pdfHash,
   pdfMeta: webSources.pdfMeta,
+  coursePlace: webSources.coursePlace,
 }
 
 export function summaryOf(row: Omit<WebSourceRow, 'html'>): WebSourceSummary {
@@ -149,6 +155,8 @@ interface CachedPreview {
   finalUrlKey: string
   url: SafeWebUrl
   article: WebArticle
+  coursePlace: CoursePlace | null
+  method: 'server_fetch' | 'browser_dom'
   fetchedAt: string
   expiresAt: number
 }
@@ -194,27 +202,49 @@ async function fetchArticle(url: string, deps: WebSourceDeps): Promise<FetchedAr
   return { urlKey, url: toSafeWebUrl(page.url), article: extractWebArticle(page.html, page.url) }
 }
 
-export async function previewWebSource(url: string, deps: WebSourceDeps = defaultDeps): Promise<WebSourcePreview> {
-  const requestedUrlKey = urlKeyOf(url)
-  const hit = cachedPreview((p) => p.requestedUrlKey === requestedUrlKey || p.finalUrlKey === requestedUrlKey)
-  const preview =
-    hit ??
-    (await (async () => {
-      const fetched = await fetchArticle(url, deps)
-      const p: CachedPreview = {
-        previewId: randomUUID(),
-        requestedUrlKey,
-        finalUrlKey: fetched.urlKey,
-        url: fetched.url,
-        article: fetched.article,
-        fetchedAt: new Date().toISOString(),
-        expiresAt: Date.now() + PREVIEW_TTL_MS,
-      }
-      rememberPreview(p)
-      return p
-    })())
-  const { title, siteName, byline, html } = preview.article
-  return { previewId: preview.previewId, url: preview.url, title, siteName, byline, html, fetchedAt: preview.fetchedAt }
+function newPreview(preview: Omit<CachedPreview, 'previewId' | 'fetchedAt' | 'expiresAt'>): CachedPreview {
+  const p: CachedPreview = {
+    ...preview,
+    previewId: randomUUID(),
+    fetchedAt: new Date().toISOString(),
+    expiresAt: Date.now() + PREVIEW_TTL_MS,
+  }
+  rememberPreview(p)
+  return p
+}
+
+async function fetchedPreview(url: string, requestedUrlKey: string, deps: WebSourceDeps): Promise<CachedPreview> {
+  const hit = cachedPreview(
+    (p) => p.method === 'server_fetch' && (p.requestedUrlKey === requestedUrlKey || p.finalUrlKey === requestedUrlKey),
+  )
+  if (hit) { return hit }
+  const { urlKey: finalUrlKey, url: finalUrl, article } = await fetchArticle(url, deps)
+  return newPreview({ requestedUrlKey, finalUrlKey, url: finalUrl, article, coursePlace: null, method: 'server_fetch' })
+}
+
+export interface PreviewInput {
+  url: string
+  /** The page as the learner's browser shows it. The server then fetches nothing. */
+  html?: string
+  title?: string
+}
+
+export async function previewWebSource({ url, html, title }: PreviewInput, deps: WebSourceDeps = defaultDeps): Promise<WebSourcePreview> {
+  const urlKey = urlKeyOf(url)
+  const preview = html
+    ? newPreview({ requestedUrlKey: urlKey, finalUrlKey: urlKey, url: toSafeWebUrl(url), ...extractBrowserPage(html, url, title), method: 'browser_dom' })
+    : await fetchedPreview(url, urlKey, deps)
+  const { article, coursePlace } = preview
+  return {
+    previewId: preview.previewId,
+    url: preview.url,
+    title: article.title,
+    siteName: article.siteName,
+    byline: article.byline,
+    html: article.html,
+    fetchedAt: preview.fetchedAt,
+    coursePlace,
+  }
 }
 
 export function lookupWebSource(url: string): WebSourceSummary | null {
@@ -227,6 +257,8 @@ export interface CaptureInput {
   html?: string
   title?: string
   previewId?: string
+  /** The Course Place as the learner corrected it. */
+  coursePlace?: CoursePlace
 }
 
 type SummaryRow = Omit<WebSourceRow, 'html'>
@@ -234,7 +266,9 @@ type SummaryRow = Omit<WebSourceRow, 'html'>
 interface CapturePlan {
   urlKey: string
   url: SafeWebUrl
-  captured: { article: WebArticle; method: WebCaptureMethod } | null
+  captured: { article: WebArticle; method: WebCaptureMethod; coursePlace: CoursePlace | null } | null
+  /** Null when the learner cleared every part, undefined when they sent none. */
+  correctedPlace: CoursePlace | null | undefined
 }
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -244,49 +278,62 @@ const savedSource = (urlKey: string, conn: Pick<typeof db, 'select'> = db): Summ
 
 async function planCapture(input: CaptureInput, deps: WebSourceDeps): Promise<CapturePlan> {
   const requestedUrlKey = urlKeyOf(input.url)
+  const correctedPlace = input.coursePlace && trimmedCoursePlace(input.coursePlace)
   if (input.html) {
     const url = toSafeWebUrl(input.url)
-    return { urlKey: requestedUrlKey, url, captured: { article: extractWebArticle(input.html, url, input.title), method: 'browser_dom' } }
+    const page = extractBrowserPage(input.html, url, input.title)
+    return { urlKey: requestedUrlKey, url, captured: { ...page, method: 'browser_dom' }, correctedPlace }
   }
   if (input.previewId) {
     const preview = cachedPreview(
       (p) => p.previewId === input.previewId && (p.requestedUrlKey === requestedUrlKey || p.finalUrlKey === requestedUrlKey),
     )
     if (!preview) { throw new WebSourceConflictError('Preview expired. Reload the page before saving.') }
-    return { urlKey: preview.finalUrlKey, url: preview.url, captured: { article: preview.article, method: 'server_fetch' } }
+    return { urlKey: preview.finalUrlKey, url: preview.url, captured: preview, correctedPlace }
   }
-  if (savedSource(requestedUrlKey)) { return { urlKey: requestedUrlKey, url: toSafeWebUrl(input.url), captured: null } }
+  if (savedSource(requestedUrlKey)) { return { urlKey: requestedUrlKey, url: toSafeWebUrl(input.url), captured: null, correctedPlace } }
   const fetched = await fetchArticle(input.url, deps)
-  return { urlKey: fetched.urlKey, url: fetched.url, captured: { article: fetched.article, method: 'server_fetch' } }
+  return {
+    urlKey: fetched.urlKey,
+    url: fetched.url,
+    captured: { article: fetched.article, method: 'server_fetch', coursePlace: null },
+    correctedPlace,
+  }
 }
 
-function commitCapture(tx: DbTx, { urlKey, url, captured }: CapturePlan): WebSourceCapture {
+function commitCapture(tx: DbTx, { urlKey, url, captured, correctedPlace }: CapturePlan): WebSourceCapture {
   const existing = savedSource(urlKey, tx)
   if (existing) {
     const pageChanged = !!captured && captured.article.contentHash !== existing.contentHash
+    const coursePlace = correctedPlace === undefined ? (existing.coursePlace ?? captured?.coursePlace ?? null) : correctedPlace
     const hasNotes = !!tx.select({ id: notes.id }).from(notes).where(eq(notes.webSourceId, existing.id)).get()
-    if (captured && pageChanged && !hasNotes) {
-      const row = tx
-        .update(webSources)
-        .set({ ...articleColumns(captured.article), captureMethod: captured.method, capturedAt: new Date().toISOString() })
-        .where(eq(webSources.id, existing.id))
-        .returning(summaryColumns)
-        .get()
-      saveWebSourceRow(tx, row)
-      return { source: summaryOf(row), created: false, pageChanged }
+    if (hasNotes || (!pageChanged && isDeepStrictEqual(coursePlace, existing.coursePlace))) {
+      return { source: summaryOf(existing), created: false, pageChanged }
     }
-    return { source: summaryOf(existing), created: false, pageChanged }
+    const row = tx
+      .update(webSources)
+      .set({
+        ...(captured && pageChanged && articleColumns(captured)),
+        coursePlace,
+        title: webSourceTitle(coursePlace, captured?.article.title ?? existing.title),
+      })
+      .where(eq(webSources.id, existing.id))
+      .returning(summaryColumns)
+      .get()
+    saveWebSourceRow(tx, row)
+    return { source: summaryOf(row), created: false, pageChanged }
   }
   if (!captured) { throw new Error('Nothing to capture') }
+  const coursePlace = correctedPlace === undefined ? captured.coursePlace : correctedPlace
   const row = tx
     .insert(webSources)
     .values({
       id: randomUUID(),
       urlKey,
       url,
-      ...articleColumns(captured.article),
-      captureMethod: captured.method,
-      capturedAt: new Date().toISOString(),
+      ...articleColumns(captured),
+      coursePlace,
+      title: webSourceTitle(coursePlace, captured.article.title),
     })
     .returning(summaryColumns)
     .get()
@@ -297,7 +344,7 @@ function commitCapture(tx: DbTx, { urlKey, url, captured }: CapturePlan): WebSou
 /**
  * Saves a Web Source, or returns the one already saved for this URL, and brings its block index
  * up to date. A Web Source with Notes keeps its html forever, because Source Passages point into
- * it by paragraph id.
+ * it by paragraph id. A new capture leaves its title and Course Place too: only `setCoursePlace` changes them.
  */
 export async function captureWebSource(input: CaptureInput, deps: WebSourceDeps = defaultDeps): Promise<WebSourceCapture> {
   const plan = await planCapture(input, deps)
@@ -306,9 +353,28 @@ export async function captureWebSource(input: CaptureInput, deps: WebSourceDeps 
   return capture
 }
 
+/** Corrects where a saved page sits in its course, and its title with it. Its html, and so its Notes' Source Passages, stay as they are. */
+export function setCoursePlace(id: string, corrected: CoursePlace): WebSourceSummary {
+  const coursePlace = trimmedCoursePlace(corrected)
+  if (!coursePlace) { throw new WebSourceInputError('Fill in at least one course detail') }
+  return db.transaction((tx) => {
+    const existing = tx.select({ title: webSources.title }).from(webSources).where(eq(webSources.id, id)).get()
+    if (!existing) { throw new WebSourceNotFoundError('Web source not found') }
+    const row = tx
+      .update(webSources)
+      .set({ coursePlace, title: webSourceTitle(coursePlace, existing.title) })
+      .where(eq(webSources.id, id))
+      .returning(summaryColumns)
+      .get()
+    saveWebSourceRow(tx, row)
+    return summaryOf(row)
+  })
+}
+
 export interface CaptureNoteInput {
   url: string
   previewId?: string
+  coursePlace?: CoursePlace
   text: string
   nodeIds: Array<string>
   /** Where the learner was reading, as POST /notes takes it. */
@@ -336,7 +402,7 @@ export async function captureWebSourceNote(
   if (!text) { throw new WebSourceInputError('text is required') }
   const nodeIds = [...new Set(input.nodeIds)]
   assertNodesExist(nodeIds)
-  const plan = await planCapture({ url: input.url, previewId: input.previewId }, deps)
+  const plan = await planCapture({ url: input.url, previewId: input.previewId, coursePlace: input.coursePlace }, deps)
   const { sourceSectionId = null, sourcePage = null, readingBlockId = null } = input
   const saved = db.transaction((tx) => {
     assertNodesExist(nodeIds)
@@ -365,8 +431,8 @@ const sectionOf = (tx: DbTx, webSourceId: string, sectionId: number) =>
     .where(and(eq(sourceSections.id, sectionId), eq(sourceDocs.webSourceId, webSourceId)))
     .get()
 
-function articleColumns(a: WebArticle) {
-  return { title: a.title, siteName: a.siteName, byline: a.byline, html: a.html, contentHash: a.contentHash }
+function articleColumns({ article: a, method }: { article: WebArticle; method: WebCaptureMethod }) {
+  return { siteName: a.siteName, byline: a.byline, html: a.html, contentHash: a.contentHash, captureMethod: method, capturedAt: new Date().toISOString() }
 }
 
 export function listWebSources(q?: string): Array<WebSourceSummary> {

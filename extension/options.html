@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Learning Graph options</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 24px; max-width: 32rem; color-scheme: light dark; }
+      label { display: block; font-weight: 600; margin-bottom: 6px; }
+      input { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; }
+      button { margin-top: 10px; padding: 6px 14px; font: inherit; }
+      p { color: GrayText; }
+    </style>
+  </head>
+  <body>
+    <form>
+      <label for="origin">Learning Graph address</label>
+      <input id="origin" type="url" autocomplete="off" />
+      <p>The side panel loads Learning Graph from here: your local <code>npm run dev</code> (http://127.0.0.1:5173 or http://localhost:5173) or its Tailscale address (https://&lt;machine&gt;.ts.net).</p>
+      <button type="submit">Save</button>
+      <p id="status" role="status"></p>
+    </form>
+    <script type="module" src="./src/options.ts"></script>
+  </body>
+</html>

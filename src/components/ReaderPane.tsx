@@ -10,6 +10,7 @@ import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
 import { useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
+import { useWebSourceRef } from '@/hooks/useWebSourceRef'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -114,6 +115,7 @@ export function ReaderPane({
   const loading = loadingTitle !== null
   const composerOpen = !!mobile?.composerOpen && !!article
   const noteSource = noteSourceOf(source)
+  const savedRef = useWebSourceRef(source?.kind === 'web' ? source.id : null)
   const {
     quickDraft,
     setQuickDraft,
@@ -202,7 +204,7 @@ export function ReaderPane({
           )}
           {article && !loadingTitle && (
             <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
-              <h1 className="mb-1">{article.title}</h1>
+              <h1 className="mb-1">{savedRef?.title ?? article.title}</h1>
               {source && (
                 <ArticleMeta
                   article={article}

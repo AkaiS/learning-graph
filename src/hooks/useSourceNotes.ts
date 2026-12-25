@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
-import type { Judgment, NodeEntry } from '@/api'
+import type { CoursePlace, Judgment, NodeEntry, WebSourceSummary } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
 import { createLatest } from '@/lib/latest'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
@@ -10,6 +10,13 @@ import type { ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../shared/errorMessage'
 
 export type NoteSource = { kind: 'web'; id: string } | { kind: 'unsaved'; key: string; previewUrl: string }
+
+/** A page the server has previewed and not saved. `coursePlace` is the learner's corrected place. */
+export interface PreviewedPage {
+  url: string
+  previewId: string
+  coursePlace?: CoursePlace
+}
 
 export function noteSourceOf(source: ReaderSource | null): NoteSource | null {
   if (source?.kind === 'web') { return { kind: 'web', id: source.id } }
@@ -31,10 +38,35 @@ function shownPreviewId(url: string): string {
 
 /** Saves the previewed page shown at `url` as a Web Source: the edition the learner was reading. */
 export async function savePreview(url: string): Promise<string> {
-  const { source } = await api.captureWebSource({ url, previewId: shownPreviewId(url) })
+  return (await savePage({ url, previewId: shownPreviewId(url) })).id
+}
+
+export async function savePage(page: PreviewedPage): Promise<WebSourceSummary> {
+  const { source } = await api.captureWebSource(page)
   emitNotesChanged()
   emitSourcesChanged()
-  return source.id
+  return source
+}
+
+/** Saves a page with its first Note in one step, then judges the Note. */
+export async function savePageWithNote(
+  page: PreviewedPage,
+  text: string,
+  nodeIds: Array<string>,
+  activeDomainId: string | null,
+  onNotesChanged: () => void,
+  onJudged?: (judgment: Judgment) => void,
+): Promise<{ note: NodeEntry; source: WebSourceSummary }> {
+  const saved = await api.captureNote({ ...page, text, nodeIds, domainId: activeDomainId })
+  emitSourcesChanged()
+  noteSaved(saved.note, onNotesChanged, onJudged)
+  return saved
+}
+
+function noteSaved(note: NodeEntry, onNotesChanged: () => void, onJudged?: (judgment: Judgment) => void) {
+  emitNotesChanged()
+  onNotesChanged()
+  judgeNote(note.id, onNotesChanged, onJudged)
 }
 
 export function judgeNote(noteId: string, onNotesChanged: () => void, onJudged?: (judgment: Judgment) => void) {
@@ -65,27 +97,14 @@ export async function saveSourceNote({
   onNotesChanged: () => void
   onJudged?: (judgment: Judgment) => void
 }): Promise<{ note: NodeEntry; webSourceId: string }> {
-  const { note, webSourceId } = await writeNote(source, text, nodeIds, activeDomainId)
-  emitNotesChanged()
-  if (source.kind === 'unsaved') { emitSourcesChanged() }
-  onNotesChanged()
-  judgeNote(note.id, onNotesChanged, onJudged)
-  return { note, webSourceId }
-}
-
-async function writeNote(
-  source: NoteSource,
-  text: string,
-  nodeIds: Array<string>,
-  domainId: string | null,
-): Promise<{ note: NodeEntry; webSourceId: string }> {
   if (source.kind === 'unsaved') {
-    const url = source.previewUrl
-    const saved = await api.captureNote({ url, previewId: shownPreviewId(url), text, nodeIds, domainId })
+    const page = { url: source.previewUrl, previewId: shownPreviewId(source.previewUrl) }
+    const saved = await savePageWithNote(page, text, nodeIds, activeDomainId, onNotesChanged, onJudged)
     return { note: saved.note, webSourceId: saved.source.id }
   }
   const webSourceId = source.id
-  const note = await api.createNote({ text, webSourceId, readingBlockId: readingBlockId(webSourceId), nodeIds, domainId })
+  const note = await api.createNote({ text, webSourceId, readingBlockId: readingBlockId(webSourceId), nodeIds, domainId: activeDomainId })
+  noteSaved(note, onNotesChanged, onJudged)
   return { note, webSourceId }
 }
 

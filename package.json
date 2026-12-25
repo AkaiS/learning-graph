@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "build": "tsc -b && vite build",
+    "build:extension": "tsc -b && vite build -c vite.extension.config.ts",
     "lint": "oxlint",
     "preview": "vite preview",
     "dev:api": "tsx watch --include 'server/migrations/**' --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./server/instrumentation.ts server/index.ts",
@@ -26,7 +27,7 @@
     "unused": "knip --no-progress --include files,exports,dependencies,unlisted",
     "arch:check": "tsx scripts/arch-check.ts",
     "arch:sample": "tsx scripts/arch-sample.ts",
-    "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts && npm run test:components",
+    "test": "node --test server/*.test.ts src/lib/*.test.ts scripts/*.test.ts extension/src/*.test.ts && npm run test:components",
     "test:components": "tsx --tsconfig tsconfig.test.json --test \"src/**/*.test.tsx\"",
     "test:extraction": "tsx scripts/extraction/compare.ts",
     "typecheck": "tsc -b"
@@ -45,6 +46,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "d3-force": "^3.0.1",
+    "defuddle": "^0.19.13",
     "dompurify": "^3.4.17",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
@@ -65,6 +67,7 @@
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
+    "@types/chrome": "^0.3.10",
     "@types/d3-force": "^3.0.10",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.2",

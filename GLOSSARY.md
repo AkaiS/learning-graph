@@ -76,6 +76,10 @@ _Avoid_: Explanation, answer, entry, comment
 A non-Wikipedia web page the learner saved to read and write Notes on, stored once per normalized URL as a sanitized copy whose paragraphs are numbered so Source Passages keep pointing at the same text. Notes on a Web Source are judged only against that Web Source.
 _Avoid_: Bookmark, link, clipping, external article
 
+**Course Place**:
+Where a course page saved as a Web Source sits in its course: the course, chapter, lesson, page number, and page title. The learner can correct it before or after saving, and the Sources page groups course pages by it.
+_Avoid_: Breadcrumb, location, course path
+
 **PDF Source**:
 A PDF file the learner added to read and write Notes on, stored once per content hash as the original file plus a parsed copy whose blocks keep content-derived IDs across re-parsing, so Source Passages keep pointing at the same text.
 _Avoid_: Document, book, upload, attachment

@@ -31,7 +31,7 @@ If `node -v` still prints an older version after `nvm use`, another `node` comes
 
 Every later command (`launch.sh`, the journeys) must run under that Node: `launch.sh` starts the API and Vite with the `npx` on `PATH`.
 
-This installs `playwright-core@1.65.1` into `.verify-runs/.tools/`. It does not change `package.json`. The journeys drive the installed Google Chrome (`channel: 'chrome'`, headless), so no browser download is needed. The script fails if `/Applications/Google Chrome.app` is missing.
+This installs `playwright-core@1.65.1` into `.verify-runs/.tools/`. It does not change `package.json`. The journeys drive the installed Google Chrome (`channel: 'chrome'`, headless), so no browser download is needed. The script fails if `/Applications/Google Chrome.app` is missing. The exception is `journeys/web-sources-sidepanel.mjs`: Chrome stable ignores `--load-extension`, so it needs Playwright's own Chromium. Install it once with `node .verify-runs/.tools/node_modules/playwright-core/cli.js install chromium`.
 
 ## Launch
 
@@ -154,6 +154,9 @@ ls "$RUN_DIR/evidence"
 | `journeys/web-sources-regressions.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; arranges nodes, a Domain and an edge through the API; judge stubbed; fails on any console error | yes |
 | `journeys/web-sources-phone.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; touch viewport; judge stubbed | yes |
 | `journeys/web-source-save-races.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; holds save responses; desktop and touch viewports; judge stubbed | yes |
+| `scripts/extension.mjs` | imported by journeys: `extensionBrowser(run, dir)` loads `dist-extension/` in Playwright's Chromium and clicks its toolbar button | yes |
+| `scripts/portalFixture.mjs` | imported by journeys: `servePortal(context)` answers every `nasm.org` request with an invented course page | yes |
+| `journeys/web-sources-sidepanel.mjs RUN_DIR` | needs `npm run build:extension`; the built extension in Chrome's real side panel; judge stubbed | yes |
 | `journeys/pdf-upload.mjs RUN_DIR` | needs `PDF_PARSER_URL` on a free local port; starts a stub OCR sidecar there; judge stubbed | yes |
 | `journeys/reading-position.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; uploads a generated PDF; desktop and touch viewports; judge and answer stubbed | yes |
 

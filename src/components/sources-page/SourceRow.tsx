@@ -1,6 +1,7 @@
-import { BookOpenIcon, FileTextIcon, GlobeIcon, Trash2Icon } from 'lucide-react'
+import { BookOpenIcon, FileTextIcon, GlobeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import type { Source, WebSourceSummary } from '@/api'
+import { CoursePlaceEditor } from '@/components/CoursePlaceEditor'
 import { SourceConcepts } from '@/components/SourceConcepts'
 import { Button } from '@/components/ui/button'
 import { useSourceActions } from '@/hooks/useSourceActions'
@@ -26,6 +27,7 @@ function hostOf(url: string): string {
 
 function originOf({ source, web }: SourceListItem): string {
   if (!web) { return KIND_LABELS[source.kind] }
+  if (web.coursePlace) { return web.coursePlace.page === null ? 'Course page' : `Page ${web.coursePlace.page}` }
   return web.pdfMeta ? `PDF · ${pdfPagesLabel(web.pdfMeta)}` : web.siteName || hostOf(web.url)
 }
 
@@ -45,6 +47,7 @@ export function SourceRow({
   const { source, web } = item
   const { open, newConcept } = useSourceActions()
   const [binding, setBinding] = useState(false)
+  const [editing, setEditing] = useState(false)
   const Icon = ICONS[source.kind]
   const noteOnlyIds = (web?.linkedNodeIds ?? []).filter((id) => !source.nodeIds.includes(id))
   const unlinkedOnly = !!web && web.noteCount > 0 && web.linkedNodeIds.length === 0
@@ -87,6 +90,18 @@ export function SourceRow({
             )}
           </div>
         </button>
+        {web?.coursePlace && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setEditing(!editing)}
+            aria-label={`Edit details of ${source.title}`}
+            aria-expanded={editing}
+            className="opacity-60 hover:opacity-100"
+          >
+            <PencilIcon className="size-3.5" />
+          </Button>
+        )}
         {web && (
           <Button
             variant="ghost"
@@ -99,6 +114,11 @@ export function SourceRow({
           </Button>
         )}
       </div>
+      {editing && web?.coursePlace && (
+        <div className="px-3 pt-1 pb-3">
+          <CoursePlaceEditor id={web.id} place={web.coursePlace} onSaved={() => setEditing(false)} onCancel={() => setEditing(false)} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pb-1.5">
         {(source.nodeIds.length > 0 || noteOnlyIds.length > 0) && !binding && (
           <ul className="flex max-w-full flex-wrap gap-1" aria-label="Concepts">
