@@ -17,6 +17,10 @@ function updateShown(nodeId: string, update: EntriesUpdate) {
   shownLists.get(nodeId)?.(update)
 }
 
+/** The list may have loaded after the server stored the entry, and then it already holds it. */
+const withEntry = (list: Array<NodeEntry>, created: NodeEntry) =>
+  list.some((x) => x.id === created.id) ? list : [...list, created]
+
 function triggerCheckNote(
   nodeId: string,
   entryId: string,
@@ -52,7 +56,7 @@ export async function saveQuickNote({
   onJudged?: (judgment: Judgment) => void
 }): Promise<NodeEntry> {
   const created = await api.createEntry('notes', nodeId, text, { domainId: activeDomainId })
-  updateShown(nodeId, (e) => ({ ...e, notes: [...e.notes, created] }))
+  updateShown(nodeId, (e) => ({ ...e, notes: withEntry(e.notes, created) }))
   triggerCheckNote(nodeId, created.id, onNotesChanged, onJudged)
   emitNotesChanged()
   onNotesChanged()
@@ -153,7 +157,7 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
         kind === 'notes' && reading
           ? await api.createNote({ text, ...reading, nodeIds: [nodeId], domainId })
           : await api.createEntry(kind, nodeId, text, { domainId, ...reading })
-      updateShown(nodeId, (e) => ({ ...e, [kind]: [...e[kind], created] }))
+      updateShown(nodeId, (e) => ({ ...e, [kind]: withEntry(e[kind], created) }))
       savedId.current = created.id
       if (kind === 'notes') {
         checkNote(created.id)
