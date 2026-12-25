@@ -116,6 +116,8 @@ export function ConceptPicker({ field, save, domains, activeDomainId, scrollRef,
           Done
         </button>
         <div
+          // Each list starts at its top.
+          key={field.view}
           className="absolute -inset-x-3 top-full overflow-y-auto overscroll-contain rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
           style={{ marginTop: LIST_GAP, maxHeight: Math.max(0, room - LIST_GAP - LIST_MARGIN) }}
           // The input keeps its focus, and the keyboard stays open.

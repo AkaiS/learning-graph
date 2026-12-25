@@ -186,6 +186,7 @@ const bookmark = () => buttons()[buttons().findIndex((b) => nameOf(b) === 'Sourc
 // The line under the title, or null while the field is open.
 const line = () => document.querySelector('article button')
 const field = () => document.querySelector<HTMLInputElement>('[aria-label="Type a concept"]')
+const fieldFocused = () => document.activeElement !== null && document.activeElement === field()
 const rows = () => [...document.querySelectorAll('ul[aria-label="Concepts"] li')].map((li) => {
   const row = li.querySelector('button')
   return `${row?.getAttribute('aria-pressed') === 'true' ? '✓ ' : ''}${row?.textContent}`
@@ -239,7 +240,7 @@ void test('until the sources list has loaded, neither the bookmark nor the line 
   assert.equal(bookmark()?.disabled, true)
   assert.equal(line()?.textContent?.trim(), 'Loading…')
   await click(() => document.querySelector<HTMLButtonElement>('article button'))
-  assert.equal(field(), null)
+  assert.ok(!field())
   finishList()
   await settle()
   await click(named('Save to Sources'))
@@ -273,7 +274,7 @@ void test('the bookmark saves in one tap without a message, then opens the field
   assert.equal(line()?.textContent, 'SavedAdd a concept…')
   assert.equal(document.querySelector('[role="status"]'), null)
   await click(bookmark)
-  assert.equal(document.activeElement, field())
+  assert.ok(fieldFocused())
   assert.deepEqual(calls, ['save Curl'])
 })
 
@@ -301,8 +302,8 @@ void test('when the graph failed, the line and the bookmark only retry', async (
 
 void test('an open field offers no concept once the sources list fails, and Retry brings them back', async () => {
   await openField()
-  await type('Divergence')
-  assert.deepEqual(rows(), ['New “Divergence”'])
+  await type('Zeta')
+  assert.deepEqual(rows(), ['Zeta function', 'New “Zeta”'])
   listFails = true
   await act(async () => emitSourcesChanged())
   await settle()
@@ -312,7 +313,7 @@ void test('an open field offers no concept once the sources list fails, and Retr
   assert.deepEqual(calls, [])
   listFails = false
   await click(named('Retry'))
-  assert.deepEqual(rows(), ['New “Divergence”'])
+  assert.deepEqual(rows(), ['Zeta function', 'New “Zeta”'])
 })
 
 void test('picking a concept saves the article and binds it, and the field stays open, focused and empty', async () => {
@@ -324,7 +325,7 @@ void test('picking a concept saves the article and binds it, and the field stays
   await click(row('Gradient'))
   assert.deepEqual(calls, ['save Curl', 'bind gradient'])
   assert.equal(field()?.value, '')
-  assert.equal(document.activeElement, field())
+  assert.ok(fieldFocused())
   await nextTap()
   await click(row('Zeta'))
   assert.deepEqual(calls.slice(2), ['bind gradient,zeta'])
@@ -351,9 +352,9 @@ void test('a new typed concept goes to the chosen Domain, keeps its own name, an
   await type('  Rotation ')
   assert.match(nameOf(domainBar() ?? document.body), /^New concepts go inElectromagnetism/)
   await click(domainBar)
-  assert.notEqual(document.activeElement, field())
+  assert.ok(!fieldFocused())
   await click(domainRow('Vector calculus'))
-  assert.equal(document.activeElement, field())
+  assert.ok(fieldFocused())
   assert.equal(field()?.value, '  Rotation ')
   await click(row('New “Rotation”'))
   assert.deepEqual(calls, ['save Curl', 'create Rotation in calc', 'bind new Rotation'])
@@ -452,7 +453,7 @@ for (const { way, close } of waysToClose) {
     await click(domainRow('Vector calculus'))
     assert.match(nameOf(domainBar() ?? document.body), /Vector calculus/)
     await close()
-    assert.equal(field(), null)
+    assert.ok(!field())
     assert.equal(domainBar(), undefined)
     await click(() => document.querySelector<HTMLButtonElement>('article button'))
     assert.equal(field()?.value, '')
@@ -469,9 +470,9 @@ for (const { way, hide, comeBack } of waysToHide) {
     await openField()
     await type('Rotation')
     await hide()
-    assert.equal(field(), null)
+    assert.ok(!field())
     await comeBack()
-    assert.equal(field(), null)
+    assert.ok(!field())
     assert.equal(line()?.textContent, 'Add to a concept…')
   })
 }
@@ -487,6 +488,6 @@ void test('Show in graph on a bound concept closes the field and shows the conce
   store('Curl', ['zeta'])
   await openField()
   await click(named('Show in graph: Zeta function'))
-  assert.equal(field(), null)
+  assert.ok(!field())
   assert.deepEqual(calls, ['show zeta'])
 })
