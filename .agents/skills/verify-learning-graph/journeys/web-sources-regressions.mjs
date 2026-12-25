@@ -1,4 +1,4 @@
-import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 import { ARTICLE_TITLE, SECOND_ARTICLE_TITLE, startFixture, stubNoteJudge } from '../scripts/webFixture.mjs'
 
@@ -196,8 +196,9 @@ try {
   await page.waitForTimeout(400)
   expect(param('verified') !== nB.id, `the URL has no verified=${nB.id} (got ${page.url()})`)
   expect(param('src') === w1, `the reader still shows ${ARTICLE_TITLE}`)
-  await page.getByRole('button', { name: 'Verified · 1' }).waitFor()
+  await articleOption(page, 'Show verified sections 1 cited by your correct notes$')
   await s.capture('unverified-row-keeps-verified')
+  await page.keyboard.press('Escape')
 
   step(`5. Finding 9: unlink "${D}", then delete "${C}" while Sources shows No concept yet`)
   await openSources()

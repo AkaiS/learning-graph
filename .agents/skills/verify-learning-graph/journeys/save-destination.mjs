@@ -350,6 +350,7 @@ await journey('save-destination-phone', PHONE, async (s, h) => {
   expect((await line(both).innerText()) === `${TITLE}, Curl`, 'the line shows the names')
   await drawer.getByRole('button', { name: `Domain: ${ACTIVE}. Show domains` }).waitFor()
   expect((await status.count()) === 0, 'no message')
+  await page.locator('article').evaluate((el) => { el.parentElement.scrollTop = 0 })
   await s.capture('saved-to-two')
   await h.expectStored(TITLE, [domainOnly(TITLE, OTHER), domainOnly('Curl', OTHER)])
 
