@@ -16,6 +16,7 @@ import {
   lookupWebSource,
   matchingArticles,
   previewWebSource,
+  setCoursePlace,
   verifiedPassages,
   WebSourceConflictError,
   WebSourceInputError,
@@ -158,6 +159,16 @@ webSourceRoutes.get('/web-sources/:id/pdf', async (c) => {
       'Cache-Control': 'private, max-age=3600',
     },
   })
+})
+
+webSourceRoutes.put('/web-sources/:id/course-place', async (c) => {
+  try {
+    const coursePlace = coursePlaceOf(await c.req.json<{ coursePlace?: unknown }>())
+    if (!coursePlace) { throw new WebSourceInputError('coursePlace is required') }
+    return c.json(setCoursePlace(c.req.param('id'), coursePlace))
+  } catch (error) {
+    return failure(c, error)
+  }
 })
 
 webSourceRoutes.get('/web-sources/:id/notes', (c) => c.json(toNoteEntries(webSourceNotes(c.req.param('id')))))

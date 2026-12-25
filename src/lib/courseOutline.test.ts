@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { CoursePlace } from '../../shared/types.ts'
-import { groupByCourse, unitLabel } from './courseOutline.ts'
+import { courseNames, groupByCourse, unitLabel } from './courseOutline.ts'
 
 interface Item {
   id: string
@@ -69,4 +69,9 @@ await test('pages with missing parts come last and are not guessed into a lesson
     { course: 'Trainer', pageCount: 4, lines: ['1. Bodies / 1. Bodies: page 9 no page', 'Appendix / : unnumbered', ' / : no chapter'] },
     { course: '', pageCount: 1, lines: [' / : no course'] },
   ])
+})
+
+await test('each course is suggested once, whatever its capitals, and unnamed courses and other Sources are not', () => {
+  const sources = [item('a', 'Zoology', one, two, 1), item('b', 'Anatomy', one, two, 1), item('c', 'anatomy ', one, two, 2), item('d', '', one, two, 3)]
+  assert.deepEqual(courseNames([...sources.map(({ place }) => ({ coursePlace: place })), { coursePlace: null }]), ['Anatomy', 'Zoology'])
 })

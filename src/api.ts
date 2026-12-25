@@ -197,6 +197,8 @@ export const api = {
   listWebSources: (q?: string) =>
     request(z.array(WebSourceSummary), `/web-sources${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   getWebSource: (id: string) => request(Article, `/web-sources/${id}`),
+  setCoursePlace: (id: string, coursePlace: CoursePlace) =>
+    request(WebSourceSummary, `/web-sources/${id}/course-place`, json('PUT', { coursePlace })),
   deleteWebSource: (id: string, withNotes = false) =>
     send(`/web-sources/${id}${withNotes ? '?withNotes=1' : ''}`, { method: 'DELETE' }),
   listWebSourceNotes: (id: string) => request(z.array(NodeEntry), `/web-sources/${id}/notes`),

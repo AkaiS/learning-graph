@@ -12,6 +12,7 @@ const CREATED = 'Qzxv desk posture'
 const NOTE = 'The invented survey says desk workers often have a shoulder that tires first.'
 const SECOND_NOTE = 'The chest works early while the upper back works late.'
 const BLOG_URL = 'https://blog.example.test/posts/harness-engineering'
+const MISSPELLED = 'Certified Trainer 7th Ed'
 const CORRECTED_LESSON = 'Evidence of Dysfunction, corrected'
 
 const run = loadRun(process.argv[2])
@@ -69,7 +70,7 @@ try {
   const judge = await stubNoteJudge(panelPage.context(), run, step)
   judge.quotes = [QUOTE]
   const panel = panelPage.frameLocator('iframe')
-  const field = (name) => panel.getByRole('textbox', { name, exact: true })
+  const field = (name) => panel.getByRole(name === 'Course' ? 'combobox' : 'textbox', { name, exact: true })
   await field('Page title').waitFor()
   const found = {}
   for (const name of ['Course', 'Chapter', 'Chapter name', 'Lesson', 'Lesson name', 'Page', 'Page title']) { found[name] = await field(name).inputValue() }
@@ -115,7 +116,6 @@ try {
   expect(html.includes(QUOTE), 'the copy has the text of the closed shadow root')
   expect(html.includes(`<strong>${TERM}</strong>: ${DEFINITION}`), 'the copy has the key term with its definition')
   expect(!html.includes('CHAPTER 1') && !/<a[^>]*>4<\/a>/.test(html), 'the copy has no course bar and no page selector')
-  same(await panel.getByLabel('Place in the course').getByRole('textbox').count(), 0, 'the saved place cannot be edited')
   expect(!(await panel.locator('body').innerText()).includes('/s/2/o/'), 'the panel does not show the URL')
   await capture('first-note-saved', panelPage, panel.locator('body'))
 
@@ -165,6 +165,14 @@ try {
   await field('Page title').waitFor()
   same([await field('Page').inputValue(), await field('Page title').inputValue()], ['4', 'Knee Injuries'], 'page 4')
   await field('Lesson name').fill(CORRECTED_LESSON)
+  await field('Course').fill(MISSPELLED)
+  await panel.getByRole('option', { name: COURSE }).waitFor()
+  await capture('course-suggested', panelPage, panel.locator('body'))
+  await panel.getByRole('option', { name: COURSE }).click()
+  same(await field('Course').inputValue(), COURSE, 'the picked course')
+  await field('Course').fill(MISSPELLED)
+  await panelPage.keyboard.press('Escape')
+  same(await field('Course').inputValue(), MISSPELLED, 'the typed course')
   await capture('page-4-read', panelPage, panel.locator('body'))
   await panel.getByRole('button', { name: 'Save page' }).click()
   await panel.getByRole('button', { name: 'Open in Learning Graph' }).waitFor()
@@ -173,6 +181,22 @@ try {
   same([sources.length, page4?.title], [2, 'Lesson 4, page 4: Knee Injuries'], 'two saved pages')
   expect((await api(`/web-sources/${page4.id}`)).html.includes('look above and below the joint'), 'page 4 has its own text')
   same(await api(`/web-sources/${page4.id}/notes`), [], 'page 4 has no Note')
+
+  step('page 3 has Notes: edit its page title in the panel, and its text and Notes stay')
+  await tab.goBack()
+  await panel.getByRole('button', { name: 'Edit details' }).click()
+  await field('Page title').fill('Weary Shoulders')
+  await capture('edit-saved-page', panelPage, panel.locator('body'))
+  await panel.getByRole('button', { name: 'Save details' }).click()
+  await panel.getByRole('heading', { name: 'Lesson 4, page 3: Weary Shoulders', level: 1 }).waitFor()
+  same((await api(`/web-sources/${page3}`)).html, html, 'the saved text')
+  same((await api(`/web-sources/${page3}/notes`)).length, 2, 'the Notes')
+  await panel.getByRole('button', { name: 'Edit details' }).click()
+  await field('Page title').fill('Tired Shoulders')
+  await panel.getByRole('button', { name: 'Save details' }).click()
+  await panel.getByRole('heading', { name: 'Lesson 4, page 3: Tired Shoulders', level: 1 }).waitFor()
+  await tab.goForward()
+  await panel.getByRole('heading', { name: 'Lesson 4, page 4: Knee Injuries', level: 1 }).waitFor()
 
   step('go back to page 3 without a click on the toolbar: the panel shows it as saved')
   await tab.goBack()
@@ -213,6 +237,16 @@ try {
 
   step('Sources: the two pages are under their course, chapter and lesson')
   await app.getByRole('button', { name: 'Sources', exact: true }).click()
+  const strayCourse = app.getByRole('region', { name: MISSPELLED })
+  await strayCourse.waitFor()
+  await capture('course-split', app)
+  step('the misspelled course is its own group: pick the right course on its page, and the groups join')
+  await strayCourse.getByRole('button', { name: 'Edit details of Lesson 4, page 4: Knee Injuries' }).click()
+  await strayCourse.getByRole('combobox', { name: 'Course', exact: true }).click()
+  await app.getByRole('option', { name: COURSE }).click()
+  await capture('edit-in-sources', app)
+  await strayCourse.getByRole('button', { name: 'Save details' }).click()
+  await strayCourse.waitFor({ state: 'detached' })
   const course = app.getByRole('region', { name: COURSE })
   await course.waitFor()
   same(await course.getByRole('heading').allInnerTexts().then((texts) => texts.map((text) => text.split('\n')[0])), [

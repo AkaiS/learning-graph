@@ -77,7 +77,7 @@ A non-Wikipedia web page the learner saved to read and write Notes on, stored on
 _Avoid_: Bookmark, link, clipping, external article
 
 **Course Place**:
-Where a course page saved as a Web Source sits in its course: the course, chapter, lesson, page number, and page title. The learner can correct it before saving, and the Sources page groups course pages by it.
+Where a course page saved as a Web Source sits in its course: the course, chapter, lesson, page number, and page title. The learner can correct it before or after saving, and the Sources page groups course pages by it.
 _Avoid_: Breadcrumb, location, course path
 
 **PDF Source**:

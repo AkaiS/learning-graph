@@ -66,6 +66,7 @@ export type PanelAction =
   | { type: 'saving'; key: string }
   /** `note` is the text of the Note saved with it, or null when only the page was saved. */
   | { type: 'saved'; key: string; source: WebSourceSummary | null; note: string | null }
+  | { type: 'place-corrected'; key: string; source: WebSourceSummary }
   | { type: 'save-failed'; key: string; message: string }
 
 export const NO_PAGES: PanelState = { tab: null, revision: 0, shownKey: null, sessions: {} }
@@ -163,6 +164,8 @@ function sessionReducer(session: PageSession, action: SessionAction): PageSessio
         nodeIds: written ? [] : session.nodeIds,
       }
     }
+    case 'place-corrected':
+      return { ...session, source: action.source, lookup: { status: 'done', requestId: NO_REQUEST } }
     case 'save-failed':
       return { ...session, saving: false, saveError: action.message }
   }

@@ -1,5 +1,7 @@
-import { ExternalLinkIcon } from 'lucide-react'
+import { ExternalLinkIcon, PencilIcon } from 'lucide-react'
+import { useState } from 'react'
 import type { WebSourceSummary } from '@/api'
+import { CoursePlaceEditor } from '@/components/CoursePlaceEditor'
 import { Button } from '@/components/ui/button'
 import { VerifiedToggle } from '@/components/VerifiedToggle'
 import { unitLabel } from '@/lib/courseOutline'
@@ -11,13 +13,16 @@ export function SavedPage({
   quotes: { verified, live, error },
   open,
   onOpenApp,
+  onCorrected,
 }: {
   source: WebSourceSummary
   quotes: ReturnType<typeof useLiveQuotes>
   /** Whether the browser tab shows this page, so its quotes can be painted. */
   open: boolean
   onOpenApp: (path: string) => void
+  onCorrected: (source: WebSourceSummary) => void
 }) {
+  const [editing, setEditing] = useState(false)
   const place = source.coursePlace
   const rows = place
     ? [
@@ -28,6 +33,20 @@ export function SavedPage({
       ].filter(([, text]) => text)
     : []
   const path = `/?src=${encodeURIComponent(source.id)}`
+
+  if (place && editing) {
+    return (
+      <CoursePlaceEditor
+        id={source.id}
+        place={place}
+        onSaved={(saved) => {
+          setEditing(false)
+          onCorrected(saved)
+        }}
+        onCancel={() => setEditing(false)}
+      />
+    )
+  }
 
   return (
     <div className="space-y-2">
@@ -45,6 +64,11 @@ export function SavedPage({
         <Button size="sm" variant="outline" onClick={() => onOpenApp(`${path}#read`)}>
           <ExternalLinkIcon /> Open in Learning Graph
         </Button>
+        {place && (
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            <PencilIcon /> Edit details
+          </Button>
+        )}
         {open && <VerifiedToggle verified={verified} phone={false} />}
       </div>
       {open && live && live.found < live.total && (

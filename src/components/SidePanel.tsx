@@ -43,7 +43,16 @@ export function SidePanel() {
                   <Button size="sm" variant="outline" onClick={lookUpAgain}>Try again</Button>
                 </div>
               )}
-              {session.source && <SavedPage source={session.source} quotes={quotes} open={open} onOpenApp={host.openApp} />}
+              {session.source && (
+                <SavedPage
+                  key={session.key}
+                  source={session.source}
+                  quotes={quotes}
+                  open={open}
+                  onOpenApp={host.openApp}
+                  onCorrected={(source) => dispatch({ type: 'place-corrected', key: session.key, source })}
+                />
+              )}
               {session.lookup.status === 'done' && !session.source && (
                 <UnsavedPage
                   session={session}

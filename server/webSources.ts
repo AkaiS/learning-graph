@@ -344,13 +344,31 @@ function commitCapture(tx: DbTx, { urlKey, url, captured, correctedPlace }: Capt
 /**
  * Saves a Web Source, or returns the one already saved for this URL, and brings its block index
  * up to date. A Web Source with Notes keeps its html forever, because Source Passages point into
- * it by paragraph id. Its title and Course Place stay with that html.
+ * it by paragraph id. A new capture leaves its title and Course Place too: only `setCoursePlace` changes them.
  */
 export async function captureWebSource(input: CaptureInput, deps: WebSourceDeps = defaultDeps): Promise<WebSourceCapture> {
   const plan = await planCapture(input, deps)
   const capture = db.transaction((tx) => commitCapture(tx, plan))
   ensureWebSourceIndexed(capture.source.id)
   return capture
+}
+
+/** Corrects where a saved page sits in its course, and its title with it. Its html, and so its Notes' Source Passages, stay as they are. */
+export function setCoursePlace(id: string, corrected: CoursePlace): WebSourceSummary {
+  const coursePlace = trimmedCoursePlace(corrected)
+  if (!coursePlace) { throw new WebSourceInputError('Fill in at least one course detail') }
+  return db.transaction((tx) => {
+    const existing = tx.select({ title: webSources.title }).from(webSources).where(eq(webSources.id, id)).get()
+    if (!existing) { throw new WebSourceNotFoundError('Web source not found') }
+    const row = tx
+      .update(webSources)
+      .set({ coursePlace, title: webSourceTitle(coursePlace, existing.title) })
+      .where(eq(webSources.id, id))
+      .returning(summaryColumns)
+      .get()
+    saveWebSourceRow(tx, row)
+    return summaryOf(row)
+  })
 }
 
 export interface CaptureNoteInput {

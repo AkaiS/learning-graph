@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { CourseInput } from '@/components/CourseInput'
 import { Input } from '@/components/ui/input'
 import type { PlaceField, PlaceFields } from '@/lib/coursePlaceFields'
 import { cn } from '@/lib/utils'
@@ -12,7 +13,7 @@ const ROWS: Array<Array<{ field: PlaceField; label: string }>> = [
   [{ field: 'page', label: 'Page' }, { field: 'pageTitle', label: 'Page title' }],
 ]
 
-/** The Course Place found on a page, for the learner to correct before the page is saved. */
+/** The Course Place of a page, for the learner to correct. */
 export function CoursePlaceForm({
   fields,
   disabled,
@@ -31,14 +32,18 @@ export function CoursePlaceForm({
           {row.map(({ field, label }) => (
             <div key={field} className={cn('min-w-0', NUMBERS.has(field) ? 'w-16 shrink-0' : 'flex-1')}>
               <label htmlFor={`${id}-${field}`} className="text-xs text-muted-foreground">{label}</label>
-              <Input
-                id={`${id}-${field}`}
-                value={fields[field]}
-                inputMode={NUMBERS.has(field) ? 'numeric' : undefined}
-                autoComplete="off"
-                onChange={(e) => onEdit(field, e.target.value)}
-                className="h-8 px-2 text-sm"
-              />
+              {field === 'course' ? (
+                <CourseInput id={`${id}-${field}`} value={fields.course} disabled={disabled} onChange={(text) => onEdit('course', text)} />
+              ) : (
+                <Input
+                  id={`${id}-${field}`}
+                  value={fields[field]}
+                  inputMode={NUMBERS.has(field) ? 'numeric' : undefined}
+                  autoComplete="off"
+                  onChange={(e) => onEdit(field, e.target.value)}
+                  className="h-8 px-2 text-sm"
+                />
+              )}
             </div>
           ))}
         </div>

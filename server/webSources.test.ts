@@ -561,3 +561,28 @@ await test('a course page with a Note keeps its html, title and Course Place', a
   assert.equal(ws.getWebSource(source.id)?.html, html)
   assert.equal(await status('POST', '/web-sources/capture-note', { url, previewId: newer.previewId, text: 'x', coursePlace: 'page 4' }), 400)
 })
+
+await test('the Course Place of a saved page can be corrected after it has a Note, and its text and Notes stay', async () => {
+  const url = COURSE_URL.replace(/3$/, '7')
+  const preview = (await readPage(url, lessonPage('HIP STIFFNESS'))).body
+  assert.ok(preview.coursePlace)
+  const Created = z.object({ source: WebSourceSummary, note: NodeEntry })
+  const misspelled = { ...preview.coursePlace, course: 'Invented Corse' }
+  const { source, note } = (await call(Created, 'POST', '/web-sources/capture-note', { url, previewId: preview.previewId, text: 'Hips stiffen.', coursePlace: misspelled })).body
+  judged(note.id, 'correct', [{ articleTitle: source.title, sectionTitle: '', paragraphId: 'lgp-1', quote: 'q', webSourceId: source.id }])
+  const html = ws.getWebSource(source.id)?.html
+  const route = `/web-sources/${source.id}/course-place`
+
+  const corrected = { ...misspelled, course: ' Invented Course ', page: 8 }
+  const { body } = await call(WebSourceSummary, 'PUT', route, { coursePlace: corrected })
+  assert.deepEqual(body.coursePlace, { ...corrected, course: 'Invented Course' })
+  assert.deepEqual([body.title, body.noteCount], ['Lesson 4, page 8: Hip Stiffness', 1])
+  assert.equal(ws.getWebSource(source.id)?.html, html)
+  assert.equal(listSources().find((s) => s.kind === 'web' && s.webSourceId === source.id)?.title, body.title)
+  assert.equal((await call(z.array(VerifiedPassage), 'GET', `/verified-passages?webSource=${source.id}`)).body.length, 1)
+
+  const empty = { course: ' ', chapter: null, lesson: null, page: null, pageTitle: '' }
+  for (const refused of [{}, { coursePlace: { course: 7 } }, { coursePlace: empty }]) { assert.equal(await status('PUT', route, refused), 400) }
+  assert.deepEqual((await call(Lookup, 'POST', '/web-sources/lookup', { url })).body.source?.coursePlace, body.coursePlace)
+  assert.equal(await status('PUT', '/web-sources/missing/course-place', { coursePlace: corrected }), 404)
+})

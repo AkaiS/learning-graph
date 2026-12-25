@@ -1,4 +1,4 @@
-import type { CoursePlace } from '../../shared/types.ts'
+import type { CoursePlace, WebSourceSummary } from '../../shared/types.ts'
 
 type Unit = CoursePlace['chapter']
 
@@ -38,6 +38,11 @@ export function unitLabel(unit: Unit): string {
 }
 
 const keyOf = (text: string) => text.trim().toLowerCase()
+
+/** The courses of the saved pages, A–Z, each once under the name `groupByCourse` heads its group with. */
+export function courseNames(sources: Array<Pick<WebSourceSummary, 'coursePlace'>>): Array<string> {
+  return groupByCourse(sources, (source) => source.coursePlace ?? null).courses.flatMap(({ course }) => (course ? [course] : []))
+}
 
 // The number identifies a chapter or lesson, so pages with a differently written name stay together.
 const unitKey = (unit: Unit) => (typeof unit?.number === 'number' ? `#${unit.number}` : keyOf(unit?.title ?? ''))

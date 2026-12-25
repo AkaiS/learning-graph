@@ -139,3 +139,15 @@ await test('only web pages other than Wikipedia articles get Notes in the panel'
   assert.equal(pageKey('https://portal.test/s/2/p/3/#top'), PAGE_3)
   for (const url of ['', 'chrome://extensions/', 'https://en.wikipedia.org/wiki/Shoulder']) { assert.equal(pageKey(url), null) }
 })
+
+await test('a corrected place shows at once, and a lookup sent before it does not bring the old one back', () => {
+  const corrected = { ...source, title: 'Lesson 4, page 3: Necks', coursePlace: place(3, 'Necks') }
+  const saved = run(NO_PAGES, tab(PAGE_3), ...lookedUp(PAGE_3, source), { type: 'draft', key: PAGE_3, draft: 'Half a Note' })
+  const after = run(
+    saved,
+    { type: 'lookup', key: PAGE_3, requestId: 'early' },
+    { type: 'place-corrected', key: PAGE_3, source: corrected },
+    { type: 'found', key: PAGE_3, requestId: 'early', source },
+  )
+  assert.deepEqual([sessionTitle(shown(after)), shown(after).draft], ['Lesson 4, page 3: Necks', 'Half a Note'])
+})

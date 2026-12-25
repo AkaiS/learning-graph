@@ -1,9 +1,9 @@
 import { Loader2Icon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import { CoursePlaceForm } from '@/components/CoursePlaceForm'
 import { Button } from '@/components/ui/button'
 import type { PlaceField } from '@/lib/coursePlaceFields'
 import { sessionTitle } from '@/lib/pageSessions'
 import type { PageSession } from '@/lib/pageSessions'
-import { CoursePlaceForm } from './CoursePlaceForm'
 
 interface Props {
   session: PageSession
