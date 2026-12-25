@@ -107,6 +107,12 @@ function Phone({ initial }: { initial: Partial<Shown> }) {
     reloadGraph: () => show({ graphStatus: 'loading' }),
     activeDomainMemberIds: new Set(EM.memberIds),
     createConcept: async (term: string, domainId?: string | null) => create(term, domainId, null),
+    deleteConcept: async (id: string) => {
+      calls.push(`delete ${id}`)
+      setShown((prev) => ({ ...prev, nodes: prev.nodes.filter((n) => n.id !== id) }))
+      stored = stored.map((s) => ({ ...s, nodeIds: s.nodeIds.filter((n) => n !== id) }))
+      emitSourcesChanged()
+    },
   }
   const actions = {
     open: noop,
@@ -373,11 +379,33 @@ void test('a new concept with the name of the article is made from the article, 
   assert.deepEqual(stored.map((s) => s.nodeIds), [['new Curl']])
 })
 
-void test('a name that exists in any case offers no new concept and no Domain bar', async () => {
+void test('taking off a concept made in the open field deletes it; the article stays saved', async () => {
+  await openField()
+  await type('Rotation')
+  await click(row('New “Rotation”'))
+  await nextTap()
+  await click(row('Rotation'))
+  assert.deepEqual(calls, ['save Curl', 'create Rotation in em', 'bind new Rotation', 'delete new Rotation'])
+  assert.equal(row('Rotation')(), undefined)
+  assert.deepEqual(stored.map((s) => s.nodeIds), [[]])
+})
+
+void test('once the field was closed, taking off a concept keeps it', async () => {
+  await openField()
+  await type('Rotation')
+  await click(row('New “Rotation”'))
+  await click(named('Done'))
+  await click(() => document.querySelector<HTMLButtonElement>('article button'))
+  await click(row('Rotation'))
+  assert.equal(calls.at(-1), 'bind ')
+  assert.ok(row('Rotation')())
+})
+
+void test('a name that exists in any case offers no new concept, and the Domain bar stays', async () => {
   await openField()
   await type(' MAGNETIC flux ')
   assert.deepEqual(rows(), ['Magnetic fluxElectromagnetism, Vector calculus'])
-  assert.equal(domainBar(), undefined)
+  assert.ok(domainBar())
   await type('magnetic')
   assert.deepEqual(rows(), ['Magnetic fluxElectromagnetism, Vector calculus', 'New “magnetic”'])
   assert.ok(domainBar())

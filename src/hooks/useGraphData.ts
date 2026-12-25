@@ -180,9 +180,9 @@ export function useGraphData() {
     void run(() => Promise.all(positions.map((p) => api.updateNode(p.id, { x: p.x, y: p.y }))))
   }
 
-  function deleteNodes(ids: Array<string>, onDeleted: () => void) {
+  async function deleteNodes(ids: Array<string>, onDeleted: () => void): Promise<void> {
     for (const id of ids) { understandingChecksInFlight.current.get(id)?.abort() }
-    void run(async () => {
+    await run(async () => {
       await Promise.all(ids.map((id) => api.deleteNode(id)))
       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))

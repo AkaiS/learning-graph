@@ -39,6 +39,9 @@ export function ConceptPicker({ field, save, domains, activeDomainId, scrollRef,
   // These stay on top. No row moves while it is toggled.
   const [pinnedIds, setPinnedIds] = useState(() => (destination?.kind === 'saved' ? destination.concepts.map((n) => n.id) : []))
 
+  // Made since the field opened. They can have no Notes yet, so taking one off again deletes it.
+  const [madeIds, setMadeIds] = useState<Array<string>>([])
+
   const typed = query.trim()
   const boundIds = destination?.kind === 'saved' ? destination.source.nodeIds : []
   const { nodes } = orderConcepts(catalog, pinnedIds, query)
@@ -58,13 +61,14 @@ export function ConceptPicker({ field, save, domains, activeDomainId, scrollRef,
   function toggle(node: GraphNode) {
     if (typed && !boundIds.includes(node.id)) { pin(node.id) }
     setQuery('')
-    void save.toggleConcept(node)
+    void (madeIds.includes(node.id) ? catalog.deleteConcept(node.id) : save.toggleConcept(node))
   }
 
   async function makeConcept(term: string) {
     const node = await save.makeConcept(newDomainId, term)
     if (!node) { return }
     pin(node.id)
+    setMadeIds((ids) => [...ids, node.id])
     setQuery((now) => (now.trim() === term ? '' : now))
   }
 
@@ -176,7 +180,7 @@ export function ConceptPicker({ field, save, domains, activeDomainId, scrollRef,
           )}
         </div>
       </div>
-      {field.barSlot && domains.length > 0 && (offersNew || choosingDomain) && createPortal(
+      {field.barSlot && domains.length > 0 && (isKnown(destination) || choosingDomain) && createPortal(
         <button
           type="button"
           onClick={choosingDomain ? field.showConcepts : field.showDomains}

@@ -84,6 +84,7 @@ function Bar({ initialNodes, initialGraph }: { initialNodes: Array<GraphNode>; i
     },
     activeDomainMemberIds: new Set(domains[0].memberIds),
     createConcept: async () => null,
+    deleteConcept: async () => {},
   }
   const actions = {
     open: () => {},

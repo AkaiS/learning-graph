@@ -262,14 +262,14 @@ function Workspace() {
   }
 
   function deleteNodes(ids: Array<string>) {
-    graph.deleteNodes(ids, () => {
+    return graph.deleteNodes(ids, () => {
       if (selectedId && ids.includes(selectedId)) { navigate({ selectedId: null }, 'replace') }
     })
   }
 
   function confirmDeleteNode(id: string) {
     const node = nodes.find((n) => n.id === id)
-    if (node && confirmNodeDelete([node.term])) { deleteNodes([id]) }
+    if (node && confirmNodeDelete([node.term])) { void deleteNodes([id]) }
   }
 
   function deleteEdges(ids: Array<string>) {
@@ -462,7 +462,7 @@ function Workspace() {
         onMoveNode={graph.moveNode}
         onMoveNodes={graph.moveNodes}
         onConnect={(sourceId, targetId) => graph.createEdge(sourceId, targetId, (edge) => selectEdge(edge.id))}
-        onDeleteNodes={deleteNodes}
+        onDeleteNodes={(ids) => { void deleteNodes(ids) }}
         onDeleteEdges={deleteEdges}
         domainPicker={phone ? undefined : domainPicker}
         phone={
@@ -593,6 +593,7 @@ function Workspace() {
     reloadGraph: graph.reload,
     activeDomainMemberIds: members ?? new Set<string>(),
     createConcept: (term: string, domainId?: string | null) => addNode(term, false, null, false, domainId),
+    deleteConcept: (id: string) => deleteNodes([id]),
   }
   const sourceActions: SourceActions = {
     saveArticle: graph.saveArticleSource,

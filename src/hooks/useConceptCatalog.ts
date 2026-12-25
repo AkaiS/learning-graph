@@ -15,6 +15,8 @@ export interface ConceptCatalog {
   activeDomainMemberIds: ReadonlySet<string>
   /** The new Concept Node joins the active Domain unless `domainId` names another, or none (null). */
   createConcept: (term: string, domainId?: string | null) => Promise<GraphNode | null>
+  /** Deletes a Concept Node with its Notes and edges, without asking. */
+  deleteConcept: (id: string) => Promise<void>
 }
 
 export const ConceptCatalogContext = createContext<ConceptCatalog>({
@@ -23,6 +25,7 @@ export const ConceptCatalogContext = createContext<ConceptCatalog>({
   reloadGraph: () => {},
   activeDomainMemberIds: new Set(),
   createConcept: () => Promise.resolve(null),
+  deleteConcept: () => Promise.resolve(),
 })
 
 export function useConceptCatalog(): ConceptCatalog {
