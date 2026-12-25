@@ -57,14 +57,6 @@ const PAPER = buildPdf(
   { title: 'Raft in Brief' },
 )
 
-const TWO_COLUMN_LINES = Array.from({ length: 12 }, (_, i): Array<TextLine> => [
-  [72, 720 - i * 14, 10, 'Left column text that runs along'],
-  [330, 720 - i * 14, 10, 'Right column text that runs along'],
-]).flat()
-const TWO_COLUMN = buildPdf([TWO_COLUMN_LINES])
-
-const shifted = (lines: Array<TextLine>, dx: number) => lines.map(([x, ...rest]): TextLine => [x + dx, ...rest])
-
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex')
 
 function signal(overrides: Partial<PdfPageSignal> = {}): PdfPageSignal {
@@ -168,16 +160,6 @@ await test('createPdfjsParser parses a page range and warns when it runs past th
   await assert.rejects(createPdfjsParser().parse(PAPER, { pageRange: { start: 4, end: 5 } }), RangeError)
 })
 
-await test('a two-column page is routed to the OCR sidecar and flagged', async () => {
-  const { signals } = await probePdf(TWO_COLUMN)
-  assert.ok(signals[0].multiColumnLineRatio > DEFAULT_GATE_THRESHOLDS.maxMultiColumnRatio, String(signals[0].multiColumnLineRatio))
-  const gate = evaluatePdfGate(signals)
-  assert.equal(gate.route, 'ocr_sidecar')
-  assert.ok(gate.reasons.includes('multi_column'))
-  const parsed = await createPdfjsParser().parse(TWO_COLUMN)
-  assert.deepEqual(parsed.warnings.find((w) => w.code === 'multi_column_suspected')?.pages, [1])
-})
-
 await test('evaluatePdfGate routes by text density, empty pages, garble, columns, and math', () => {
   assert.deepEqual(evaluatePdfGate([]), { route: 'ocr_sidecar', reasons: ['no_pages_or_text'], signals: [] })
   assert.deepEqual(evaluatePdfGate([signal({ charCount: 0 })]).reasons, ['no_pages_or_text'])
@@ -187,11 +169,10 @@ await test('evaluatePdfGate routes by text density, empty pages, garble, columns
   assert.deepEqual(evaluatePdfGate(scanned).reasons, ['low_text_density', 'empty_pages'])
   assert.deepEqual(evaluatePdfGate([signal({ garbleRatio: 0.1 })]).reasons, ['garbled_text'])
   assert.deepEqual(evaluatePdfGate([signal({ multiColumnLineRatio: 0.9 })]).reasons, ['multi_column'])
-  assert.deepEqual(evaluatePdfGate([signal({ hasMathGlyphs: true }), signal({ pageNumber: 2 })]).reasons, ['math_heavy'])
-  assert.deepEqual(
-    evaluatePdfGate([signal({ hasMathGlyphs: true }), signal({ pageNumber: 2 })], { ...DEFAULT_GATE_THRESHOLDS, maxMathGlyphPageRatio: 0.5 }).route,
-    'text_layer',
-  )
+  const mathOnHalf = [signal({ hasMathGlyphs: true }), signal({ pageNumber: 2 })]
+  assert.deepEqual(evaluatePdfGate([signal({ hasMathGlyphs: true })]).reasons, ['math_heavy'])
+  assert.equal(evaluatePdfGate(mathOnHalf).route, 'text_layer')
+  assert.deepEqual(evaluatePdfGate(mathOnHalf, { ...DEFAULT_GATE_THRESHOLDS, maxMathGlyphPageRatio: 0.2 }).reasons, ['math_heavy'])
 })
 
 await test('createRoutedPdfParser sends each PDF to the parser the gate picks', async () => {
@@ -376,26 +357,6 @@ await test('probePdf and createPdfjsParser accept a Node Buffer', async () => {
   assert.equal(articleParagraphs(parsed.html).length, 5)
 })
 
-await test('probePdf finds an 18pt gutter and measures columns from the MediaBox origin', async () => {
-  // pdf.js reports 'Left column text runs here' as 115.61pt wide at 10pt, so the gutter is 303.61 - 285.61 = 18pt.
-  const gutter = Array.from({ length: 12 }, (_, i): Array<TextLine> => [
-    [170, 720 - i * 14, 10, 'Left column text runs here'],
-    [303.61, 720 - i * 14, 10, 'Right column text runs on'],
-  ]).flat()
-  const narrow = evaluatePdfGate((await probePdf(buildPdf([gutter]))).signals)
-  assert.equal(narrow.route, 'ocr_sidecar')
-  assert.ok(narrow.reasons.includes('multi_column'))
-
-  const singleColumn = PAPER_LINES_PAGE_ONE.filter(([, , size]) => size === 11)
-  const offOrigin = await probePdf(buildPdf([shifted(singleColumn, 300)], { mediaBox: [300, 0, 912, 792] }))
-  assert.equal(offOrigin.signals[0].multiColumnLineRatio, 0)
-  assert.equal(evaluatePdfGate(offOrigin.signals).route, 'text_layer')
-
-  const centered = evaluatePdfGate((await probePdf(buildPdf([shifted(TWO_COLUMN_LINES, -306)], { mediaBox: [-306, 0, 306, 792] }))).signals)
-  assert.equal(centered.route, 'ocr_sidecar')
-  assert.ok(centered.reasons.includes('multi_column'))
-})
-
 await test('markdownToHtml ends a $$ formula at its closing $$ and keeps the text after it', () => {
   assert.equal(markdownToHtml('$$E = mc^2$$.\n\nNext.'), `<p>${displayMath('E = mc^2')}.</p>\n<p>Next.</p>`)
   assert.equal(markdownToHtml('$$\nE = mc^2\n$$.\n\nNext.'), `<p>${displayMath('E = mc^2')}.</p>\n<p>Next.</p>`)
@@ -488,12 +449,13 @@ await test('createPdfStore reports one creator among concurrent puts and stores 
     assert.equal(results.filter((r) => r.created).length, 1)
     assert.deepEqual(await readdir(dir), [`${sha256(PAPER)}.pdf`])
 
-    const bytes = TWO_COLUMN.slice()
+    const other = buildPdf([PAPER_LINES_PAGE_ONE])
+    const bytes = other.slice()
     const pending = store.put(bytes)
     bytes.fill(0)
     const stored = await pending
-    assert.equal(stored.hash, sha256(TWO_COLUMN))
-    assert.deepEqual(await store.get(stored.hash), TWO_COLUMN)
+    assert.equal(stored.hash, sha256(other))
+    assert.deepEqual(await store.get(stored.hash), other)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -974,5 +936,104 @@ await test('createHttpSidecarParser waits as long as the sidecar does by default
   } finally {
     delete process.env.PDF_PARSER_TIMEOUT_MS
     await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+  }
+})
+
+/** Each block's text, in reading order. */
+async function blockTexts(...pages: Array<Array<TextLine>>): Promise<Array<string>> {
+  const ir = (await createPdfjsParser().parse(buildPdf(pages))).structured?.ir
+  assert.ok(ir)
+  assertInvariants(ir)
+  assertHtmlContract(ir)
+  return ir.blocks.map((b) => b.text)
+}
+
+/** Twelve 10pt lines down one column, the last one ending a sentence. */
+const columnLines = (x: number, top: number, name: string): Array<TextLine> =>
+  Array.from({ length: 12 }, (_, i) => [x, top - i * 14, 10, `${name} line ${i + 1} runs along its own column${i === 11 ? '.' : ''}`])
+const textOf = (lines: Array<TextLine>) => lines.map(([, , , text]) => text).join(' ')
+const columnText = (name: string) => textOf(columnLines(0, 0, name))
+
+await test('a two-column page is read down the left column and then the right', async () => {
+  const page = [...columnLines(72, 720, 'Left'), ...columnLines(330, 720, 'Right')]
+  assert.deepEqual(await blockTexts(page), [columnText('Left'), columnText('Right')])
+
+  const bytes = buildPdf([page])
+  const { signals } = await probePdf(bytes)
+  assert.equal(evaluatePdfGate(signals).route, 'text_layer')
+  assert.deepEqual((await createPdfjsParser().parse(bytes)).warnings, [])
+})
+
+await test('a full-width line on a two-column page stays whole and keeps its place between the columns', async () => {
+  const caption = 'Figure 1. This caption runs across both of the columns from the left margin to the right margin of the page.'
+  assert.deepEqual(
+    await blockTexts([
+      ...columnLines(72, 740, 'Top left'),
+      ...columnLines(330, 740, 'Top right'),
+      [72, 540, 10, caption],
+      ...columnLines(72, 500, 'Low left'),
+      ...columnLines(330, 500, 'Low right'),
+    ]),
+    [columnText('Top left'), columnText('Top right'), caption, columnText('Low left'), columnText('Low right')],
+  )
+})
+
+await test('a full-width caption under an unfinished column is not joined to it', async () => {
+  const unfinished = columnLines(330, 740, 'Right').map(([x, y, size, text]): TextLine => [x, y, size, text.replace('.', '')])
+  const caption = 'Figure 1. This caption runs across both of the columns from the left margin to the right margin of the page.'
+  const blocks = await blockTexts([...columnLines(72, 740, 'Left'), ...unfinished, [72, 540, 10, caption]])
+  assert.equal(blocks.at(-1), caption)
+})
+
+await test('a paragraph that runs from the left column into the right is one block with a box in each column', async () => {
+  const left = columnLines(72, 720, 'Left').map(([x, y, size, text]): TextLine => [x, y, size, text.replace('.', '')])
+  const ir = (await createPdfjsParser().parse(buildPdf([[...left, ...columnLines(330, 720, 'Right')]]))).structured?.ir
+  assert.ok(ir)
+  assertInvariants(ir)
+  assert.deepEqual(ir.blocks.map((b) => b.text), [`${columnText('Left').replace('.', '')} ${columnText('Right')}`])
+  const [leftBox, rightBox, ...others] = ir.blocks[0].regions.map((r) => r.bbox)
+  assert.deepEqual(others, [])
+  assert.ok(leftBox[2] < rightBox[0], `${leftBox.join()} is left of ${rightBox.join()}`)
+})
+
+await test('a page without a gutter is read top to bottom', async () => {
+  const prose = Array.from({ length: 12 }, (_, i): TextLine => [72, 720 - i * 14, 10, `Line ${i + 1} of this page runs from the left margin, across the middle, to the right margin of the page`])
+  const list = Array.from({ length: 12 }, (_, i): TextLine => [72, 500 - i * 14, 10, `Short entry ${i + 1}`])
+  assert.deepEqual(await blockTexts([...prose, ...list]), [prose, list].map(textOf))
+})
+
+const bodyLine = (x: number, y: number, text: string): TextLine => [x, y, 10, `${text} and it runs on for long enough to be body text`]
+
+await test('only an indent from the line above starts a paragraph', async () => {
+  const abstract = [bodyLine(100, 720, 'An abstract is set in on every line'), bodyLine(100, 706, 'so its second line starts at the same place'), bodyLine(100, 692, 'and so does its third')]
+  const first = [bodyLine(72, 660, 'The first body paragraph starts at the margin'), bodyLine(72, 646, 'as does its second line')]
+  const second = [bodyLine(86, 632, 'The next one is indented'), ...[618, 604, 590, 576].map((y) => bodyLine(72, y, 'and returns to the margin'))]
+  assert.deepEqual(await blockTexts([...abstract, ...first, ...second]), [textOf(abstract), textOf(first), textOf(second)])
+})
+
+await test('a page with three columns is not split, and goes to the OCR sidecar', async () => {
+  const page = Array.from({ length: 12 }, (_, i): Array<TextLine> => [
+    [50, 720 - i * 14, 10, 'One of three narrow columns'],
+    [230, 720 - i * 14, 10, 'Two of three narrow columns'],
+    [410, 720 - i * 14, 10, 'Three of three narrow ones'],
+  ]).flat()
+  const bytes = buildPdf([page])
+  assert.deepEqual(evaluatePdfGate((await probePdf(bytes)).signals).reasons, ['multi_column'])
+  assert.deepEqual((await createPdfjsParser().parse(bytes)).warnings.map((w) => w.code), ['multi_column_suspected'])
+})
+
+const narrowGutterRows = (dx: number) => Array.from({ length: 12 }, (_, i): Array<TextLine> => [
+  [76.39 + dx, 720 - i * 14, 10, 'Left column text runs here'],
+  [210 + dx, 720 - i * 14, 10, 'Right column text runs on'],
+]).flat()
+
+await test('an 18pt gutter is found, and the page is measured from the MediaBox origin', async () => {
+  // pdf.js reports 'Left column text runs here' as 115.61pt wide at 10pt, so the gutter is 210 - (76.39 + 115.61) = 18pt.
+  // The page is 400pt wide so that each column's text is more than a quarter of it.
+  const inOrder = [Array(12).fill('Left column text runs here').join(' '), Array(12).fill('Right column text runs on').join(' ')].join(' ')
+  for (const dx of [0, 300, -200]) {
+    const parsed = await createPdfjsParser().parse(buildPdf([narrowGutterRows(dx)], { mediaBox: [dx, 0, dx + 400, 792] }))
+    assert.deepEqual(parsed.structured?.ir.blocks.map((b) => b.text), [inOrder], `MediaBox starts at x = ${dx}`)
+    assert.deepEqual(parsed.warnings, [])
   }
 })

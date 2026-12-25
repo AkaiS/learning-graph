@@ -11,18 +11,22 @@ import type {
   PdfWarning,
 } from './types.ts'
 
-/** Initial values, pending calibration against `npm run eval:pdf`. */
+/**
+ * `maxMathGlyphPageRatio` is calibrated on the pdf-v1 papers: seven have math on at most 56% of
+ * their pages and read well from the text layer, and the three math-heavy ones start at 85%.
+ * The other values are initial and not calibrated.
+ */
 export const DEFAULT_GATE_THRESHOLDS: GateThresholds = {
   minMedianCharsPerPage: 120,
   maxEmptyPageRatio: 0.25,
   maxGarbleRatio: 0.02,
   maxMultiColumnRatio: 0.35,
-  maxMathGlyphPageRatio: 0.2,
+  maxMathGlyphPageRatio: 0.7,
 }
 
 /**
  * Decides whether the PDF's own text layer is good enough to read, or whether the pages
- * need the OCR sidecar: scanned pages, garbled fonts, two-column layouts, and heavy math
+ * need the OCR sidecar: scanned pages, garbled fonts, columns the parser could not split, and heavy math
  * all come out of the text layer wrong.
  */
 export function evaluatePdfGate(
@@ -53,7 +57,7 @@ export function signalWarnings(
   const checks: Array<[PdfWarning['code'], string, (s: PdfPageSignal) => boolean]> = [
     ['empty_page', 'These pages have no text layer; they may be scanned images.', (s) => s.charCount === 0],
     ['low_text_density', 'These pages have little extractable text.', (s) => s.charCount > 0 && s.charCount < thresholds.minMedianCharsPerPage],
-    ['multi_column_suspected', 'These pages look like two columns; reading order may be wrong.', (s) => s.multiColumnLineRatio > thresholds.maxMultiColumnRatio],
+    ['multi_column_suspected', 'These pages look like they have columns the parser could not split; reading order may be wrong.', (s) => s.multiColumnLineRatio > thresholds.maxMultiColumnRatio],
     ['math_garble_suspected', 'These pages have math or garbled glyphs that the text layer cannot reproduce.', (s) => s.hasMathGlyphs || s.garbleRatio > thresholds.maxGarbleRatio],
   ]
   const warnings: Array<PdfWarning> = []

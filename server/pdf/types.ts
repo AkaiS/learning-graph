@@ -30,7 +30,7 @@ export interface PdfPageSignal {
   avgCharsPerLine: number
   /** Share of characters that are U+FFFD, private-use, control, or `(cid:N)` artifacts. */
   garbleRatio: number
-  /** Share of lines that look split into two columns. */
+  /** Share of lines that still look split into two columns after the page was cut at its gutter. */
   multiColumnLineRatio: number
   hasMathGlyphs: boolean
 }
