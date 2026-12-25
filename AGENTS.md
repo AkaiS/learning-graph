@@ -21,3 +21,4 @@
   - `evals/note-judgment/EVAL.md` — Note Judgment on long sources and PDF Sources.
   - `evals/question-answering/EVAL.md` — answers to Questions about a PDF Source.
   - `evals/retrieval/EVAL.md` — source block search (0 LLM calls).
+  - `evals/pdf-parsing/EVAL.md` — PDF text extraction and the MinerU gate (0 LLM calls).
