@@ -1,29 +1,12 @@
-import { ExternalLinkIcon, Loader2Icon, MessageSquareTextIcon, RefreshCwIcon, SaveIcon } from 'lucide-react'
+import { Loader2Icon, MessageSquareTextIcon, SaveIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Article } from '@/api'
 import { VerifiedToggle } from '@/components/VerifiedToggle'
 import type { VerifiedState } from '@/components/VerifiedToggle'
-import { pdfPagesLabel } from '@/lib/pdfPages'
 import type { ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-function formatDay(iso: string): string {
-  const d = new Date(iso)
-  return d.toDateString() === new Date().toDateString()
-    ? `today ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-    : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
-
-// The negative margin lines the text up with the lines above and below; the padding is for the hover shape.
-const linkButton = '-mx-1 flex items-center gap-1 rounded px-1 hover:bg-muted hover:text-foreground disabled:opacity-50'
-
+/** What the reader must see about the open article without opening its menu. Nothing when all is as usual. */
 export function ArticleMeta({
   article,
   source,
@@ -31,11 +14,10 @@ export function ArticleMeta({
   verified,
   refreshing,
   refreshNote,
-  onRefresh,
   saving,
   onSave,
-  notesOpen,
-  onToggleNotes,
+  notes,
+  menu,
 }: {
   article: Article
   source: ReaderSource
@@ -43,76 +25,60 @@ export function ArticleMeta({
   verified: VerifiedState
   refreshing: boolean
   refreshNote: string | null
-  onRefresh: () => void
   saving: boolean
   onSave: () => void
-  notesOpen: boolean
-  onToggleNotes: () => void
+  // Phone only: the button of a page that has its own Notes.
+  notes: { open: boolean; onToggle: () => void } | null
+  // The article's ⋯ menu, when no line above this one holds it.
+  menu: ReactNode
 }) {
-  const web = source.kind !== 'wikipedia'
+  const showVerified = verified.on && verified.count > 0
+  const warnings = (source.kind === 'web' && article.pdfMeta?.warnings) || []
+  if (source.kind !== 'preview' && !showVerified && !refreshing && !refreshNote && warnings.length === 0 && !notes && !menu) { return null }
+
   return (
-    <div className="not-prose mb-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-      {source.kind === 'wikipedia' && (
-        <>
-          <span
-            title={`Fetched from Wikipedia ${new Date(article.fetchedAt).toLocaleString()}${
-              article.revision ? `, revision ${article.revision}` : ''
-            }. The reader shows this version until you refresh it.`}
-          >
-            Fetched · {formatDay(article.fetchedAt)}
-          </span>
-          <button type="button" className={linkButton} onClick={onRefresh} disabled={refreshing} title="Fetch the current version from Wikipedia">
-            <RefreshCwIcon className={refreshing ? 'size-3 animate-spin' : 'size-3'} />
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </>
-      )}
-      {source.kind === 'web' && article.pdfMeta && (
-        <span title={`Uploaded ${new Date(article.fetchedAt).toLocaleString()}${article.pdfMeta.filename ? ` from ${article.pdfMeta.filename}` : ''}`}>
-          PDF · {pdfPagesLabel(article.pdfMeta)} · {article.pdfMeta.parser === 'http_sidecar' ? 'OCR' : 'text layer'} · {formatDay(article.fetchedAt)}
-        </span>
-      )}
-      {source.kind === 'web' && !article.pdfMeta && (
-        <span title={`Saved ${new Date(article.fetchedAt).toLocaleString()} from ${article.canonicalUrl}`}>
-          Captured from {article.siteName || hostOf(article.canonicalUrl)} · {formatDay(article.fetchedAt)}
-        </span>
-      )}
+    <div className="not-prose flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
       {source.kind === 'preview' && (
         <>
           <span>Not saved</span>
-          <button type="button" className={cn(linkButton, 'font-medium text-foreground')} onClick={onSave} disabled={saving} title="Save this page as a Web Source">
+          <button
+            type="button"
+            // The negative margin lines the text up with the lines above and below; the padding is for the hover shape.
+            className="-mx-1 flex items-center gap-1 rounded px-1 font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            onClick={onSave}
+            disabled={saving}
+            title="Save this page as a Web Source"
+          >
             {saving ? <Loader2Icon className="size-3 animate-spin" /> : <SaveIcon className="size-3" />}
             {saving ? 'Saving…' : 'Save'}
           </button>
         </>
       )}
-      <a className={linkButton} href={article.canonicalUrl} target="_blank" rel="noopener">
-        <ExternalLinkIcon className="size-3" /> {web ? 'Open original' : 'Open on Wikipedia'}
-      </a>
-      {!phone && <VerifiedToggle verified={verified} phone={false} />}
-      {refreshNote && <span>· {refreshNote}</span>}
-      {source.kind === 'web' && article.pdfMeta && article.pdfMeta.warnings.length > 0 && (
-        <span className="w-full text-amber-700 dark:text-amber-400" title={article.pdfMeta.warnings.join('\n')}>
-          {article.pdfMeta.warnings[0]}
-          {article.pdfMeta.warnings.length > 1 && ` (+${article.pdfMeta.warnings.length - 1} more)`}
+      {showVerified && <VerifiedToggle verified={verified} phone={phone} />}
+      {refreshing && (
+        <span role="status" className="flex items-center gap-1">
+          <Loader2Icon className="size-3 animate-spin" /> Refreshing…
         </span>
       )}
-      {phone && (
-        <span className="flex w-full items-center gap-1.5 pt-1 empty:hidden">
-          <VerifiedToggle verified={verified} phone />
-          {web && (
-            <button
-              type="button"
-              aria-pressed={notesOpen}
-              onClick={onToggleNotes}
-              className={cn(
-                'inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-medium',
-                notesOpen ? 'bg-secondary text-foreground' : 'text-muted-foreground',
-              )}
-            >
-              <MessageSquareTextIcon className="size-3.5" /> Notes on this page
-            </button>
+      {refreshNote && <span role="status">{refreshNote}</span>}
+      {notes && (
+        <button
+          type="button"
+          aria-pressed={notes.open}
+          onClick={notes.onToggle}
+          className={cn(
+            'inline-flex min-h-11 items-center gap-1 rounded-full border px-3 font-medium',
+            notes.open && 'bg-secondary text-foreground',
           )}
+        >
+          <MessageSquareTextIcon className="size-3.5" /> Notes on this page
+        </button>
+      )}
+      {menu && <span className="ml-auto">{menu}</span>}
+      {warnings.length > 0 && (
+        <span className="w-full text-amber-700 dark:text-amber-400" title={warnings.join('\n')}>
+          {warnings[0]}
+          {warnings.length > 1 && ` (+${warnings.length - 1} more)`}
         </span>
       )}
     </div>

@@ -4,6 +4,7 @@ import type { Domain, GraphNode } from '@/api'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
 import { AddedToast, SavedToast } from '@/components/SourceToast'
 import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
+import { ArticleOptionsMenu } from '@/components/reader-pane/ArticleOptionsMenu'
 import { SaveBookmark } from '@/components/reader-pane/SaveBookmark'
 import { SaveButton } from '@/components/reader-pane/SaveButton'
 import { SaveDestinationLine } from '@/components/reader-pane/SaveDestinationLine'
@@ -132,6 +133,16 @@ export function ReaderPane({
   const { destination, toast, setToast } = save
   const showInGraph = phone && mobile ? mobile.onViewNodePanel : onSelectNode
   const savePanel = { save, domains, activeDomainId, phone, onShowInGraph: showInGraph }
+  const optionsMenu = article && source && (
+    <ArticleOptionsMenu
+      article={article}
+      source={source}
+      phone={phone}
+      verified={verified}
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+    />
+  )
 
   return (
     <div className="flex h-full flex-col">
@@ -181,23 +192,27 @@ export function ReaderPane({
           )}
           {article && !loadingTitle && (
             <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
-              <h1 className="mb-1">{article.title}</h1>
-              {phone && mobile && <SaveDestinationLine {...savePanel} />}
-              {source && (
-                <ArticleMeta
-                  article={article}
-                  source={source}
-                  phone={phone && !!mobile}
-                  verified={verified}
-                  refreshing={refreshing}
-                  refreshNote={refreshNote}
-                  onRefresh={() => void refresh()}
-                  saving={saving}
-                  onSave={() => void savePage()}
-                  notesOpen={sourceNotesOpen}
-                  onToggleNotes={onToggleSourceNotes}
-                />
-              )}
+              <div className="mb-4 flex flex-col gap-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <h1 className="mb-0 min-w-0 flex-1 wrap-anywhere">{article.title}</h1>
+                  {!phone && optionsMenu}
+                </div>
+                {phone && mobile && <SaveDestinationLine {...savePanel} />}
+                {source && (
+                  <ArticleMeta
+                    article={article}
+                    source={source}
+                    phone={phone}
+                    verified={verified}
+                    refreshing={refreshing}
+                    refreshNote={refreshNote}
+                    saving={saving}
+                    onSave={() => void savePage()}
+                    notes={phone && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
+                    menu={phone && optionsMenu}
+                  />
+                )}
+              </div>
               <div ref={contentRef} onClick={handleContentClick} dangerouslySetInnerHTML={{ __html: html }} />
             </article>
           )}
