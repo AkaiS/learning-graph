@@ -71,15 +71,19 @@ before(async () => {
   }
 
   const deadline = Date.now() + 30_000
-  for (;;) {
+  let last = 'no answer'
+  while (Date.now() < deadline) {
     assert.equal(server.exitCode, null, 'the server exited before it answered')
     try {
-      if ((await send('GET', '/graph')).ok) { return }
+      const res = await send('GET', '/graph')
+      if (res.ok) { return }
+      last = `HTTP ${res.status}`
     } catch (error) {
-      if (Date.now() > deadline) { throw error }
+      last = String(error)
     }
     await new Promise((done) => { setTimeout(done, 50) })
   }
+  assert.fail(`the server was not ready after 30 s: ${last}`)
 })
 
 // --- Browser: jsdom, plus the layout APIs React Flow needs before it draws a node ---
@@ -280,19 +284,30 @@ async function start() {
   return ids
 }
 
-async function assertEqualsFreshLoad(context = '') {
+async function assertEqualsFreshLoad() {
   const live = screen()
-  const steps = trace.join('\n')
+  trace.push('load the same URL again')
   await unmount()
   await mount()
   await settle()
-  assert.deepEqual(live, screen(), `the screen differs from a fresh load ${context}\n${steps}`)
+  assert.deepEqual(live, screen())
 }
+
+/** Adds the clicks and replies so far to any failure, so that it can be replayed. */
+async function traced(label: string, run: () => Promise<void>) {
+  try {
+    await run()
+  } catch (error) {
+    throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}\n${trace.join('\n')}`, { cause: error })
+  }
+}
+
+const scenario = (name: string, run: () => Promise<void>) => void test(name, () => traced(name, run))
 
 // --- Scenarios ---
 
 for (const [kind, reply] of [['Questions', /^POST .*\/questions$/], ['Notes', /^POST .*\/notes$/]] as const) {
-  void test(`${kind}: save on A, open B, return to A, then the save reply arrives`, async () => {
+  scenario(`${kind}: save on A, open B, return to A, then the save reply arrives`, async () => {
     const [a, b] = await start()
     await settle()
     await open(a)
@@ -305,7 +320,7 @@ for (const [kind, reply] of [['Questions', /^POST .*\/questions$/], ['Notes', /^
     await assertEqualsFreshLoad()
   })
 
-  void test(`${kind}: save on A, open B, then the save reply arrives`, async () => {
+  scenario(`${kind}: save on A, open B, then the save reply arrives`, async () => {
     const [a, b] = await start()
     await settle()
     await open(a)
@@ -318,7 +333,7 @@ for (const [kind, reply] of [['Questions', /^POST .*\/questions$/], ['Notes', /^
   })
 }
 
-void test('Tidy keeps the new positions when the first edges/suggest reply arrives after it', async () => {
+scenario('Tidy keeps the new positions when the first edges/suggest reply arrives after it', async () => {
   await start()
   await settle({ keep: /edges\/suggest/ })
   const before = screen().nodes
@@ -342,35 +357,38 @@ function seededRandom(seed: number) {
   return next
 }
 
+let saved = 0
+async function randomRun(random: () => number) {
+  const ids = await start()
+  if (random() < 0.7) { await settle({ random }) }
+  for (let i = 0; i < 14; i++) {
+    if (held.length > 0 && random() < 0.5) {
+      await deliver(held[Math.floor(random() * held.length)])
+      continue
+    }
+    const action = random()
+    if (action < 0.45) {
+      const id = ids[Math.floor(random() * ids.length)]
+      if (all(`.react-flow__node[data-id="${id}"]`).length > 0) { await open(id) }
+    } else if (action < 0.79) {
+      if (entryTabs().length > 0) { await write(action < 0.62 ? 'Questions' : 'Notes', `Text ${++saved}`) }
+    } else if (action < 0.9) {
+      if (all('.react-flow__node').length > 0) { await tidy() }
+    } else if (all('[data-entry-id] [aria-label=Delete]').length > 0) { await deleteFirstEntry() }
+  }
+  await settle({ random })
+  await assertEqualsFreshLoad()
+}
+
 void test(`${RUNS} random runs from seed ${FIRST_SEED}`, { skip: RUNS === 0 }, async () => {
   const failures: Array<string> = []
-  let saved = 0
   for (let seed = FIRST_SEED; seed < FIRST_SEED + RUNS; seed++) {
-    const random = seededRandom(seed)
-    const ids = await start()
-    if (random() < 0.7) { await settle({ random }) }
-    for (let i = 0; i < 14; i++) {
-      if (held.length > 0 && random() < 0.5) {
-        await deliver(held[Math.floor(random() * held.length)])
-        continue
-      }
-      const action = random()
-      if (action < 0.45) {
-        const id = ids[Math.floor(random() * ids.length)]
-        if (all(`.react-flow__node[data-id="${id}"]`).length > 0) { await open(id) }
-      } else if (action < 0.79) {
-        if (entryTabs().length > 0) { await write(action < 0.62 ? 'Questions' : 'Notes', `Text ${++saved}`) }
-      } else if (action < 0.9) {
-        if (all('.react-flow__node').length > 0) { await tidy() }
-      } else if (all('[data-entry-id] [aria-label=Delete]').length > 0) { await deleteFirstEntry() }
-    }
-    await settle({ random })
     try {
-      await assertEqualsFreshLoad(`(seed ${seed})`)
+      await traced(`seed ${seed}`, () => randomRun(seededRandom(seed)))
     } catch (error) {
       failures.push(String(error))
     }
   }
-  assert.ok(saved > RUNS, `only ${saved} entries were saved, so these runs prove little`)
   assert.equal(failures.length, 0, `${failures.length} of ${RUNS} runs failed\n\n${failures.slice(0, 2).join('\n\n')}`)
+  assert.ok(saved > RUNS, `only ${saved} entries were saved, so these runs prove little`)
 })
