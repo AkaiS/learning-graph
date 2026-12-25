@@ -120,7 +120,7 @@ $S/scripts/stop.sh "$RUN_DIR"
 ls "$RUN_DIR/evidence"
 ```
 
-`stop.sh` kills only the child trees of the two PIDs recorded in `state/` (npx → node), copies the logs to `evidence/`, and deletes `state/`, including the SQLite file. That database is the only place fixtures exist, so deleting it is the fixture cleanup. Confirm with `lsof -nP -iTCP:<port> -sTCP:LISTEN` that both ports are free and that 5173 and 3001 are still in use if they were before. Then confirm that the evidence files you report still exist. Remove `.verify-runs/<RUN_ID>/` only when the user no longer needs the evidence. `.verify-runs/.tools/` stays for the next run.
+`stop.sh` kills only the process trees of the two PIDs recorded in `state/`, copies the logs to `evidence/`, and deletes `state/`, including the SQLite file. That database is the only place fixtures exist, so deleting it is the fixture cleanup. Confirm with `lsof -nP -iTCP:<port> -sTCP:LISTEN` that both ports are free and that 5173 and 3001 are still in use if they were before. Then confirm that the evidence files you report still exist. Remove `.verify-runs/<RUN_ID>/` only when the user no longer needs the evidence. `.verify-runs/.tools/` stays for the next run.
 
 ## Helpers
 
