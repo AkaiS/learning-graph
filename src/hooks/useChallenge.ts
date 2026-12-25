@@ -19,36 +19,35 @@ export function useChallenge({
   nodes,
   edges,
   navigate,
+  historyIndex,
   stepHistory,
-}: Pick<Router, 'route' | 'navigate' | 'stepHistory'> & {
+}: Pick<Router, 'route' | 'navigate' | 'historyIndex' | 'stepHistory'> & {
   phone: boolean
   nodes: Array<GraphNode>
   edges: Array<GraphEdge>
 }) {
   const [challengeOpen, setChallengeOpen] = useState(false)
-  // Whether this session pushed the history entry the challenge is on, so closing can step back.
-  const pushedChallengeRef = useRef(false)
+  // The history entry pushed to open the challenge. Closing steps back only from that entry: opening an
+  // article pushes another entry with the same challenge, and stepping back from there would reopen it.
+  const pushedEntryRef = useRef<number | null>(null)
 
   const openChallenge = useCallback(
     (ref: ChallengeRef) => {
       const res = navigate({ bottomTab: 'practice', challenge: ref })
-      pushedChallengeRef.current = res.mode === 'push'
+      pushedEntryRef.current = res.mode === 'push' ? historyIndex() : null
     },
-    [navigate],
+    [navigate, historyIndex],
   )
 
   const closeChallenge = useCallback(() => {
-    if (phone && pushedChallengeRef.current) {
-      pushedChallengeRef.current = false
-      stepHistory(-1)
-      return
-    }
-    pushedChallengeRef.current = false
-    navigate({ challenge: null }, 'replace')
-  }, [phone, navigate, stepHistory])
+    const onPushedEntry = pushedEntryRef.current === historyIndex()
+    pushedEntryRef.current = null
+    if (phone && onPushedEntry) { stepHistory(-1) }
+    else { navigate({ challenge: null }, 'replace') }
+  }, [phone, navigate, historyIndex, stepHistory])
 
   const handleChallengeGraded = useCallback(() => {
-    pushedChallengeRef.current = false
+    pushedEntryRef.current = null
     navigate({ challenge: null }, 'replace')
   }, [navigate])
 

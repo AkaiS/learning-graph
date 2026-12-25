@@ -3,6 +3,7 @@ import { api } from '@/api'
 import type { EntryKind, Judgment, NodeEntry } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
 import { relinkNote } from '@/hooks/useSourceNotes'
+import { createLatest } from '@/lib/latest'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import { readingBlockId } from '@/lib/readingPosition'
 import { errorMessage } from '../../shared/errorMessage'
@@ -66,7 +67,7 @@ interface Options {
 
 export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Options) {
   const [entries, setEntries] = useState<Entries>({ notes: [], questions: [] })
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ nodeId: string; message: string } | null>(null)
   const checks = useChecks()
   const listRef = useRef<HTMLDivElement>(null)
   const savedId = useRef<string | null>(null)
@@ -84,7 +85,7 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
   )
 
   useEffect(() => {
-    let cancelled = false
+    const latest = createLatest()
     let pending: Array<EntriesUpdate> | null = []
     const receive = (update: EntriesUpdate) => (pending ? pending.push(update) : setEntries(update))
     shownLists.set(nodeId, receive)
@@ -93,15 +94,15 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
       pending = null
       setEntries(updates.reduce((e, update) => update(e), loaded))
     }
-    listEntries(nodeId)
-      .then(([notes, questions]) => !cancelled && flush({ notes, questions }))
-      .catch((error_: unknown) => {
-        if (cancelled) { return }
+    void latest.start(listEntries(nodeId), {
+      done: ([notes, questions]) => flush({ notes, questions }),
+      failed: (error_) => {
         flush({ notes: [], questions: [] })
-        setError(errorMessage(error_))
-      })
+        setFailure({ nodeId, message: errorMessage(error_) })
+      },
+    })
     return () => {
-      cancelled = true
+      latest.cancel()
       if (shownLists.get(nodeId) === receive) { shownLists.delete(nodeId) }
     }
   }, [nodeId])
@@ -109,20 +110,24 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
   const listNotes = useEffectEvent((id: string) => api.listEntries('notes', id, activeDomainId))
 
   useEffect(() => {
-    let seq = 0
+    const latest = createLatest()
     const unsubscribe = subscribeNotesChanged(() => {
-      const mine = ++seq
-      listNotes(nodeId)
-        .then((notes) => {
-          if (mine === seq) { setEntries((e) => ({ ...e, notes })) }
-        })
-        .catch(() => {})
+      void latest.start(listNotes(nodeId), {
+        done: (notes) => setEntries((e) => ({ ...e, notes })),
+        failed: () => {},
+      })
     })
     return () => {
-      seq++
+      latest.cancel()
       unsubscribe()
     }
   }, [nodeId])
+
+  // Every write below can finish after another node was opened, so it reports to the node it was made for.
+  const setError = (message: string | null) => {
+    if (message !== null) { setFailure({ nodeId, message }) }
+    else { setFailure((f) => (f?.nodeId === nodeId ? null : f)) }
+  }
 
   function checkNote(id: string) {
     triggerCheckNote(nodeId, id, onNotesChanged)
@@ -148,7 +153,7 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
         kind === 'notes' && reading
           ? await api.createNote({ text, ...reading, nodeIds: [nodeId], domainId })
           : await api.createEntry(kind, nodeId, text, { domainId, ...reading })
-      setEntries((e) => ({ ...e, [kind]: [...e[kind], created] }))
+      updateShown(nodeId, (e) => ({ ...e, [kind]: [...e[kind], created] }))
       savedId.current = created.id
       if (kind === 'notes') {
         checkNote(created.id)
@@ -166,11 +171,16 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
 
   async function remove(kind: EntryKind, id: string) {
     if (!window.confirm(`Delete this ${kind === 'questions' ? 'question' : 'note'}?`)) { return }
-    await api.deleteEntry(kind, id)
-    updateShown(nodeId, (e) => ({ ...e, [kind]: e[kind].filter((x) => x.id !== id) }))
-    if (kind === 'notes') {
-      emitNotesChanged()
-      onNotesChanged()
+    try {
+      await api.deleteEntry(kind, id)
+      updateShown(nodeId, (e) => ({ ...e, [kind]: e[kind].filter((x) => x.id !== id) }))
+      if (kind === 'notes') {
+        emitNotesChanged()
+        onNotesChanged()
+      }
+      setError(null)
+    } catch (error_) {
+      setError(errorMessage(error_))
     }
   }
 
@@ -189,5 +199,5 @@ export function useNodeEntries({ nodeId, activeDomainId, onNotesChanged }: Optio
     }
   }
 
-  return { entries, error, listRef, checks, save, remove, checkNote, answerQuestion, relink }
+  return { entries, error: failure?.nodeId === nodeId ? failure.message : null, listRef, checks, save, remove, checkNote, answerQuestion, relink }
 }

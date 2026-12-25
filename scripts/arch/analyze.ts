@@ -19,6 +19,7 @@ export interface FileMetrics {
   // querySelector(All) calls whose selector is `#` plus an unescaped dynamic id.
   unsafeHashSelectors: number
   bodyClassMutations: number
+  staleGuards: number
 }
 
 const STATEFUL_HOOKS = ['useState', 'useRef', 'useEffect', 'useLayoutEffect', 'useReducer'] as const
@@ -127,6 +128,9 @@ function stripCommentsAndStrings(source: string, keepStrings: boolean): string {
 
 const HASH_TEMPLATE = /\bquerySelector(?:All)?\s*(?:<[^>()]*>)?\s*\(\s*`(#[^`]*)`/g
 const HASH_CONCAT = /\bquerySelector(?:All)?\s*(?:<[^>()]*>)?\s*\(\s*(['"])#[^'"\n]*\1\s*\+(?!\s*CSS\.escape\()/g
+// `let cancelled = false`, `let seq = 0`, `fetchSeqRef.current`: the flags and counters createLatest() replaced.
+const STALE_GUARD =
+  /\blet\s+(?:cancell?ed|stale|ignore|alive|live|mounted|seq)\s*=\s*(?:true|false|0)\b|\b(?:seq|\w+Seq)(?:Ref)?\.current\b/g
 const BODY_CLASS_MUTATION = /\bdocument\.body\.classList\.(?:add|remove|toggle)\s*\(/g
 
 // `#${id}` breaks on ids with CSS metacharacters; each interpolation must be CSS.escape(...).
@@ -201,6 +205,7 @@ export function analyzeSource(rootDir: string, relPath: string, sourceText: stri
     isShallowWrapper,
     unsafeHashSelectors: countUnsafeHashSelectors(noComments),
     bodyClassMutations: codeOnly.match(BODY_CLASS_MUTATION)?.length ?? 0,
+    staleGuards: codeOnly.match(STALE_GUARD)?.length ?? 0,
   }
 }
 

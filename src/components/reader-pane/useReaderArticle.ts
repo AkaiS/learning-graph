@@ -8,6 +8,7 @@ import { rememberShownPreview, savePreview } from '@/hooks/useSourceNotes'
 import { isElement } from '@/lib/utils'
 import { parseArticleLink } from '@/lib/articleLinks'
 import { cleanArticle } from '@/lib/cleanArticle'
+import { createLatest } from '@/lib/latest'
 import { loadArticleScroll, saveArticleScroll, saveLastArticle, subscribePageHide } from '@/lib/persistence'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
 import { errorMessage } from '../../../shared/errorMessage'
@@ -108,7 +109,7 @@ export function useReaderArticle({
   const lastKnownScrollRef = useRef<{ key: string; top: number } | null>(null)
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const appliedTargetNonce = useRef<number>(-1)
-  const fetchSeqRef = useRef(0)
+  const [latest] = useState(createLatest)
 
   const shownKeyRef = useRef<string | null>(null)
   const loadStateRef = useRef(loadState)
@@ -172,7 +173,7 @@ export function useReaderArticle({
 
     if (!current) {
       flushScroll()
-      fetchSeqRef.current++
+      latest.cancel()
       clearPassageHighlight()
       return
     }
@@ -193,17 +194,14 @@ export function useReaderArticle({
     }
 
     flushScroll()
-    const seq = ++fetchSeqRef.current
     const startedBy = currentNavKind()
     const fragment = freshTarget?.fragment
     const highlight = freshTarget?.highlight
     if (freshTarget) { appliedTargetNonce.current = freshTarget.nonce }
     clearPassageHighlight()
 
-    void (async () => {
-      try {
-        const a = await fetchArticle(current)
-        if (fetchSeqRef.current !== seq) { return }
+    void latest.start(fetchArticle(current), {
+      done: (a) => {
         if ('savedAs' in a) {
           reportPreviewSaved(a.previewUrl, a.savedAs)
           return
@@ -221,12 +219,10 @@ export function useReaderArticle({
         pendingScrollRef.current = { key, restoreTop, fragment, highlight }
         lastKnownScrollRef.current = { key, top: restoreTop }
         setLoadState({ status: 'loaded', requested: current, article: a })
-      } catch (error_) {
-        if (fetchSeqRef.current !== seq) { return }
-        setLoadState({ status: 'error', requested: current, error: errorMessage(error_) })
-      }
-    })()
-  }, [stableSource, scrollTarget, flushScroll])
+      },
+      failed: (error_) => setLoadState({ status: 'error', requested: current, error: errorMessage(error_) }),
+    })
+  }, [stableSource, scrollTarget, flushScroll, latest])
 
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
@@ -243,37 +239,33 @@ export function useReaderArticle({
   async function refresh() {
     if (!article || source?.kind !== 'wikipedia') { return }
     const before = article.revision
-    const seq = fetchSeqRef.current
     setRefreshing(true)
     setRefreshNote(null)
-    try {
-      const a = await api.getArticle(article.title, true)
-      if (fetchSeqRef.current !== seq) { return }
-      const top = scrollRef.current?.scrollTop ?? 0
-      setLoadState({ status: 'loaded', requested: { kind: 'wikipedia', title: a.title }, article: a })
-      requestAnimationFrame(() => scrollRef.current?.scrollTo(0, top))
-      setRefreshNote(
-        a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
-      )
-    } catch (error_) {
-      if (fetchSeqRef.current !== seq) { return }
-      setRefreshNote(`Refresh failed: ${errorMessage(error_)}`)
-    } finally {
-      setRefreshing(false)
-    }
+    await latest.follow(api.getArticle(article.title, true), {
+      done: (a) => {
+        const top = scrollRef.current?.scrollTop ?? 0
+        setLoadState({ status: 'loaded', requested: { kind: 'wikipedia', title: a.title }, article: a })
+        requestAnimationFrame(() => scrollRef.current?.scrollTo(0, top))
+        setRefreshNote(
+          a.revision !== null && a.revision === before ? 'Already the latest revision' : 'Updated to the latest revision',
+        )
+      },
+      failed: (error_) => setRefreshNote(`Refresh failed: ${errorMessage(error_)}`),
+    })
+    setRefreshing(false)
   }
 
   async function save() {
     if (source?.kind !== 'preview' || saving) { return }
     setSaving(true)
     setRefreshNote(null)
-    try {
-      onPreviewSaved(source.url, await savePreview(source.url))
-    } catch (error_) {
-      setRefreshNote(`Save failed: ${errorMessage(error_)}`)
-    } finally {
-      setSaving(false)
-    }
+    // onPreviewSaved runs after a late save too: it checks for itself which page the route shows.
+    const saved = savePreview(source.url).then((webSourceId) => onPreviewSaved(source.url, webSourceId))
+    await latest.follow(saved, {
+      done: () => {},
+      failed: (error_) => setRefreshNote(`Save failed: ${errorMessage(error_)}`),
+    })
+    setSaving(false)
   }
 
   const [notedTitle, setNotedTitle] = useState(article?.title)

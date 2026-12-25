@@ -50,6 +50,7 @@ These are actual architectural invariants, not heuristics:
 - `shared-is-leaf`: `shared/` never imports from `src/` or `server/`.
 - `client-server-boundary`: `src/` and `server/` never import each other directly.
 - `lib-is-pure`: `src/lib/` never imports from `src/components/` or `src/App.tsx`.
+- `no-hand-written-stale-guard`: code under `src/` never writes its own `let cancelled` flag or `seq` counter to ignore late async results. Use `createLatest()` from `src/lib/latest.ts`.
 
 ### Structural tripwires & ratchets (`scripts/arch-ratchet.json`)
 

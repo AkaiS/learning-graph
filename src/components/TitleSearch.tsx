@@ -4,6 +4,7 @@ import { api } from '@/api'
 import type { TitleSuggestion } from '@/api'
 import { Input } from '@/components/ui/input'
 import { useSourceSuggestions } from '@/hooks/useSourceSuggestions'
+import { createLatest } from '@/lib/latest'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
 import { extractWikipediaTitle } from '../../shared/webUrl'
@@ -50,7 +51,7 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
   const searchRef = useRef<{ q: string; promise: Promise<Array<TitleSuggestion>>; controller: AbortController } | null>(
     null,
   )
-  const enterSeq = useRef(0)
+  const [latestEnter] = useState(createLatest)
 
   const [synced, setSynced] = useState({ currentTitle, editing })
   if (synced.currentTitle !== currentTitle || synced.editing !== editing) {
@@ -88,7 +89,7 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
   }
 
   function resetSearch() {
-    enterSeq.current++
+    latestEnter.cancel()
     setStatus({ kind: 'idle' })
   }
 
@@ -157,17 +158,15 @@ export function TitleSearch({ currentTitle, loading = false, pill = false, onOpe
       return
     }
     setStatus({ kind: 'searching' })
-    const seq = ++enterSeq.current
-    search(q)
-      .then((rows) => {
-        if (enterSeq.current !== seq) { return }
+    void latestEnter.start(search(q), {
+      done: (rows) => {
         if (rows[0]) { open(rows[0].title) }
         else { setStatus({ kind: 'no-match' }) }
-      })
-      .catch((error: unknown) => {
-        if (isAbortError(error) || enterSeq.current !== seq) { return }
-        open(q)
-      })
+      },
+      failed: (error) => {
+        if (!isAbortError(error)) { open(q) }
+      },
+    })
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {

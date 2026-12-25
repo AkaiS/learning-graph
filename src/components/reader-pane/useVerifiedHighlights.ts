@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { api } from '@/api'
 import type { Article, VerifiedPassage } from '@/api'
 import { clearVerifiedHighlights, setVerifiedHighlights } from '@/components/reader-pane/passageHighlight'
+import { createLatest } from '@/lib/latest'
 import { subscribeNotesChanged } from '@/lib/notesSignal'
 import { loadVerifiedHighlights, saveVerifiedHighlights } from '@/lib/persistence'
 
@@ -38,20 +39,15 @@ export function useVerifiedHighlights({ article, isPreview, contentRef, html, ve
   useEffect(() => {
     if (!scopeKey) { return }
     const query = webSourceId ? { webSourceId, nodeId } : { article: articleTitle ?? undefined, nodeId }
-    let seq = 0
-    const load = () => {
-      const mine = ++seq
-      api
-        .getVerifiedPassages(query)
-        .then((rows) => {
-          if (mine === seq) { setLoaded({ key: scopeKey, rows }) }
-        })
-        .catch(() => {})
-    }
+    const latest = createLatest()
+    const load = () => void latest.start(api.getVerifiedPassages(query), {
+      done: (rows) => setLoaded({ key: scopeKey, rows }),
+      failed: () => {},
+    })
     load()
     const unsubscribe = subscribeNotesChanged(load)
     return () => {
-      seq++
+      latest.cancel()
       unsubscribe()
     }
   }, [scopeKey, webSourceId, articleTitle, nodeId])

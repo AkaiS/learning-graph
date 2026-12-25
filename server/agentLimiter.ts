@@ -73,7 +73,7 @@ interface QueueEntry {
 }
 
 export class AgentLimiter {
-  private maxConcurrency: number
+  private readonly maxConcurrency: number
   private runTimeoutMs: number
   private active = 0
   private interactiveQueue: Array<QueueEntry> = []
@@ -86,14 +86,6 @@ export class AgentLimiter {
     }
     this.maxConcurrency = maxConcurrency
     this.runTimeoutMs = runTimeoutMs
-  }
-
-  configure(maxConcurrency: number): void {
-    if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) {
-      throw new RangeError(`maxConcurrency must be a positive integer, got ${maxConcurrency}`)
-    }
-    this.maxConcurrency = maxConcurrency
-    this.drain()
   }
 
   stats(): LimiterStats {
@@ -250,7 +242,3 @@ export class AgentLimiter {
 }
 
 export const agentLimiter = new AgentLimiter()
-
-export function configureLimiter(maxConcurrency: number): void {
-  agentLimiter.configure(maxConcurrency)
-}

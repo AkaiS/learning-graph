@@ -24,7 +24,7 @@ function loadGitChurn(windowSize: number): Map<string, number> {
   try {
     const out = execFileSync(
       'git',
-      ['log', `--max-count=${windowSize}`, '--format=format:', '--name-only'],
+      ['log', '--no-merges', `--max-count=${windowSize}`, '--format=format:', '--name-only'],
       { cwd: ROOT_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     )
     for (const line of out.split('\n')) {
@@ -80,7 +80,7 @@ const rows: Array<HotspotRow> = files
 const shown = rows.slice(0, topN)
 const hasChurn = churnMap.size > 0
 
-console.log(`Architectural Acceptance Sampling (top ${shown.length} hotspots, git window: ${hasChurn ? `last ${commitWindow} commits` : 'unavailable, ranked by structural complexity'})\n`)
+console.log(`Architectural Acceptance Sampling (top ${shown.length} hotspots, git window: ${hasChurn ? `last ${commitWindow} non-merge commits` : 'unavailable, ranked by structural complexity'})\n`)
 console.log(
   `${'Score'.padStart(5)}  ${'Churn'.padStart(5)}  ${'Hooks'.padStart(5)}  ${'FanOut'.padStart(6)}  ${'File'.padEnd(44)}  Signals`,
 )

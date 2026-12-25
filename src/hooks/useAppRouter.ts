@@ -22,13 +22,28 @@ export interface RouterSnapshot {
   navKind: NavKind
 }
 
+// The position of the current history entry, counted in pushes and kept in `history.state`.
+// Back and Forward restore it, and replacing an entry keeps it.
+function historyIndex(): number {
+  const state: unknown = window.history.state
+  return typeof state === 'object' && state !== null && 'index' in state && typeof state.index === 'number' ? state.index : 0
+}
+
+function pushUrl(url: string) {
+  window.history.pushState({ index: historyIndex() + 1 }, '', url)
+}
+
+function replaceUrl(url: string) {
+  window.history.replaceState({ index: historyIndex() }, '', url)
+}
+
 function createInitialSnapshot(phone: boolean): RouterSnapshot {
   const parsed = parseRoute(window.location.search, window.location.hash)
   const last = readerSourceOf(parsed) ? null : loadLastArticle()
   const route = forLayout(last ? { ...parsed, article: last } : parsed, phone)
 
   if (route !== parsed) {
-    window.history.replaceState(null, '', formatRouteUrl(route, phone, window.location.pathname))
+    replaceUrl(formatRouteUrl(route, phone, window.location.pathname))
   }
   if (route.article) {
     saveLastArticle(route.article)
@@ -68,9 +83,9 @@ export function useAppRouter(phone: boolean) {
       const url = formatRouteUrl(nextRoute, phoneRef.current, window.location.pathname)
 
       if (mode === 'push') {
-        window.history.pushState(null, '', url)
+        pushUrl(url)
       } else {
-        window.history.replaceState(null, '', url)
+        replaceUrl(url)
       }
 
       if (nextRoute.article) {
@@ -96,7 +111,7 @@ export function useAppRouter(phone: boolean) {
 
       if (needsUrlSync) {
         const url = formatRouteUrl(resolved, phoneRef.current, window.location.pathname)
-        window.history.replaceState(null, '', url)
+        replaceUrl(url)
       }
 
       if (resolved.article) {
@@ -123,6 +138,7 @@ export function useAppRouter(phone: boolean) {
     route: snapshot.route,
     navKind: snapshot.navKind,
     navigate,
+    historyIndex,
     stepHistory,
   }
 }
