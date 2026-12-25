@@ -168,7 +168,7 @@ if (!process.exitCode) {
 
     step('mobile: save with the bookmark; scroll down, open the quick-note composer, type a draft')
     await page.getByRole('button', { name: 'Save to Sources', exact: true }).tap()
-    await page.getByRole('status').filter({ hasText: 'Saved to Sources' }).waitFor()
+    await page.getByRole('button', { name: 'Saved to Sources', exact: true }).waitFor()
     await page.evaluate(() => {
       const scroller = document.querySelector('article')?.closest('.overflow-y-auto')
       if (scroller) { scroller.scrollTop = 520 }

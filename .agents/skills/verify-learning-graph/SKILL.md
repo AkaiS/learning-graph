@@ -130,7 +130,7 @@ ls "$RUN_DIR/evidence"
 | `scripts/launch.sh [RUN_ID]` | env `VERIFY_WEB_PORT`, `VERIFY_API_PORT`, `LG_ALLOW_LOCAL_FETCH`, `PDF_PARSER_URL` | yes |
 | `scripts/doctor.sh RUN_DIR` | read-only | yes |
 | `scripts/stop.sh RUN_DIR` | | yes |
-| `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition); `openMenuItem` and `waitForPracticeCount` for the desktop `Menu` | yes |
+| `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition); `openMenuItem` and `waitForPracticeCount` for the desktop `Menu`; `articleOption(page, name)` opens the reader's `Article options` menu and returns an item | yes |
 | `scripts/graph.mjs` | imported by journeys: `graph(page)` (including `settle()`), `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/concept-sheet.mjs RUN_DIR` | touch viewport; arranges a node through the API | yes |

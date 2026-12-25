@@ -24,19 +24,17 @@ for (const { feature, phone, first, second, page: options } of LAYOUTS) {
   }
   const saveSource = async () => {
     await button('Save to Sources').click()
-    if (phone) { await page.getByRole('status').filter({ hasText: 'Saved to Sources' }).waitFor() }
-    else { await button('Saved to Sources').waitFor() }
+    await button('Saved to Sources').waitFor()
   }
   const bindTo = async (term) => {
     if (phone) {
-      await button('Bind to concept…').click()
-      await page.getByRole('combobox', { name: 'Search or create concept' }).fill(term)
-      await page.getByRole('option', { name: term, exact: true }).click()
-      await button(`Unlink ${term}`).waitFor()
+      await button('Saved. Add a concept').tap()
+      await page.getByRole('textbox', { name: 'Type a concept' }).fill(term)
+      await page.getByRole('list', { name: 'Concepts' }).getByRole('button', { name: term, exact: true }).tap()
+      await button(`Show in graph: ${term}`).waitFor()
       await s.capture('binding')
-      await page.keyboard.press('Escape')
-      await button('Done').click()
-      await page.getByRole('status').filter({ hasText: `Saved to ${term}` }).waitFor()
+      await button('Done').tap()
+      await page.locator('article').getByRole('button', { name: `Saved to ${term}`, exact: true }).waitFor()
     } else {
       await button('Saved to Sources').click()
       await page.getByRole('textbox', { name: 'Find a concept' }).fill(term)
@@ -86,7 +84,7 @@ for (const { feature, phone, first, second, page: options } of LAYOUTS) {
     await button('No concept yet').click()
     await row(first).waitFor({ state: 'detached' })
 
-    step(`3. save "${second}" and bind it to "${first}" from the ${phone ? 'toast' : 'save panel'}`)
+    step(`3. save "${second}" and bind it to "${first}" from the ${phone ? 'line under the title' : 'save panel'}`)
     await openArticle(second)
     await saveSource()
     await bindTo(first)

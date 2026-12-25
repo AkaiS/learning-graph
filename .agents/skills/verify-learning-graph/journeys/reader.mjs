@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 const QUERY = "Ohm's law"
@@ -26,8 +26,15 @@ try {
   const h1 = page.locator('article h1')
   await h1.filter({ hasText: QUERY }).waitFor({ timeout: 15000 })
   expect((await emptyMsg.count()) === 0, 'empty-state message is gone once article loads')
-  await page.getByText(/Fetched ·/).waitFor()
   await s.capture('article-open')
+
+  step('the ⋯ menu beside the title says when the article was fetched and links to Wikipedia')
+  const onWikipedia = await articleOption(page, 'Open on Wikipedia')
+  expect((await onWikipedia.getAttribute('href')).startsWith('https://en.wikipedia.org/wiki/Ohm'), 'the link opens the article on Wikipedia')
+  await page.getByRole('menuitem', { name: /^Refresh ?Fetched today/ }).waitFor()
+  expect((await page.getByText('verified sections').count()) === 0, 'no verified item without verified sections')
+  await s.capture('article-menu')
+  await page.keyboard.press('Escape')
 
   const cached = await s.api(`/articles/${encodeURIComponent(QUERY)}`)
   expect(cached.title === QUERY && typeof cached.html === 'string' && cached.html.length > 0, 'GET /api/articles returns cached article')
@@ -96,7 +103,7 @@ try {
   await s.capture('after-forward')
 
   step('click Refresh to check latest revision from Wikipedia')
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await (await articleOption(page, 'Refresh')).click()
   await page.getByText(/Already the latest revision|Updated to the latest revision/).waitFor({ timeout: 15000 })
   await s.capture('after-refresh')
 

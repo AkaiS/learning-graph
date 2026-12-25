@@ -4,7 +4,7 @@ The Domain switcher shows one Domain's members in the graph. Choosing a Domain t
 
 ## Sub-features
 
-- Switching Domain tidies the graph around the Domain's center. Every path that chooses a Domain tidies: a row in the switcher, `Show` in the `Domains` dialog, `Make “…” a domain`, `New domain from <term>` in the `Added to` toast, `Remove` of the shown Domain when another is left, and the reader's `Show in graph` or the toast's `View this concept` when it switches Domain. Choosing `All nodes` does not tidy, and neither does the Domain restored on page load.
+- Switching Domain tidies the graph around the Domain's center. Every path that chooses a Domain tidies: a row in the switcher, `Show` in the `Domains` dialog, `Make “…” a domain`, `New domain from <term>` in the `Added to` toast, `Remove` of the shown Domain when another is left, and the reader's `Show in graph` or the desktop toast's `View this concept` when it switches Domain. Choosing `All nodes` does not tidy, and neither does the Domain restored on page load.
 - `restore`: the chosen Domain is stored in localStorage (`learning-graph.domain`). After a reload with no stored Domain (or after `All nodes`), the app falls back to the first Domain when any exist.
 - `domain-center`: the center node is drawn bold with a thicker border.
 - `boundary`: a member whose cached article's sidebar names another series shows `↔ <series>` under its term.

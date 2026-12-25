@@ -1,7 +1,8 @@
-// The reader names where an article is saved: before the save, after it, and in the panel that changes it.
-// Desktop first, then phone, then a graph or a Sources list that is slow or fails, then the panel with 400 concepts.
+// The reader names where an article is saved: before the save, after it, and in the control that changes it.
+// Desktop's panel first, then the phone's concept field, also over a keyboard, then a graph or a Sources list that is
+// slow or fails, then the panel with 400 concepts.
 // Launch with ANTHROPIC_BASE_URL=http://127.0.0.1:9 so the Source Claim prefetches reach no model.
-import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 const run = loadRun(process.argv[2])
@@ -61,8 +62,19 @@ function helpers(s) {
     // On a phone the bookmark in the top bar and the line under the title can have the same name.
     bookmark: (name) => page.locator('button:not(article button)').and(button(name)),
     line: (name) => page.locator('article').getByRole('button', { name, exact: true }),
+    field: page.getByRole('textbox', { name: 'Type a concept' }),
+    fieldList: page.getByRole('list', { name: 'Concepts' }),
+    domainBar: page.getByRole('button', { name: /^New concepts go in/ }),
+    domainList: page.getByRole('list', { name: 'New concepts go in' }),
+    drawer: page.getByRole('region', { name: 'Domain', exact: true }),
+    // The first button of a row. The field ignores a second pick within 350 ms.
+    async pick(text) {
+      await h.fieldList.getByRole('listitem').filter({ hasText: text }).getByRole('button').first().tap()
+      await page.waitForTimeout(400)
+    },
+    inputFocused: () => h.field.evaluate((el) => el === document.activeElement),
     async expectNoSave() {
-      const offers = await page.getByRole('button', { name: /^(Saves? to|Saved to|Choose where to save|New concept)/ }).count()
+      const offers = await page.getByRole('button', { name: /^(Saves? to|Saved|Choose where to save|Add to a concept|New (concept|“))/ }).count()
       expect(offers === 0, 'no control names a place or offers a save')
     },
     // Answers GET requests to an API path with a 500 until the returned function runs.
@@ -111,7 +123,9 @@ await journey('save-destination-desktop', { viewport: { width: 1512, height: 900
   step('1. not saved: the button names Sources')
   await h.openArticle('Vector field')
   await button('Save to Sources').waitFor()
-  await page.getByRole('link', { name: 'Open on Wikipedia' }).waitFor()
+  await articleOption(page, 'Open on Wikipedia')
+  await s.capture('article-menu')
+  await page.keyboard.press('Escape')
   await s.capture('unsaved')
   const field = async () => Math.round((await page.getByRole('combobox', { name: 'Search Wikipedia' }).boundingBox()).width)
   step(`title field width, not saved: ${await field()}px`)
@@ -253,99 +267,139 @@ await journey('save-destination-desktop', { viewport: { width: 1512, height: 900
 
 await journey('save-destination-phone', PHONE, async (s, h) => {
   const { page, step } = s
-  const { button, panel, bookmark, line } = h
+  const { button, bookmark, line, field, fieldList, domainBar, domainList, drawer, pick } = h
   const TITLE = 'Laplace operator'
-  const toast = page.getByRole('status').filter({ hasText: 'Saved to' })
+  const status = page.getByRole('status')
+  const nav = page.getByRole('navigation', { name: 'Screens' })
+  const scrollTop = () => page.locator('article').evaluate((el) => el.parentElement.scrollTop)
 
-  step('1. the line under the title names the place, and its button opens the panel')
+  step('1. the line under the title is a 44px row, and a tap turns it into a focused field with the list')
   await h.openArticle(TITLE)
-  const unsavedLine = line('Saves to Sources. Choose where to save')
-  await unsavedLine.waitFor()
-  const target = await bookmark('Save to Sources').boundingBox()
-  expect(target.height >= 44, `the bookmark is 44px tall (${target.height})`)
-  const search = await page.getByRole('combobox', { name: 'Search Wikipedia' }).boundingBox()
-  step(`search field ${Math.round(search.width)}px, bookmark ${target.width}px`)
+  const unsaved = line('Add to a concept…')
+  await unsaved.waitFor()
+  const gap = await page.locator('article').evaluate((el) => el.lastElementChild.getBoundingClientRect().top - el.querySelector('h1').getBoundingClientRect().bottom)
+  step(`title to text: ${Math.round(gap)}px`)
+  expect(gap <= 70, `the article text starts at most 70px under the title (${gap})`)
+  for (const target of [unsaved, bookmark('Save to Sources'), button('Article options')]) {
+    const { height } = await target.boundingBox()
+    expect(height >= 44, `a tap target is 44px tall (${height})`)
+  }
   await s.capture('phone-unsaved')
-  await unsavedLine.tap()
-  await panel.waitFor()
-  await page.waitForTimeout(300)
-  const box = await panel.boundingBox()
-  step(`panel x ${box.x} to ${box.x + box.width} of 390`)
-  expect(box.x >= 16 && box.x + box.width <= 374, 'the panel keeps 16px margins')
-  const small = await panel.locator('button, select, input').evaluateAll((els) =>
-    els.flatMap((el) => (el.getBoundingClientRect().height < 44 ? [`${el.textContent || el.ariaLabel} ${el.getBoundingClientRect().height}`] : [])))
-  expect(small.length === 0, `every row is 44px tall (${small})`)
-  const fonts = await panel.locator('select, input').evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize))
-  expect(fonts.length === 2 && fonts.every((f) => f === '16px'), `inputs are 16px (${fonts})`)
-  await s.capture('panel-unsaved')
+  await unsaved.tap()
+  expect(await h.inputFocused(), 'the tap itself focuses the field')
+  expect((await field.evaluate((el) => getComputedStyle(el).fontSize)) === '16px', 'the field is 16px, so iOS does not zoom')
+  expect((await fieldList.getByRole('listitem').first().innerText()) === `New “${TITLE}”`, 'New is first while nothing is typed')
+  const small = await page.locator('[aria-label="Concepts"] button').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).length)
+  expect(small === 0, 'every row is 44px tall')
+  await domainBar.filter({ hasText: ACTIVE }).waitFor()
+  expect((await nav.count()) === 0 && (await drawer.count()) === 0, 'the nav and the Domain drawer make room')
+  await s.capture('field-open')
   await page.keyboard.press('Escape')
-  await h.focused('Saves to Sources. Choose where to save')
+  await field.waitFor({ state: 'detached' })
+  expect(await unsaved.evaluate((el) => el === document.activeElement), 'Escape gives the focus back to the line')
+  await nav.waitFor()
 
-  step('2. the bookmark saves to the same place in one tap, and the toast names it')
+  step('2. the bookmark saves in one tap; the line shows it, and no message does')
   await bookmark('Save to Sources').tap()
-  await toast.filter({ hasText: 'Saved to Sources' }).waitFor()
   await bookmark('Saved to Sources').waitFor()
-  await line('Saved to Sources').waitFor()
-  expect((await panel.count()) === 0, 'the save opens no panel')
+  await line('Saved. Add a concept').waitFor()
+  expect((await field.count()) === 0 && (await status.count()) === 0, 'the save opens nothing and shows no message')
   await s.capture('phone-saved')
   await h.expectStored(TITLE, [])
 
-  step('3. the note composer ends the toast: it does not come back')
-  await button('Add note').tap()
-  await toast.waitFor({ state: 'detached' })
-  await button('Hide note composer').tap()
-  await button('Add note').waitFor()
-  await page.waitForTimeout(500)
-  expect((await toast.count()) === 0, 'the toast stays away after the composer closes')
-
-  step(`4. on a saved article the bookmark opens the panel: a new concept in "${OTHER}"`)
+  step('3. on a saved article the bookmark opens the field, also from further down, and Done returns to the place')
+  await page.locator('article').evaluate((el) => { el.parentElement.scrollTop = 900 })
   await bookmark('Saved to Sources').tap()
-  await panel.getByRole('combobox', { name: 'Domain for the new concept' }).selectOption({ label: OTHER })
-  await page.waitForTimeout(300)
-  await s.capture('phone-panel-from-bookmark')
-  await panel.getByRole('button', { name: `New concept “${TITLE}”` }).tap()
-  await bookmark(`Saved to ${TITLE} (${OTHER})`).waitFor()
-  await page.getByRole('status').filter({ hasText: 'Added to' }).waitFor()
-  await page.getByText(`in ${OTHER}`, { exact: true }).waitFor()
-  await s.capture('saved-to-concept')
+  expect(await h.inputFocused(), 'the bookmark focuses the field')
+  const inView = await field.boundingBox()
+  expect(inView.y >= 47 && inView.y < 300, `the field is in view (y ${inView.y})`)
+  await s.capture('field-from-bookmark')
+  await button('Done').tap()
+  expect(Math.abs((await scrollTop()) - 900) <= 1, `the reading position is back (${await scrollTop()})`)
+
+  step(`4. a new concept goes to "${OTHER}", and the reader stays in "${ACTIVE}"`)
+  await bookmark('Saved to Sources').tap()
+  await domainBar.tap()
+  await domainList.waitFor()
+  expect(!(await h.inputFocused()), 'choosing a Domain takes the focus from the field, so the keyboard hides')
+  expect((await nav.count()) === 0 && (await drawer.count()) === 0, 'still no nav and no second Domain bar')
+  await domainList.getByRole('button', { name: ACTIVE, exact: true, pressed: true }).waitFor()
+  await domainList.getByRole('button', { name: 'No domain', exact: true }).waitFor()
+  await s.capture('domain-list')
+  await domainList.getByRole('button', { name: OTHER, exact: true }).tap()
+  expect(await h.inputFocused(), 'the choice returns to the field')
+  await pick(`New “${TITLE}”`)
+  await button(`Show in graph: ${TITLE}`).waitFor()
+  expect((await domainBar.count()) === 0, 'nothing new to add, so no Domain bar')
   await h.expectStored(TITLE, [domainOnly(TITLE, OTHER)])
 
-  step('5. bind a second concept, then Show in graph opens it on the Graph screen')
-  await line(`Saved to ${TITLE} (${OTHER})`).tap()
-  await h.concept('Curl').tap()
-  await panel.getByRole('button', { name: 'Show in graph: Curl' }).waitFor()
-  await s.capture('panel-two-concepts')
+  step('5. type to find a second concept; the field empties and keeps the focus')
+  await field.fill('cur')
+  await fieldList.getByRole('button', { name: 'New “cur”' }).waitFor()
+  expect((await fieldList.getByRole('listitem').last().innerText()) === 'New “cur”', 'New is last while text is typed')
+  await s.capture('typing')
+  await field.fill(' cURL ')
+  expect((await fieldList.getByRole('button', { name: /^New/ }).count()) === 0, 'a name that exists in another case offers no new concept')
+  await pick('Curl')
+  await button('Show in graph: Curl').waitFor()
+  expect((await field.inputValue()) === '' && (await h.inputFocused()), 'the field is empty and focused')
+  await s.capture('two-concepts')
+  await button('Done').tap()
+  const both = `Saved to ${TITLE} (${OTHER}), Curl (${OTHER})`
+  await line(both).waitFor()
+  expect((await line(both).innerText()) === `${TITLE}, Curl`, 'the line shows the names')
+  await drawer.getByRole('button', { name: `Domain: ${ACTIVE}. Show domains` }).waitFor()
+  expect((await status.count()) === 0, 'no message')
+  await s.capture('saved-to-two')
   await h.expectStored(TITLE, [domainOnly(TITLE, OTHER), domainOnly('Curl', OTHER)])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
-  await panel.getByRole('button', { name: `Show in graph: ${TITLE}` }).tap()
+
+  step(`6. Enter makes a typed concept in "${ACTIVE}": the Domain choice ended with the field. It is not the article's namesake`)
+  await line(both).tap()
+  await field.fill('Qzxv diffusion')
+  await domainBar.filter({ hasText: ACTIVE }).waitFor()
+  await page.keyboard.press('Enter')
+  await button('Show in graph: Qzxv diffusion').waitFor()
+  await h.expectStored(TITLE, [domainOnly(TITLE, OTHER), domainOnly('Curl', OTHER), domainOnly('Qzxv diffusion', ACTIVE)])
+
+  step('7. a tap on a bound row unbinds it; a tap outside only closes the field')
+  await page.waitForTimeout(400)
+  await pick('Qzxv diffusion')
+  await button('Show in graph: Qzxv diffusion').waitFor({ state: 'detached' })
+  await h.expectStored(TITLE, [domainOnly(TITLE, OTHER), domainOnly('Curl', OTHER)])
+  const sources = await button('Sources').boundingBox()
+  await page.touchscreen.tap(sources.x + sources.width / 2, sources.y + sources.height / 2)
+  await field.waitFor({ state: 'detached' })
+  expect((await page.getByRole('heading', { name: 'Sources', exact: true }).count()) === 0, 'the tap outside does not reach the button under it')
+
+  step('8. Show in graph closes the field and opens the concept; the field stays closed on the way back')
+  await line(both).tap()
+  await button(`Show in graph: ${TITLE}`).tap()
   await page.waitForFunction(() => location.hash === '#graph')
   await page.getByRole('heading', { name: TITLE }).filter({ visible: true }).first().waitFor()
   await graph(page).settle()
   await s.capture('shown-in-graph')
+  await nav.getByRole('button', { name: 'Read' }).tap()
+  await line(both).waitFor()
 
-  step('6. another article and another screen end the toast too')
+  step('9. a concept that cannot be made: the error shows, the text stays, and nothing is bound')
   await h.openArticle('Curl (mathematics)')
-  await bookmark('Save to Sources').tap()
-  await toast.waitFor()
-  await page.locator('article a[href^="./"]').first().tap()
-  await page.locator('article h1', { hasNotText: 'Curl (mathematics)' }).waitFor({ timeout: 20000 })
-  await page.goBack()
-  await page.locator('article h1', { hasText: 'Curl (mathematics)' }).waitFor({ timeout: 20000 })
-  await bookmark('Saved to Sources').waitFor()
-  await page.waitForTimeout(500)
-  expect((await toast.count()) === 0, 'the toast stays away after Back to its article')
-  await h.openArticle('Potential energy')
-  await bookmark('Save to Sources').tap()
-  await toast.waitFor()
-  const screens = page.getByRole('navigation', { name: 'Screens' })
-  await screens.getByRole('button', { name: 'Graph' }).tap()
-  await page.waitForFunction(() => location.hash === '#graph')
-  await screens.getByRole('button', { name: 'Read' }).tap()
-  await page.waitForFunction(() => location.hash === '#read')
-  await page.waitForTimeout(500)
-  expect((await toast.count()) === 0, 'the toast stays away after Graph and back')
+  await line('Add to a concept…').tap()
+  await page.route('**/api/nodes', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: 'Qzxv create failed' } }) : route.continue()))
+  await field.fill('Qzxv rotation')
+  await pick('New “Qzxv rotation”')
+  await page.getByText('Qzxv create failed').filter({ visible: true }).first().waitFor()
+  expect((await field.inputValue()) === 'Qzxv rotation', 'the typed name stays')
+  await s.capture('create-failed')
+  await page.unroute('**/api/nodes')
+  await h.expectStored('Curl (mathematics)', [])
 
-  step('7. a note on an article that is not saved makes its concept and saves the article to it')
+  step('10. another article closes the field')
+  await page.evaluate(() => { history.pushState(null, '', '/?article=Potential%20energy#read'); dispatchEvent(new PopStateEvent('popstate')) })
+  await page.locator('article h1', { hasText: 'Potential energy' }).waitFor({ timeout: 20000 })
+  await line('Add to a concept…').waitFor()
+  expect((await field.count()) === 0, 'the field is closed')
+
+  step('11. a note on an article that is not saved makes its concept and saves the article to it')
   await h.openArticle('Kinetic energy')
   await bookmark('Save to Sources').waitFor()
   await button('Add note').tap()
@@ -359,7 +413,107 @@ await journey('save-destination-phone', PHONE, async (s, h) => {
   const place = `Saved to ${bound.term} (${bound.domains.join(', ')})`
   await bookmark(place).waitFor()
   await line(place).waitFor()
+
+  step('12. the ⋯ menu at the end of the line')
+  await articleOption(page, 'Refresh')
+  const items = await page.getByRole('menuitem').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
+  expect(items.length === 2 && items.every((height) => height >= 44), `two rows of 44px (${items})`)
+  await s.capture('article-menu')
 })
+
+const LONG_DOMAIN = 'Partial differential equation and mathematical physics'
+const KEYBOARD = 336
+
+// Headless Chrome has no keyboard. Android Chrome makes the window shorter, which setViewportSize does. iOS Safari keeps
+// the window and makes only the visual viewport shorter, which this stands in for.
+function stubVisualViewport() {
+  const stub = Object.assign(new EventTarget(), { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: stub })
+  window.showKeyboard = (height) => {
+    stub.height = innerHeight - height
+    stub.dispatchEvent(new Event('resize'))
+  }
+}
+
+for (const keyboard of ['shorter window', 'shorter visual viewport']) {
+  await journey(`save-destination-keyboard-${keyboard.replaceAll(' ', '-')}`, { ...PHONE, viewport: { width: 360, height: 740 } }, async (s, h) => {
+    const { page, step } = s
+    const { button, line, field, fieldList, domainBar, domainList, drawer } = h
+    const nav = page.getByRole('navigation', { name: 'Screens' })
+    if (keyboard === 'shorter visual viewport') { await page.addInitScript(stubVisualViewport) }
+    const setKeyboard = async (height) => {
+      if (keyboard === 'shorter window') { await page.setViewportSize({ width: 360, height: 740 - height }) }
+      else { await page.evaluate((px) => window.showKeyboard(px), height) }
+      await page.waitForTimeout(300)
+    }
+    // Nothing is cut off, nothing is wider than the page, and the list ends above the bar, which ends at `visible`.
+    const checkLayout = async (name, list, visible) => {
+      const cut = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Concepts"] *, [aria-label="New concepts go in"] *, button')]
+        .filter((el) => el.closest('[inert]') === null && /New concepts go in|Concepts/.test(`${el.closest('ul')?.ariaLabel}${el.closest('button')?.textContent}`))
+        .filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline')
+        .map((el) => el.textContent))
+      expect(cut.length === 0, `${name}: no name is cut off (${JSON.stringify(cut)})`)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no horizontal overflow`)
+      const bar = await domainBar.boundingBox()
+      const card = await list.locator('..').boundingBox()
+      const box = { listTop: card.y, listBottom: card.y + card.height, barTop: bar.y, barBottom: bar.y + bar.height, visible }
+      step(`${name}: ${JSON.stringify(box)}`)
+      expect(Math.abs(box.barBottom - visible) <= 1, `${name}: the Domain bar sits at the bottom of the visible area`)
+      expect(box.listBottom <= box.barTop, `${name}: the list ends above the Domain bar`)
+      expect(card.x >= 0 && card.x + card.width <= 360, `${name}: the list is inside the page`)
+      expect((await nav.count()) === 0 && (await drawer.count()) === 0, `${name}: one Domain bar and no nav`)
+    }
+
+    expect(LONG_DOMAIN.length === 54, 'the Domain name has 54 characters')
+    const { domains } = await s.api('/graph')
+    if (!domains.some((d) => d.name === LONG_DOMAIN)) {
+      const center = await s.arrange('POST', '/nodes', { term: LONG_DOMAIN, x: 2000, y: 0, autoResolveWikipedia: false })
+      const domain = await s.arrange('POST', '/domains', { centerId: center.id })
+      const heat = await s.arrange('POST', '/nodes', { term: 'Qzxv heat equation with a long name of its own', x: 2200, y: 120, autoResolveWikipedia: false })
+      await s.arrange('PUT', `/domains/${domain.id}/members/${heat.id}`, {})
+    }
+
+    step(`1. ${keyboard}: the Domain "${LONG_DOMAIN}" wraps in the bar, and the list scrolls above it`)
+    await h.openArticle('Heat equation')
+    await line('Add to a concept…').tap()
+    await domainBar.tap()
+    await setKeyboard(0)
+    await checkLayout('Domain list, no keyboard', domainList, 740)
+    await s.capture('domains')
+    await domainList.getByRole('button', { name: LONG_DOMAIN, exact: true }).tap()
+    await setKeyboard(KEYBOARD)
+    await domainBar.filter({ hasText: LONG_DOMAIN }).waitFor()
+    await checkLayout('all concepts, keyboard open', fieldList, 740 - KEYBOARD)
+    const scrolls = await fieldList.locator('..').evaluate((el) => {
+      el.scrollTop = 1e6
+      return { top: el.scrollTop, room: el.clientHeight }
+    })
+    expect(scrolls.top > 0 && scrolls.room >= 120, `the list scrolls inside its box (${JSON.stringify(scrolls)})`)
+    await s.capture('all-concepts')
+    await domainBar.tap()
+    expect((await domainList.locator('..').evaluate((el) => el.scrollTop)) === 0, 'the Domain list starts at its top')
+    await domainBar.tap()
+
+    step('2. typing')
+    await field.fill('qzxv heat')
+    await page.waitForTimeout(200)
+    await checkLayout('typing, keyboard open', fieldList, 740 - KEYBOARD)
+    await s.capture('typing')
+
+    step('3. the Domain bar hides the keyboard, and the nav stays away')
+    await domainBar.tap()
+    await setKeyboard(0)
+    await checkLayout('Domain list again', domainList, 740)
+    await domainBar.tap()
+    await setKeyboard(KEYBOARD)
+    expect(await h.inputFocused(), 'Close returns to the field')
+    expect((await field.inputValue()) === 'qzxv heat', 'the typed text is still there')
+    await button('Done').tap()
+    await setKeyboard(0)
+    await nav.waitFor()
+    await drawer.waitFor()
+  })
+}
 
 await journey('save-destination-not-loaded-desktop', { viewport: { width: 1512, height: 900 } }, async (s, h) => {
   const { page, step } = s
@@ -422,7 +576,7 @@ await journey('save-destination-not-loaded-desktop', { viewport: { width: 1512, 
 
 await journey('save-destination-not-loaded-phone', PHONE, async (s, h) => {
   const { page, step } = s
-  const { panel, bookmark, line } = h
+  const { bookmark, line } = h
 
   step('1. a slow Sources list: the bookmark is a disabled spinner, then saves')
   const releaseList = await h.holdGet('sources')
@@ -434,22 +588,34 @@ await journey('save-destination-not-loaded-phone', PHONE, async (s, h) => {
   releaseList()
   await bookmark('Save to Sources').waitFor()
 
-  step('2. a Sources list that fails: the bookmark saves nothing and opens Retry')
+  step('2. a Sources list that fails: the line and the bookmark offer only Retry')
   const healList = await h.failGet('sources')
   await page.reload()
   // Once the graph has loaded, the app asks for the list a second time.
   await page.waitForLoadState('networkidle')
-  await bookmark(FAILED).waitFor()
+  await bookmark(`${FAILED}. Retry`).waitFor()
+  await page.locator('article').getByText(FAILED).waitFor()
   await h.expectNoSave()
   await s.capture('phone-failed')
-  await bookmark(FAILED).tap()
-  await panel.getByText(FAILED).waitFor()
+  await bookmark(`${FAILED}. Retry`).tap()
   await page.waitForTimeout(300)
-  await s.capture('phone-failed-panel')
   await h.expectStored('Work (physics)', null)
   await healList()
-  await panel.getByRole('button', { name: 'Retry' }).tap()
+  await line('Retry').tap()
   await bookmark('Save to Sources').waitFor()
+
+  step('3. the list fails while the field is open: no concept, no Domain bar, and Retry brings them back')
+  await line('Add to a concept…').tap()
+  const healAgain = await h.failGet('sources')
+  await h.pick('Curl')
+  await line('Retry').waitFor()
+  await h.expectNoSave()
+  expect((await h.fieldList.count()) === 0 && (await h.domainBar.count()) === 0, 'nothing to pick')
+  await s.capture('field-failed')
+  await healAgain()
+  await line('Retry').tap()
+  await page.getByRole('button', { name: 'Show in graph: Curl' }).waitFor()
+  await h.expectStored('Work (physics)', [domainOnly('Curl', OTHER)])
 })
 
 await journey('save-destination-many', { viewport: { width: 1512, height: 900 } }, async (s, h) => {

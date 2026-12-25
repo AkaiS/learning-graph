@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 // Article responses are stubbed so that the journey decides when each one arrives.
@@ -62,7 +62,8 @@ try {
   await page.goto(`${run.WEB_URL}/?article=QzxvAlpha`)
   await heading('QzxvAlpha').waitFor()
   hold = (name) => name === 'QzxvAlpha?refresh=1'
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await (await articleOption(page, 'Refresh')).click()
+  await page.getByText('Refreshing…').waitFor()
   await page.getByRole('link', { name: 'Beta section' }).click()
   await heading('QzxvBeta').waitFor()
   release()

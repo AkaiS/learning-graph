@@ -60,6 +60,14 @@ export async function openMenuItem(page, name) {
   await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click()
 }
 
+// Opens the ⋯ menu at the title and returns the item whose name starts with `name`.
+export async function articleOption(page, name) {
+  await page.getByRole('button', { name: 'Article options', exact: true }).click()
+  const item = page.getByRole('menuitem', { name: new RegExp(`^${name}`) })
+  await item.waitFor()
+  return item
+}
+
 export async function waitForPracticeCount(page, count) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('menuitem', { name: `Practice ${count}`, exact: true }).waitFor()
