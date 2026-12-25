@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test } from 'node:test'
+import { JSDOM } from 'jsdom'
+import type { Root } from 'react-dom/client'
+import type { GraphNode, Source } from '@/api'
+
+const { window: dom } = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/' })
+Object.assign(dom, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) })
+Object.assign(globalThis, {
+  window: dom,
+  document: dom.document,
+  localStorage: dom.localStorage,
+  Element: dom.Element,
+  HTMLElement: dom.HTMLElement,
+  Node: dom.Node,
+  NodeFilter: dom.NodeFilter,
+  CustomEvent: dom.CustomEvent,
+  MutationObserver: dom.MutationObserver,
+  DOMParser: dom.DOMParser,
+  DOMRect: dom.DOMRect,
+  CSS: {},
+  getComputedStyle: dom.getComputedStyle,
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
+  cancelAnimationFrame: clearTimeout,
+  IS_REACT_ACT_ENVIRONMENT: true,
+})
+dom.Element.prototype.scrollTo = () => {}
+
+// React checks for a DOM when it loads, so it loads after the globals above.
+const { act, useEffect, useState } = await import('react')
+const { createRoot } = await import('react-dom/client')
+const { ConceptCatalogContext } = await import('@/hooks/useConceptCatalog')
+const { SourceActionsContext } = await import('@/hooks/useSourceActions')
+const { emitSourcesChanged } = await import('@/lib/sourcesSignal')
+const { ReaderPane } = await import('@/components/ReaderPane')
+
+const noop = () => {}
+
+// What the server holds.
+let stored: Array<Source> = []
+let listReady = Promise.resolve()
+
+globalThis.fetch = async (input) => {
+  const path = decodeURIComponent(String(input))
+  if (path.endsWith('/sources')) {
+    await listReady
+    return Response.json(stored)
+  }
+  const title = /\/articles\/(.+)$/.exec(path)?.[1]
+  if (!title) { return Response.json([]) }
+  return Response.json({ title, html: `<p>${title} text</p>`, canonicalUrl: `https://en.wikipedia.org/wiki/${title}`, revision: 1, fetchedAt: '2026-01-01T00:00:00Z' })
+}
+
+async function saveArticle(title: string) {
+  const source: Source = { id: title, title, addedAt: '', nodeIds: [], kind: 'wikipedia', wikipediaTitle: title }
+  stored = [...stored, source]
+  emitSourcesChanged()
+  return source
+}
+
+interface Shown {
+  title: string
+  // False while the phone shows another screen, or a challenge hides the reader.
+  active: boolean
+}
+let show: (next: Partial<Shown>) => void = noop
+
+function Phone({ nodes }: { nodes: Array<GraphNode> }) {
+  const [shown, setShown] = useState<Shown>({ title: 'Curl', active: true })
+  const [composerOpen, setComposerOpen] = useState(false)
+  const [drawer, setDrawer] = useState<HTMLElement | null>(null)
+  useEffect(() => { show = (next) => setShown((prev) => ({ ...prev, ...next })) }, [])
+  const catalog = {
+    nodes,
+    graphStatus: 'loaded' as const,
+    reloadGraph: noop,
+    activeDomainMemberIds: new Set<string>(),
+    createConcept: async () => null,
+  }
+  return (
+    <ConceptCatalogContext value={catalog}>
+      <SourceActionsContext value={{ saveArticle, open: noop, setConcepts: async () => {}, newConcept: async () => null }}>
+        <ReaderPane
+          source={{ kind: 'wikipedia', title: shown.title }}
+          navKind="push"
+          scrollTarget={null}
+          activeDomainId={null}
+          domains={[]}
+          onMoveToDomain={noop}
+          onMakeDomain={noop}
+          onSelectNode={noop}
+          onNavigateArticle={noop}
+          onCanonicalArticle={noop}
+          onOpenWebSource={noop}
+          onPreviewSaved={noop}
+          onOpenSourcesList={noop}
+          onPreviewUrl={noop}
+          verified={null}
+          onVerifiedChange={noop}
+          sourceNotesOpen={false}
+          onToggleSourceNotes={noop}
+          phone
+          mobile={{
+            active: shown.active,
+            composerOpen,
+            onComposerOpenChange: setComposerOpen,
+            selectedNode: null,
+            onSelectDomain: noop,
+            onNotesChanged: noop,
+            onViewNodePanel: noop,
+            onCreateNodeForNote: async () => null,
+            graphError: null,
+            actionSlot: drawer,
+          }}
+        />
+        <div ref={setDrawer} />
+      </SourceActionsContext>
+    </ConceptCatalogContext>
+  )
+}
+
+let root: Root
+const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20) }) })
+const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? ''
+const buttons = () => [...document.querySelectorAll('button')]
+// The control that saves in one tap, before and after the list has loaded.
+const saveControl = () => buttons().find((b) => /^Save (source|to )/.test(nameOf(b)))
+const toast = () => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).find((t) => t?.startsWith('Saved to')) ?? null
+async function click(find: () => HTMLButtonElement | undefined) {
+  const found = find()
+  assert.ok(found, `button among ${buttons().map(nameOf).join(' | ')}`)
+  await act(async () => found.click())
+  await settle()
+}
+const named = (name: string) => () => buttons().find((b) => nameOf(b) === name)
+async function change(next: Partial<Shown>) {
+  await act(async () => show(next))
+  await settle()
+}
+async function openPhone(nodes: Array<GraphNode> = []) {
+  await act(async () => root.render(<Phone nodes={nodes} />))
+  await settle()
+}
+
+beforeEach(() => {
+  stored = []
+  listReady = Promise.resolve()
+  localStorage.clear()
+  const container = document.querySelector('#root')
+  assert.ok(container)
+  root = createRoot(container)
+})
+afterEach(() => act(async () => root.unmount()))
+
+void test('phone: no control offers a save before the sources list has loaded', async () => {
+  let finishList = noop
+  listReady = new Promise((done) => { finishList = done })
+  await openPhone()
+  assert.deepEqual(buttons().filter((b) => b === saveControl()).map(nameOf), [])
+  finishList()
+  await settle()
+  await click(saveControl)
+  assert.deepEqual(stored.map((s) => s.title), ['Curl'])
+})
+
+const waysToHideTheToast: Array<{ way: string; hide: () => Promise<void>; comeBack: () => Promise<void> }> = [
+  { way: 'another article', hide: () => change({ title: 'Gradient' }), comeBack: () => change({ title: 'Curl' }) },
+  { way: 'the note composer', hide: () => click(named('Add note')), comeBack: () => click(named('Hide note composer')) },
+  { way: 'another phone screen or a challenge', hide: () => change({ active: false }), comeBack: () => change({ active: true }) },
+]
+for (const { way, hide, comeBack } of waysToHideTheToast) {
+  void test(`phone: the saved toast does not come back after ${way} hid it`, async () => {
+    await openPhone()
+    await click(saveControl)
+    assert.match(toast() ?? '', /^Saved to Sources/)
+    await hide()
+    assert.equal(toast(), null)
+    await comeBack()
+    assert.equal(toast(), null)
+  })
+}

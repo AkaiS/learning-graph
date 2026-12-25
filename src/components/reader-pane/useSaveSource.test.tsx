@@ -23,7 +23,7 @@ Object.assign(globalThis, {
 })
 
 // React checks for a DOM when it loads, so it loads after the globals above.
-const { act, useState } = await import('react')
+const { act, useEffect, useState } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { ConceptCatalogContext } = await import('@/hooks/useConceptCatalog')
 const { SourceActionsContext } = await import('@/hooks/useSourceActions')
@@ -32,6 +32,8 @@ const { SaveButton } = await import('@/components/reader-pane/SaveButton')
 const { destinationLabel, savedToText, useSaveSource } = await import('@/components/reader-pane/useSaveSource')
 
 const TITLE = 'Vector field'
+const LOADING = 'Loading where this article is saved'
+const FAILED = /Could not load where this article is saved/
 const concept = (id: string, term: string, articleTitle: string | null = null): GraphNode => ({
   id, term, articleTitle, x: 0, y: 0, createdAt: '', understoodAt: null, lastUnderstandingCheck: null, autoResolveWikipedia: false,
 })
@@ -46,21 +48,43 @@ const domains = [domainOf('em', 'Electromagnetism', ['flux', 'field']), domainOf
 let stored: Array<Source> = []
 let calls: Array<string> = []
 let saveFails = false
+let listFails = false
 let listReady = Promise.resolve()
 const noop = () => {}
 
 globalThis.fetch = async () => {
   await listReady
-  return Response.json(stored)
+  return listFails ? Response.json({ error: 'list failed' }, { status: 500 }) : Response.json(stored)
 }
+
+// Stands in for GET /api/graph: the concepts the page has, and how the load that brings them went.
+type GraphStatus = 'loading' | 'loaded' | 'failed'
+let graphAnswers: (status: GraphStatus, nodes: Array<GraphNode>) => void = noop
 
 function bind(nodeIds: Array<string>) {
   stored = [sourceBoundTo(nodeIds)]
   emitSourcesChanged()
 }
 
-function Bar({ initialNodes }: { initialNodes: Array<GraphNode> }) {
+function Bar({ initialNodes, initialGraph }: { initialNodes: Array<GraphNode>; initialGraph: GraphStatus }) {
   const [nodes, setNodes] = useState(initialNodes)
+  const [graphStatus, setGraphStatus] = useState(initialGraph)
+  useEffect(() => {
+    graphAnswers = (status, ns) => {
+      setGraphStatus(status)
+      setNodes(ns)
+    }
+  }, [])
+  const catalog = {
+    nodes,
+    graphStatus,
+    reloadGraph: () => {
+      calls.push('reload graph')
+      setGraphStatus('loading')
+    },
+    activeDomainMemberIds: new Set(domains[0].memberIds),
+    createConcept: async () => null,
+  }
   const actions = {
     open: () => {},
     saveArticle: async (title: string) => {
@@ -82,7 +106,7 @@ function Bar({ initialNodes }: { initialNodes: Array<GraphNode> }) {
     },
   }
   return (
-    <ConceptCatalogContext value={{ nodes, activeDomainMemberIds: new Set(domains[0].memberIds), createConcept: async () => null }}>
+    <ConceptCatalogContext value={catalog}>
       <SourceActionsContext value={actions}>
         <Control />
       </SourceActionsContext>
@@ -97,14 +121,19 @@ function Control() {
 
 let root: Root
 const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20) }) })
-async function open(nodes: Array<GraphNode>) {
-  await act(async () => root.render(<Bar initialNodes={nodes} />))
+async function open(nodes: Array<GraphNode>, graph: GraphStatus = 'loaded') {
+  await act(async () => root.render(<Bar initialNodes={nodes} initialGraph={graph} />))
+  await settle()
+}
+async function graphAnswer(status: GraphStatus, nodes: Array<GraphNode>) {
+  await act(async () => graphAnswers(status, nodes))
   await settle()
 }
 
 const buttons = () => [...document.querySelectorAll('button')]
 const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? ''
 const barButtons = () => [...document.querySelectorAll('#root button')].map(nameOf)
+const barText = () => document.querySelector('#root')?.textContent ?? ''
 const panel = () => document.querySelector('[role="dialog"]')
 function button(name: string | RegExp): HTMLButtonElement {
   const found = buttons().find((b) => (typeof name === 'string' ? nameOf(b) === name : name.test(nameOf(b))))
@@ -120,6 +149,7 @@ beforeEach(() => {
   stored = []
   calls = []
   saveFails = false
+  listFails = false
   listReady = Promise.resolve()
   const container = document.querySelector('#root')
   assert.ok(container)
@@ -222,10 +252,104 @@ void test('nothing can be saved until the sources list has loaded', async () => 
   let finishList = noop
   listReady = new Promise((done) => { finishList = done })
   await open([curl])
-  assert.equal(button('Save to Sources').disabled, true)
+  assert.deepEqual(barButtons(), [LOADING])
+  assert.equal(button(LOADING).disabled, true)
   finishList()
   await settle()
   assert.deepEqual(barButtons(), ['Saved to Curl (Vector calculus)'])
+})
+
+void test('until the graph has loaded, a saved article is not called "Saved to Sources"', async () => {
+  stored = [sourceBoundTo(['curl'])]
+  await open([], 'loading')
+  assert.deepEqual(barButtons(), [LOADING])
+  assert.equal(button(LOADING).disabled, true)
+  await graphAnswer('loaded', [curl])
+  assert.deepEqual(barButtons(), ['Saved to Curl (Vector calculus)'])
+})
+
+void test('when the graph does not load, nothing can be saved, and Retry loads only the graph', async () => {
+  await open([], 'loading')
+  await graphAnswer('failed', [])
+  assert.deepEqual(barButtons(), ['Retry'])
+  assert.match(barText(), FAILED)
+  let listRequests = 0
+  const serve = globalThis.fetch
+  globalThis.fetch = (...args) => {
+    listRequests++
+    return serve(...args)
+  }
+  await click('Retry')
+  globalThis.fetch = serve
+  assert.deepEqual(calls, ['reload graph'])
+  assert.equal(listRequests, 0)
+  assert.deepEqual(barButtons(), [LOADING])
+  await graphAnswer('loaded', [concept('field', TITLE)])
+  assert.deepEqual(barButtons(), ['Save to Vector field', 'Choose where to save'])
+})
+
+void test('when the sources list does not load, a saved article is not offered for saving, and Retry loads the list', async () => {
+  stored = [sourceBoundTo(['curl'])]
+  listFails = true
+  await open([curl])
+  assert.deepEqual(barButtons(), ['Retry'])
+  assert.match(barText(), FAILED)
+  await click('Retry')
+  assert.deepEqual(barButtons(), ['Retry'])
+  listFails = false
+  await click('Retry')
+  assert.deepEqual(barButtons(), ['Saved to Curl (Vector calculus)'])
+  assert.deepEqual(calls, [])
+})
+
+void test('a stored save whose list reload fails says that the place is not known', async () => {
+  await open([curl])
+  listFails = true
+  await click('Save to Sources')
+  assert.deepEqual(calls, ['save Vector field'])
+  assert.deepEqual(barButtons(), ['Retry'])
+  assert.match(barText(), FAILED)
+  listFails = false
+  await click('Retry')
+  assert.deepEqual(barButtons(), ['Saved to Sources'])
+})
+
+void test('an unbind whose list reload fails leaves no concept shown as current, and nothing to bind', async () => {
+  stored = [sourceBoundTo(['curl'])]
+  await open([curl, flux])
+  await click(/^Saved to Curl/)
+  listFails = true
+  await click(/^CurlVector/)
+  assert.deepEqual(calls, ['bind '])
+  assert.equal(document.querySelectorAll('[aria-pressed="true"]').length, 0)
+  assert.deepEqual([...new Set(buttons().map(nameOf))], ['Retry'])
+  listFails = false
+  await click('Retry')
+  assert.deepEqual(barButtons(), ['Saved to Sources'])
+})
+
+void test('while the list reloads after a bind, the control keeps naming the last known place', async () => {
+  stored = [sourceBoundTo(['curl'])]
+  await open([curl, flux])
+  let finishList = noop
+  listReady = new Promise((done) => { finishList = done })
+  await act(async () => bind(['curl', 'flux']))
+  await settle()
+  assert.deepEqual(barButtons(), ['Saved to Curl (Vector calculus)'])
+  finishList()
+  await settle()
+  assert.equal(document.querySelector('#root button')?.textContent, 'Curl +1')
+})
+
+void test('while the list reloads after a save, the article cannot be saved again', async () => {
+  await open([curl])
+  let finishList = noop
+  listReady = new Promise((done) => { finishList = done })
+  await click('Save to Sources')
+  assert.equal(button('Save to Sources').disabled, true)
+  finishList()
+  await settle()
+  assert.deepEqual(barButtons(), ['Saved to Sources'])
 })
 
 void test('when saved, the panel binds and unbinds without closing and puts the namesake first in the label', async () => {
