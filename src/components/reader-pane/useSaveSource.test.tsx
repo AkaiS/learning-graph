@@ -116,7 +116,7 @@ function Bar({ initialNodes, initialGraph }: { initialNodes: Array<GraphNode>; i
 
 function Control() {
   const save = useSaveSource(TITLE)
-  return <SaveButton save={save} domains={domains} activeDomainId="em" phone={false} onShowInGraph={(id) => calls.push(`show ${id}`)} />
+  return <SaveButton save={save} domains={domains} activeDomainId="em" onShowInGraph={(id) => calls.push(`show ${id}`)} />
 }
 
 let root: Root
@@ -187,6 +187,13 @@ void test('with a concept named after the article, one click saves the article a
   await click('Save to vector field')
   assert.deepEqual(calls, ['save Vector field', 'bind field'])
   assert.deepEqual(barButtons(), ['Saved to vector field (Electromagnetism)'])
+})
+
+void test('a concept with another name, bound to the article, does not take the place of the namesake', async () => {
+  // Binding gave "Rotation" the article, as the server does for a concept that has none.
+  await open([concept('rotation', 'Rotation', TITLE), concept('field', TITLE)])
+  await click('Save to Vector field')
+  assert.deepEqual(calls, ['save Vector field', 'bind field'])
 })
 
 void test('a concept for the article can be skipped with Sources only', async () => {

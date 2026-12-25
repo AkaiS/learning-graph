@@ -14,24 +14,20 @@ export interface SavePanelProps {
   save: SaveSource
   domains: Array<Domain>
   activeDomainId: string | null
-  phone: boolean
   onShowInGraph: (nodeId: string) => void
 }
 
 const NO_DOMAIN = ''
 
-const rowClass = (phone: boolean) =>
-  cn(
-    'flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50',
-    phone ? 'min-h-11' : 'min-h-9',
-  )
+const ROW =
+  'flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50'
 
 /** Stands where a save control names the place, when the place could not be loaded. */
-export function SaveLoadError({ retry, phone, className, ...props }: ComponentProps<'div'> & { retry: () => void; phone: boolean }) {
+export function SaveLoadError({ retry, className, ...props }: ComponentProps<'div'> & { retry: () => void }) {
   return (
     <div {...props} className={cn('flex min-w-0 items-center gap-2', className)}>
       <span className="min-w-0 text-destructive">{FAILED_TEXT}</span>
-      <Button variant="outline" size="sm" className={cn(phone && 'h-11')} onClick={retry}>
+      <Button variant="outline" size="sm" onClick={retry}>
         Retry
       </Button>
     </div>
@@ -68,15 +64,12 @@ export function SaveDestinationPopover({
           sideOffset={6}
           collisionPadding={16}
           aria-label="Where this source is saved"
-          // Focus the panel itself: its first field would open the keyboard on a phone.
+          // Focus the panel itself: its first field would open the keyboard on a touch screen.
           onOpenAutoFocus={(e) => {
             e.preventDefault()
             contentRef.current?.focus()
           }}
-          className={cn(
-            'z-50 flex max-h-[min(28rem,var(--radix-popover-content-available-height))] flex-col rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none',
-            panel.phone ? 'w-[calc(100vw-2rem)] max-w-96' : 'w-80',
-          )}
+          className="z-50 flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-80 flex-col rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none"
         >
           {isKnown(destination) && <SaveDestinationPanel {...panel} destination={destination} onClose={() => setOpen(false)} />}
           {destination?.kind === 'loading' && (
@@ -86,7 +79,6 @@ export function SaveDestinationPopover({
           )}
           {destination?.kind === 'failed' && (
             <SaveLoadError
-              phone={panel.phone}
               className="justify-between px-2 py-1 text-sm"
               retry={() => {
                 // Retry goes away while the reload runs, so the panel takes its focus.
@@ -106,7 +98,6 @@ function SaveDestinationPanel({
   destination,
   domains,
   activeDomainId,
-  phone,
   onShowInGraph,
   onClose,
 }: SavePanelProps & { destination: KnownDestination; onClose: () => void }) {
@@ -114,6 +105,7 @@ function SaveDestinationPanel({
   const [query, setQuery] = useState('')
   const [newDomainId, setNewDomainId] = useState(activeDomainId)
   const { busy } = save
+  const canMakeConcept = save.canMakeConcept()
   const saved = destination.kind === 'saved'
   const boundIds = saved ? destination.source.nodeIds : []
   // The concepts bound when the panel opened stay on top, so no row moves while it is being toggled.
@@ -125,13 +117,18 @@ function SaveDestinationPanel({
     onClose()
   }
 
+  async function makeConcept() {
+    const node = await save.makeConcept(newDomainId)
+    if (node) { save.setToast({ nodeId: node.id, term: node.term, domainId: newDomainId }) }
+  }
+
   return (
     <>
       <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
         {!saved ? 'Save to' : boundIds.length > 0 ? 'Saved to' : 'Saved to Sources. Not attached to a concept.'}
       </p>
       {!saved && (
-        <button type="button" disabled={busy} className={rowClass(phone)} onClick={() => pick(save.saveToSources())}>
+        <button type="button" disabled={busy} className={ROW} onClick={() => pick(save.saveToSources())}>
           <LibraryIcon className="size-4 shrink-0" />
           <span className="min-w-0">
             <span className="block">Sources only</span>
@@ -139,9 +136,9 @@ function SaveDestinationPanel({
           </span>
         </button>
       )}
-      {save.canMakeConcept && (
+      {canMakeConcept && (
         <div>
-          <button type="button" disabled={busy} className={rowClass(phone)} onClick={() => pick(save.makeConcept(newDomainId))}>
+          <button type="button" disabled={busy} className={ROW} onClick={() => pick(makeConcept())}>
             <PlusIcon className="size-4 shrink-0" />
             <span className="truncate">New concept “{save.title}”</span>
           </button>
@@ -152,10 +149,7 @@ function SaveDestinationPanel({
                 aria-label="Domain for the new concept"
                 value={newDomainId ?? NO_DOMAIN}
                 onChange={(e) => setNewDomainId(e.target.value === NO_DOMAIN ? null : e.target.value)}
-                className={cn(
-                  'min-w-0 rounded-md border bg-popover px-1.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-                  phone ? 'h-11 flex-1 text-base' : 'h-7 max-w-full text-xs',
-                )}
+                className="h-7 max-w-full min-w-0 rounded-md border bg-popover px-1.5 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 {domains.map((d) => (
                   <option key={d.id} value={d.id}>{d.name}</option>
@@ -166,13 +160,13 @@ function SaveDestinationPanel({
           )}
         </div>
       )}
-      <div className={cn('pb-1', (!saved || save.canMakeConcept) && 'mt-1 border-t pt-2')}>
+      <div className={cn('pb-1', (!saved || canMakeConcept) && 'mt-1 border-t pt-2')}>
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Find a concept"
           aria-label="Find a concept"
-          className={phone ? 'h-11 text-base' : 'h-8'}
+          className="h-8"
         />
       </div>
       <ul aria-label="Concepts" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -185,7 +179,7 @@ function SaveDestinationPanel({
                 type="button"
                 disabled={busy}
                 aria-pressed={saved ? bound : undefined}
-                className={rowClass(phone)}
+                className={ROW}
                 onClick={() => {
                   if (saved) { void save.toggleConcept(n) } else { pick(save.toggleConcept(n)) }
                 }}
@@ -208,10 +202,7 @@ function SaveDestinationPanel({
                     onClose()
                     onShowInGraph(n.id)
                   }}
-                  className={cn(
-                    'shrink-0 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
-                    phone ? 'min-h-11' : 'min-h-8',
-                  )}
+                  className="min-h-8 shrink-0 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   Show in graph
                 </button>

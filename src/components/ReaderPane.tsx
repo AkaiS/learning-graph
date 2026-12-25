@@ -2,17 +2,19 @@ import { Loader2Icon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import type { Domain, GraphNode } from '@/api'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
-import { AddedToast, SavedToast } from '@/components/SourceToast'
+import { AddedToast } from '@/components/SourceToast'
 import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
 import { ArticleOptionsMenu } from '@/components/reader-pane/ArticleOptionsMenu'
 import { SaveBookmark } from '@/components/reader-pane/SaveBookmark'
 import { SaveButton } from '@/components/reader-pane/SaveButton'
-import { SaveDestinationLine } from '@/components/reader-pane/SaveDestinationLine'
+import { ConceptField } from '@/components/reader-pane/ConceptField'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
+import { useConceptField } from '@/components/reader-pane/useConceptField'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
-import { destinationLabel, isKnown, useSaveSource } from '@/components/reader-pane/useSaveSource'
+import { isKnown, useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
+import type { ConceptFieldView } from '@/hooks/usePhoneReaderOverlays'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -29,6 +31,8 @@ export interface MobileReaderConfig {
   active: boolean
   composerOpen: boolean
   onComposerOpenChange: (open: boolean) => void
+  conceptField: ConceptFieldView
+  onConceptFieldChange: (view: ConceptFieldView) => void
   selectedNode: GraphNode | null
   onSelectDomain: (id: string | null) => void
   onNotesChanged: () => void
@@ -129,10 +133,12 @@ export function ReaderPane({
     handleSaveSourceNote,
   } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, onPreviewSaved)
   const articleTitle = article && !noteSource ? article.title : null
-  const save = useSaveSource(articleTitle, { toastShown: !phone || (!!mobile?.active && !composerOpen) })
+  const save = useSaveSource(articleTitle)
   const { destination, toast, setToast } = save
   const showInGraph = phone && mobile ? mobile.onViewNodePanel : onSelectNode
-  const savePanel = { save, domains, activeDomainId, phone, onShowInGraph: showInGraph }
+  const conceptField = useConceptField(mobile)
+  const conceptFieldOpen = conceptField.view !== 'closed'
+  const savePanel = { save, domains, activeDomainId, onShowInGraph: showInGraph }
   const optionsMenu = article && source && (
     <ArticleOptionsMenu
       article={article}
@@ -151,7 +157,7 @@ export function ReaderPane({
         loading={loading}
         phone={phone && !!mobile}
         brand={brand}
-        saveControl={phone && mobile ? <SaveBookmark {...savePanel} /> : <SaveButton {...savePanel} />}
+        saveControl={phone && mobile ? <SaveBookmark save={save} domains={domains} onOpenField={conceptField.showConcepts} /> : <SaveButton {...savePanel} />}
         menu={menu}
         notes={article && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
         onOpenArticle={openArticle}
@@ -168,7 +174,7 @@ export function ReaderPane({
         <div
           ref={scrollRef}
           data-reading-web-source={article?.webSourceId}
-          className="relative flex-1 overflow-y-auto"
+          className={cn('relative flex-1', conceptFieldOpen ? 'overflow-hidden' : 'overflow-y-auto')}
           {...proseTapHandlers}
         >
           {error && <p className="p-4 text-sm text-destructive">{error}</p>}
@@ -197,7 +203,7 @@ export function ReaderPane({
                   <h1 className="mb-0 min-w-0 flex-1 wrap-anywhere">{article.title}</h1>
                   {!phone && optionsMenu}
                 </div>
-                {phone && mobile && <SaveDestinationLine {...savePanel} />}
+                {phone && <ConceptField {...savePanel} field={conceptField} scrollRef={scrollRef} menu={optionsMenu} />}
                 {source && (
                   <ArticleMeta
                     article={article}
@@ -209,7 +215,7 @@ export function ReaderPane({
                     saving={saving}
                     onSave={() => void savePage()}
                     notes={phone && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
-                    menu={phone && optionsMenu}
+                    menu={phone && noteSource && optionsMenu}
                   />
                 )}
               </div>
@@ -224,17 +230,7 @@ export function ReaderPane({
             mobile.actionSlot,
           )}
 
-        {toast?.kind === 'saved' && isKnown(destination) && (
-          <SavedToast
-            key={toast.source.id}
-            source={toast.source}
-            place={destinationLabel(destination)}
-            onNewConcept={() => save.makeConcept(activeDomainId)}
-            onDone={() => setToast(null)}
-          />
-        )}
-
-        {toast?.kind === 'added' && (
+        {!phone && toast && (
           <AddedToast
             added={toast}
             domains={domains}
@@ -254,7 +250,7 @@ export function ReaderPane({
           />
         )}
 
-        {phone && mobile?.active && quickStatus && !toast && !composerOpen && (
+        {phone && mobile?.active && quickStatus && !composerOpen && !conceptFieldOpen && (
           <div
             role="status"
             aria-live="polite"
@@ -293,6 +289,7 @@ export function ReaderPane({
           onSaveToSource={noteSource ? handleSaveSourceNote : undefined}
         />
       )}
+      {phone && <div ref={conceptField.setBarSlot} className="relative z-20 shrink-0" />}
     </div>
   )
 }

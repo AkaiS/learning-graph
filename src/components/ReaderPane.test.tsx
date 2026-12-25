@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import type { Root } from 'react-dom/client'
-import type { GraphNode, Source } from '@/api'
+import type { Domain, GraphNode, Source } from '@/api'
 import type { LoadStatus } from '@/lib/loadStatus'
 
 const { window: dom } = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/' })
@@ -33,31 +33,41 @@ const { act, useEffect, useState } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { ConceptCatalogContext } = await import('@/hooks/useConceptCatalog')
 const { SourceActionsContext } = await import('@/hooks/useSourceActions')
+const { usePhoneReaderOverlays } = await import('@/hooks/usePhoneReaderOverlays')
 const { emitSourcesChanged } = await import('@/lib/sourcesSignal')
 const { ReaderPane } = await import('@/components/ReaderPane')
 
 const noop = () => {}
 
-// What the server holds.
+const concept = (id: string, term: string, articleTitle: string | null = null): GraphNode => ({
+  id, term, articleTitle, x: 0, y: 0, createdAt: '', understoodAt: null, lastUnderstandingCheck: null, autoResolveWikipedia: false,
+})
+const domainOf = (id: string, name: string, memberIds: Array<string>): Domain => ({ id, name, memberIds, centerId: memberIds[0] ?? '', boundary: {} })
+const EM = domainOf('em', 'Electromagnetism', ['flux'])
+const CALC = domainOf('calc', 'Vector calculus', ['gradient', 'flux'])
+const CONCEPTS = [concept('gradient', 'Gradient'), concept('flux', 'Magnetic flux'), concept('zeta', 'Zeta function')]
+
+// What the server holds, and what the page asked it to do.
 let stored: Array<Source> = []
+let calls: Array<string> = []
 let listReady = Promise.resolve()
-// The articles a note asked to make a concept for.
-let conceptsForNotes: Array<string> = []
+let listFails = false
+let creationFails = false
 
 globalThis.fetch = async (input) => {
   const path = decodeURIComponent(String(input))
   if (path.endsWith('/sources')) {
     await listReady
-    return Response.json(stored)
+    return listFails ? Response.json({ error: 'list failed' }, { status: 500 }) : Response.json(stored)
   }
   const title = /\/articles\/(.+)$/.exec(path)?.[1]
   if (!title) { return Response.json([]) }
   return Response.json({ title, html: `<p>${title} text</p>`, canonicalUrl: `https://en.wikipedia.org/wiki/${title}`, revision: 1, fetchedAt: '2026-01-01T00:00:00Z' })
 }
 
-async function saveArticle(title: string) {
-  const source: Source = { id: title, title, addedAt: '', nodeIds: [], kind: 'wikipedia', wikipediaTitle: title }
-  stored = [...stored, source]
+function store(title: string, nodeIds: Array<string>) {
+  const source: Source = { id: title, title, addedAt: '', nodeIds, kind: 'wikipedia', wikipediaTitle: title }
+  stored = [...stored.filter((s) => s.id !== title), source]
   emitSourcesChanged()
   return source
 }
@@ -67,30 +77,62 @@ interface Shown {
   // False while the phone shows another screen, or a challenge hides the reader.
   active: boolean
   graphStatus: LoadStatus
+  nodes: Array<GraphNode>
 }
 let show: (next: Partial<Shown>) => void = noop
 
 function Phone({ initial }: { initial: Partial<Shown> }) {
-  const [shown, setShown] = useState<Shown>({ title: 'Curl', active: true, graphStatus: 'loaded', ...initial })
-  const [composerOpen, setComposerOpen] = useState(false)
+  const [shown, setShown] = useState<Shown>({ title: 'Curl', active: true, graphStatus: 'loaded', nodes: CONCEPTS, ...initial })
   const [drawer, setDrawer] = useState<HTMLElement | null>(null)
+  const [graphError, setGraphError] = useState<string | null>(null)
+  const { composerOpen, setComposerOpen, conceptField, setConceptField } = usePhoneReaderOverlays({
+    screen: 'reader', readerShown: shown.active, article: shown.title,
+  })
   useEffect(() => { show = (next) => setShown((prev) => ({ ...prev, ...next })) }, [])
+
+  function create(term: string, domainId: string | null | undefined, articleTitle: string | null) {
+    calls.push(`create ${term} in ${domainId}`)
+    if (creationFails) {
+      setGraphError('Could not create the concept')
+      return null
+    }
+    const node = concept(`new ${term}`, term, articleTitle)
+    setShown((prev) => ({ ...prev, nodes: [...prev.nodes, node] }))
+    return node
+  }
+
   const catalog = {
-    nodes: [],
+    nodes: shown.nodes,
     graphStatus: shown.graphStatus,
     reloadGraph: () => show({ graphStatus: 'loading' }),
-    activeDomainMemberIds: new Set<string>(),
-    createConcept: async () => null,
+    activeDomainMemberIds: new Set(EM.memberIds),
+    createConcept: async (term: string, domainId?: string | null) => create(term, domainId, null),
+  }
+  const actions = {
+    open: noop,
+    saveArticle: async (title: string) => {
+      calls.push(`save ${title}`)
+      return store(title, [])
+    },
+    setConcepts: async (source: Source, nodeIds: Array<string>) => {
+      calls.push(`bind ${nodeIds.join()}`)
+      store(source.title, nodeIds)
+    },
+    newConcept: async (source: Source, domainId?: string | null) => {
+      const node = create(source.title, domainId, source.title)
+      if (node) { store(source.title, [...source.nodeIds, node.id]) }
+      return node
+    },
   }
   return (
     <ConceptCatalogContext value={catalog}>
-      <SourceActionsContext value={{ saveArticle, open: noop, setConcepts: async () => {}, newConcept: async () => null }}>
+      <SourceActionsContext value={actions}>
         <ReaderPane
           source={{ kind: 'wikipedia', title: shown.title }}
           navKind="push"
           scrollTarget={null}
-          activeDomainId={null}
-          domains={[]}
+          activeDomainId="em"
+          domains={[EM, CALC]}
           onMoveToDomain={noop}
           onMakeDomain={noop}
           onSelectNode={noop}
@@ -109,19 +151,14 @@ function Phone({ initial }: { initial: Partial<Shown> }) {
             active: shown.active,
             composerOpen,
             onComposerOpenChange: setComposerOpen,
+            conceptField,
+            onConceptFieldChange: setConceptField,
             selectedNode: null,
-            onSelectDomain: noop,
+            onSelectDomain: (id) => calls.push(`switch the active Domain to ${id}`),
             onNotesChanged: noop,
-            onViewNodePanel: noop,
-            onCreateNodeForNote: async (title) => {
-              conceptsForNotes.push(title)
-              const node: GraphNode = {
-                id: 'new', term: title, articleTitle: title, x: 0, y: 0, createdAt: '',
-                understoodAt: null, lastUnderstandingCheck: null, autoResolveWikipedia: true,
-              }
-              return node
-            },
-            graphError: null,
+            onViewNodePanel: (id) => calls.push(`show ${id}`),
+            onCreateNodeForNote: async (title) => create(title, 'em', title),
+            graphError,
             actionSlot: drawer,
           }}
         />
@@ -133,12 +170,12 @@ function Phone({ initial }: { initial: Partial<Shown> }) {
 
 let root: Root
 const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20) }) })
+// Longer than the time in which a second tap counts as a double tap.
+const nextTap = () => act(async () => { await new Promise((done) => { setTimeout(done, 360) }) })
 const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? ''
 const buttons = () => [...document.querySelectorAll('button')]
-// The bookmark in the top bar that saves in one tap.
-const saveControl = () => buttons().find((b) => nameOf(b).startsWith('Save to '))
-const toast = () => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).find((t) => t?.startsWith('Saved to')) ?? null
-async function click(find: () => HTMLButtonElement | undefined) {
+const named = (name: string) => () => buttons().find((b) => nameOf(b) === name)
+async function click(find: () => HTMLElement | null | undefined) {
   const found = find()
   assert.ok(found, `button among ${buttons().map(nameOf).join(' | ')}`)
   await act(async () => found.click())
@@ -146,8 +183,28 @@ async function click(find: () => HTMLButtonElement | undefined) {
 }
 // The bookmark is the button before Sources, whatever its name is.
 const bookmark = () => buttons()[buttons().findIndex((b) => nameOf(b) === 'Sources') - 1]
-const panel = () => document.querySelector('[aria-label="Where this source is saved"]')?.textContent ?? null
-const named = (name: string) => () => buttons().find((b) => nameOf(b) === name)
+// The line under the title, or null while the field is open.
+const line = () => document.querySelector('article button')
+const field = () => document.querySelector<HTMLInputElement>('[aria-label="Type a concept"]')
+const rows = () => [...document.querySelectorAll('ul[aria-label="Concepts"] li')].map((li) => {
+  const row = li.querySelector('button')
+  return `${row?.getAttribute('aria-pressed') === 'true' ? '✓ ' : ''}${row?.textContent}`
+})
+const row = (term: string) => () => [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="Concepts"] li button')].find((b) => b.textContent?.startsWith(term))
+const domainBar = () => buttons().find((b) => /(Change|Close)$/.test(nameOf(b)))
+const domainRow = (name: string) => () => [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="New concepts go in"] button')].find((b) => nameOf(b) === name)
+async function type(text: string) {
+  const input = field()
+  assert.ok(input)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set?.call(input, text)
+    input.dispatchEvent(new dom.Event('input', { bubbles: true }))
+  })
+}
+async function press(key: string) {
+  await act(async () => { field()?.dispatchEvent(new dom.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+  await settle()
+}
 async function change(next: Partial<Shown>) {
   await act(async () => show(next))
   await settle()
@@ -156,11 +213,18 @@ async function openPhone(initial: Partial<Shown> = {}) {
   await act(async () => root.render(<Phone initial={initial} />))
   await settle()
 }
+async function openField(initial: Partial<Shown> = {}) {
+  await openPhone(initial)
+  await click(() => document.querySelector<HTMLButtonElement>('article button'))
+  assert.ok(field())
+}
 
 beforeEach(() => {
   stored = []
-  conceptsForNotes = []
+  calls = []
   listReady = Promise.resolve()
+  listFails = false
+  creationFails = false
   localStorage.clear()
   const container = document.querySelector('#root')
   assert.ok(container)
@@ -168,26 +232,28 @@ beforeEach(() => {
 })
 afterEach(() => act(async () => root.unmount()))
 
-void test('phone: no control offers a save before the sources list has loaded', async () => {
+void test('until the sources list has loaded, neither the bookmark nor the line can save', async () => {
   let finishList = noop
   listReady = new Promise((done) => { finishList = done })
   await openPhone()
-  assert.equal(saveControl(), undefined)
   assert.equal(bookmark()?.disabled, true)
+  assert.equal(line()?.textContent?.trim(), 'Loading…')
+  await click(() => document.querySelector<HTMLButtonElement>('article button'))
+  assert.equal(field(), null)
   finishList()
   await settle()
-  await click(saveControl)
-  assert.deepEqual(stored.map((s) => s.title), ['Curl'])
+  await click(named('Save to Sources'))
+  assert.deepEqual(calls, ['save Curl'])
 })
 
-void test('phone: a note makes no concept for the article until the graph has loaded', async () => {
+void test('a note makes no concept for the article until the graph has loaded', async () => {
   await openPhone({ graphStatus: 'loading' })
   await click(named('Add note'))
-  const field = document.querySelector('textarea')
-  assert.ok(field)
+  const text = document.querySelector('textarea')
+  assert.ok(text)
   await act(async () => {
-    Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')?.set?.call(field, 'My note')
-    field.dispatchEvent(new dom.Event('input', { bubbles: true }))
+    Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')?.set?.call(text, 'My note')
+    text.dispatchEvent(new dom.Event('input', { bubbles: true }))
   })
   assert.equal(named('Save note')()?.disabled, true)
   await change({ graphStatus: 'failed' })
@@ -195,52 +261,232 @@ void test('phone: a note makes no concept for the article until the graph has lo
   await click(() => buttons().findLast((b) => nameOf(b) === 'Retry'))
   await change({ graphStatus: 'loaded' })
   await click(named('Create node and save note'))
-  assert.deepEqual(conceptsForNotes, ['Curl'])
+  assert.deepEqual(calls, ['create Curl in em'])
 })
 
-void test('phone: the bookmark saves in one tap, then opens the panel', async () => {
+void test('the bookmark saves in one tap without a message, then opens the field', async () => {
   await openPhone()
-  assert.equal(nameOf(bookmark()), 'Save to Sources')
+  assert.equal(line()?.textContent, 'Add to a concept…')
   await click(bookmark)
-  assert.deepEqual(stored.map((s) => s.title), ['Curl'])
+  assert.deepEqual(calls, ['save Curl'])
   assert.equal(nameOf(bookmark()), 'Saved to Sources')
-  assert.equal(panel(), null)
+  assert.equal(line()?.textContent, 'SavedAdd a concept…')
+  assert.equal(document.querySelector('[role="status"]'), null)
   await click(bookmark)
-  assert.match(panel() ?? '', /^Saved to Sources\. Not attached to a concept/)
-  assert.equal(stored.length, 1)
+  assert.equal(document.activeElement, field())
+  assert.deepEqual(calls, ['save Curl'])
 })
 
-void test('phone: when the graph failed, the bookmark opens Retry and saves nothing', async () => {
-  await openPhone({ graphStatus: 'failed' })
+void test('with a concept named after the article, the line names it and the bookmark binds it', async () => {
+  await openPhone({ title: 'Gradient' })
+  assert.equal(line()?.textContent, 'Saves to Gradient')
   await click(bookmark)
-  assert.equal(panel(), 'Could not load where this article is savedRetry')
-  assert.deepEqual(stored, [])
-  await click(() => buttons().findLast((b) => nameOf(b) === 'Retry'))
+  assert.deepEqual(calls, ['save Gradient', 'bind gradient'])
+  assert.equal(line()?.textContent, 'Gradient')
+  assert.equal(line()?.getAttribute('aria-label'), 'Saved to Gradient (Vector calculus)')
+})
+
+void test('when the graph failed, the line and the bookmark only retry', async () => {
+  await openPhone({ graphStatus: 'failed' })
+  assert.match(document.querySelector('article')?.textContent ?? '', /Could not load where this article is savedRetry/)
+  await click(bookmark)
+  assert.deepEqual([calls, stored], [[], []])
+  assert.equal(bookmark().disabled, true)
+  await change({ graphStatus: 'failed' })
+  await click(named('Retry'))
   assert.equal(bookmark().disabled, true)
   await change({ graphStatus: 'loaded' })
   assert.equal(nameOf(bookmark()), 'Save to Sources')
 })
 
-void test('phone: the Note pill opens the composer on an article that is not saved', async () => {
+void test('an open field offers no concept once the sources list fails, and Retry brings them back', async () => {
+  await openField()
+  await type('Divergence')
+  assert.deepEqual(rows(), ['New “Divergence”'])
+  listFails = true
+  await act(async () => emitSourcesChanged())
+  await settle()
+  assert.deepEqual(rows(), [])
+  assert.equal(domainBar(), undefined)
+  await press('Enter')
+  assert.deepEqual(calls, [])
+  listFails = false
+  await click(named('Retry'))
+  assert.deepEqual(rows(), ['New “Divergence”'])
+})
+
+void test('picking a concept saves the article and binds it, and the field stays open, focused and empty', async () => {
+  await openField()
+  assert.deepEqual(rows(), [
+    'New “Curl”', 'Magnetic fluxElectromagnetism, Vector calculus', 'GradientVector calculus', 'Zeta function',
+  ])
+  await type('grad')
+  await click(row('Gradient'))
+  assert.deepEqual(calls, ['save Curl', 'bind gradient'])
+  assert.equal(field()?.value, '')
+  assert.equal(document.activeElement, field())
+  await nextTap()
+  await click(row('Zeta'))
+  assert.deepEqual(calls.slice(2), ['bind gradient,zeta'])
+  await click(named('Done'))
+  assert.equal(line()?.textContent, 'Gradient, Zeta function')
+  assert.equal(line()?.getAttribute('aria-label'), 'Saved to Gradient (Vector calculus), Zeta function')
+})
+
+void test('no row moves while bound concepts are toggled', async () => {
+  store('Curl', ['zeta'])
+  await openField()
+  const names = ['New “Curl”', 'Zeta function', 'Magnetic fluxElectromagnetism, Vector calculus', 'GradientVector calculus']
+  assert.deepEqual(rows(), names.with(1, '✓ Zeta function'))
+  await click(row('Zeta'))
+  assert.deepEqual(rows(), names)
+  await nextTap()
+  await click(row('Gradient'))
+  assert.deepEqual(rows(), names.with(3, '✓ GradientVector calculus'))
+  assert.deepEqual(calls, ['bind ', 'bind gradient'])
+})
+
+void test('a new typed concept goes to the chosen Domain, keeps its own name, and leaves the active Domain alone', async () => {
+  await openField()
+  await type('  Rotation ')
+  assert.match(nameOf(domainBar() ?? document.body), /^New concepts go inElectromagnetism/)
+  await click(domainBar)
+  assert.notEqual(document.activeElement, field())
+  await click(domainRow('Vector calculus'))
+  assert.equal(document.activeElement, field())
+  assert.equal(field()?.value, '  Rotation ')
+  await click(row('New “Rotation”'))
+  assert.deepEqual(calls, ['save Curl', 'create Rotation in calc', 'bind new Rotation'])
+  assert.deepEqual(rows().slice(0, 2), ['New “Curl”', '✓ Rotation'])
+  await click(named('Done'))
+  assert.equal(line()?.textContent, 'Rotation')
+})
+
+void test('a new concept with the name of the article is made from the article, also in no Domain', async () => {
+  await openField()
+  await click(domainBar)
+  await click(domainRow('No domain'))
+  await type('curl')
+  await click(row('New “curl”'))
+  assert.deepEqual(calls, ['save Curl', 'create Curl in null'])
+  assert.deepEqual(stored.map((s) => s.nodeIds), [['new Curl']])
+})
+
+void test('a name that exists in any case offers no new concept and no Domain bar', async () => {
+  await openField()
+  await type(' MAGNETIC flux ')
+  assert.deepEqual(rows(), ['Magnetic fluxElectromagnetism, Vector calculus'])
+  assert.equal(domainBar(), undefined)
+  await type('magnetic')
+  assert.deepEqual(rows(), ['Magnetic fluxElectromagnetism, Vector calculus', 'New “magnetic”'])
+  assert.ok(domainBar())
+})
+
+void test('a double tap makes one concept', async () => {
+  await openField()
+  await type('Rotation')
+  const target = row('New “Rotation”')()
+  assert.ok(target)
+  await act(async () => { target.click(); target.click() })
+  await settle()
+  await act(async () => { row('New “Curl”')()?.click() })
+  await settle()
+  assert.deepEqual(calls, ['save Curl', 'create Rotation in em', 'bind new Rotation'])
+})
+
+void test('a double tap on a concept of a saved article does not undo itself', async () => {
+  store('Curl', [])
+  await openField()
+  await click(row('Gradient'))
+  await click(row('Gradient'))
+  assert.deepEqual(calls, ['bind gradient'])
+  await nextTap()
+  await click(row('Gradient'))
+  assert.deepEqual(calls, ['bind gradient', 'bind '])
+})
+
+void test('when the concept cannot be made, the article is bound to nothing and the error shows', async () => {
+  creationFails = true
+  await openField()
+  await type('Rotation')
+  await click(row('New “Rotation”'))
+  assert.deepEqual(calls, ['save Curl', 'create Rotation in em'])
+  assert.deepEqual(stored.map((s) => s.nodeIds), [[]])
+  assert.match(document.body.textContent ?? '', /Could not create the concept/)
+  assert.equal(field()?.value, 'Rotation')
+})
+
+void test('Enter picks the exact name, else the first row, and never unbinds', async () => {
+  const nodes = [...CONCEPTS, concept('field', 'Field'), concept('efield', 'Electric field')]
+  await openField({ nodes })
+  await press('Enter')
+  assert.deepEqual(calls, [])
+  await type('field')
+  await press('Enter')
+  assert.deepEqual(calls, ['save Curl', 'bind field'])
+  await nextTap()
+  await type('field')
+  await press('Enter')
+  assert.equal(calls.length, 2)
+  assert.equal(field()?.value, '')
+  await nextTap()
+  await type('elec')
+  await press('Enter')
+  assert.deepEqual(calls.slice(2), ['bind field,efield'])
+  await nextTap()
+  await type('Rotation')
+  await press('Enter')
+  assert.deepEqual(calls.slice(3), ['create Rotation in em', 'bind field,efield,new Rotation'])
+})
+
+const waysToClose: Array<{ way: string; close: () => Promise<void> }> = [
+  { way: 'Done', close: () => click(named('Done')) },
+  { way: 'Escape', close: () => press('Escape') },
+  { way: 'a tap outside', close: () => click(() => document.querySelector<HTMLElement>('[data-concept-field-backdrop]')) },
+]
+for (const { way, close } of waysToClose) {
+  void test(`${way} closes the field, which forgets its text and its Domain`, async () => {
+    await openField()
+    await type('Rotation')
+    await click(domainBar)
+    await click(domainRow('Vector calculus'))
+    assert.match(nameOf(domainBar() ?? document.body), /Vector calculus/)
+    await close()
+    assert.equal(field(), null)
+    assert.equal(domainBar(), undefined)
+    await click(() => document.querySelector<HTMLButtonElement>('article button'))
+    assert.equal(field()?.value, '')
+    assert.match(nameOf(domainBar() ?? document.body), /Electromagnetism/)
+  })
+}
+
+const waysToHide: Array<{ way: string; hide: () => Promise<void>; comeBack: () => Promise<void> }> = [
+  { way: 'another article', hide: () => change({ title: 'Gradient' }), comeBack: () => change({ title: 'Curl' }) },
+  { way: 'another phone screen or a challenge', hide: () => change({ active: false }), comeBack: () => change({ active: true }) },
+]
+for (const { way, hide, comeBack } of waysToHide) {
+  void test(`${way} closes the field, and it stays closed on the way back`, async () => {
+    await openField()
+    await type('Rotation')
+    await hide()
+    assert.equal(field(), null)
+    await comeBack()
+    assert.equal(field(), null)
+    assert.equal(line()?.textContent, 'Add to a concept…')
+  })
+}
+
+void test('the Note pill opens the composer on an article that is not saved', async () => {
   await openPhone()
   await click(named('Add note'))
   assert.equal(document.querySelectorAll('textarea').length, 1)
   assert.deepEqual(stored, [])
 })
 
-const waysToHideTheToast: Array<{ way: string; hide: () => Promise<void>; comeBack: () => Promise<void> }> = [
-  { way: 'another article', hide: () => change({ title: 'Gradient' }), comeBack: () => change({ title: 'Curl' }) },
-  { way: 'the note composer', hide: () => click(named('Add note')), comeBack: () => click(named('Hide note composer')) },
-  { way: 'another phone screen or a challenge', hide: () => change({ active: false }), comeBack: () => change({ active: true }) },
-]
-for (const { way, hide, comeBack } of waysToHideTheToast) {
-  void test(`phone: the saved toast does not come back after ${way} hid it`, async () => {
-    await openPhone()
-    await click(saveControl)
-    assert.match(toast() ?? '', /^Saved to Sources/)
-    await hide()
-    assert.equal(toast(), null)
-    await comeBack()
-    assert.equal(toast(), null)
-  })
-}
+void test('Show in graph on a bound concept closes the field and shows the concept', async () => {
+  store('Curl', ['zeta'])
+  await openField()
+  await click(named('Show in graph: Zeta function'))
+  assert.equal(field(), null)
+  assert.deepEqual(calls, ['show zeta'])
+})

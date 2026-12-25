@@ -31,9 +31,9 @@ import { SourceActionsContext } from '@/hooks/useSourceActions'
 import type { SourceActions } from '@/hooks/useSourceActions'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import { usePhoneLayout } from '@/hooks/usePhoneLayout'
+import { usePhoneReaderOverlays } from '@/hooks/usePhoneReaderOverlays'
 import { useTextFieldFocused } from '@/hooks/useTextFieldFocused'
 import { useVisualViewport } from '@/hooks/useVisualViewport'
-import { loadQuickNoteOpen, saveQuickNoteOpen } from '@/lib/persistence'
 import { mergeRoute, readerSourceOf, showSavedPreview } from '@/lib/router'
 import type { BottomTab, HistoryMode, PhoneScreen } from '@/lib/router'
 import { confirmNodeDelete } from '@/lib/utils'
@@ -67,7 +67,6 @@ function Workspace() {
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)
-  const [quickNoteOpen, setQuickNoteOpen] = useState(loadQuickNoteOpen)
   const [phoneEdgeAction, setPhoneEdgeAction] = useState<PhoneEdgeAction | null>(null)
   const connectFrom = phoneEdgeAction?.kind === 'connect' ? phoneEdgeAction.fromId : null
   // Desktop shows Practice in a popover from the reader's Menu, open exactly when
@@ -80,18 +79,6 @@ function Workspace() {
   const conceptSheetOpen = phone && screen === 'graph' && selectedId !== null && selectedEdgeId === null && connectFrom === null
   const keyboardOpen = useTextFieldFocused(phone)
 
-  useEffect(() => {
-    saveQuickNoteOpen(quickNoteOpen)
-  }, [quickNoteOpen])
-
-  const prevScreen = useRef(screen)
-  useEffect(() => {
-    if (prevScreen.current === 'reader' && screen !== 'reader') {
-      setQuickNoteOpen(false)
-    }
-    prevScreen.current = screen
-  }, [screen])
-
   const graph = useGraphData()
   const { nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
   const loaded = graph.status === 'loaded'
@@ -100,8 +87,13 @@ function Workspace() {
 
   const { challengeOpen, setChallengeOpen, activeChallenge, openChallenge, closeChallenge, handleChallengeGraded } =
     useChallenge({ phone, route, nodes, edges, navigate, stepHistory })
-  const effectiveQuickNoteOpen = phone && screen === 'reader' && !challengeOpen && quickNoteOpen
-  const visualViewport = useVisualViewport(effectiveQuickNoteOpen || keyboardOpen)
+  const { composerOpen, setComposerOpen, conceptField, setConceptField } = usePhoneReaderOverlays({
+    screen,
+    readerShown: phone && screen === 'reader' && !challengeOpen,
+    article: readerSource?.kind === 'wikipedia' ? readerSource.title : null,
+  })
+  const conceptFieldOpen = conceptField !== 'closed'
+  const visualViewport = useVisualViewport(composerOpen || conceptFieldOpen || keyboardOpen)
 
   useEffect(() => {
     if (!loaded) { return }
@@ -150,7 +142,13 @@ function Workspace() {
     [edges, navigate],
   )
 
-  function addNode(term: string, select: boolean, articleTitle: string | null = null, autoResolveWikipedia = true) {
+  function addNode(
+    term: string,
+    select: boolean,
+    articleTitle: string | null = null,
+    autoResolveWikipedia = true,
+    domainId = domain?.id ?? null,
+  ) {
     const rect = graphRef.current?.getBoundingClientRect()
     const center = rect
       ? screenToFlowPosition({
@@ -162,11 +160,14 @@ function Workspace() {
       term,
       freeSpotNear(center, nodes),
       articleTitle,
-      domain?.id ?? null,
-      (node) => showCreated(node.id, select),
+      domainId,
+      (node) => { if (onGraph(domainId)) { showCreated(node.id, select) } },
       autoResolveWikipedia,
     )
   }
+
+  // The graph draws only the active Domain, so it can centre only on a node that joined it.
+  const onGraph = (domainId: string | null) => !domain || domain.id === domainId
 
   function showCreated(id: string, select: boolean) {
     setCenterRequest({ id, nonce: Date.now() })
@@ -300,7 +301,7 @@ function Workspace() {
   const practiceCount = shownPractice ? shownPractice.items.filter((i) => practiceKinds.includes(i.kind)).length : null
 
   function navigatePhone(nextScreen: PhoneScreen, nextTab?: BottomTab) {
-    if (nextScreen !== 'reader') { setQuickNoteOpen(false) }
+    if (nextScreen !== 'reader') { setComposerOpen(false) }
     if (nextScreen === 'panel') {
       navigate({ screen: 'panel', bottomTab: nextTab ?? 'practice' })
       refreshPractice()
@@ -318,7 +319,7 @@ function Workspace() {
 
   // Phone has no Selection screen: a concept opens on the Graph screen in its ConceptSheet.
   function openNodePanelOnPhone(id: string) {
-    setQuickNoteOpen(false)
+    setComposerOpen(false)
     showNode(id)
   }
 
@@ -385,8 +386,10 @@ function Workspace() {
           phone
             ? {
                 active: screen === 'reader' && !challengeOpen,
-                composerOpen: effectiveQuickNoteOpen,
-                onComposerOpenChange: setQuickNoteOpen,
+                composerOpen,
+                onComposerOpenChange: setComposerOpen,
+                conceptField,
+                onConceptFieldChange: setConceptField,
                 selectedNode: selected,
                 onSelectDomain: chooseDomain,
                 onNotesChanged: refreshPractice,
@@ -589,7 +592,7 @@ function Workspace() {
     graphStatus: graph.status,
     reloadGraph: graph.reload,
     activeDomainMemberIds: members ?? new Set<string>(),
-    createConcept: (term: string) => addNode(term, false, null, false),
+    createConcept: (term: string, domainId?: string | null) => addNode(term, false, null, false, domainId),
   }
   const sourceActions: SourceActions = {
     saveArticle: graph.saveArticleSource,
@@ -598,8 +601,7 @@ function Workspace() {
     setConcepts: graph.setSourceConcepts,
     newConcept: (source, domainId = domain?.id ?? null) =>
       graph.addConceptFromSource(source, domainId, (node) => {
-        // The graph draws only the active Domain, so it can centre only on a node that joined it.
-        if (!domain || domain.id === domainId) { showCreated(node.id, !phone) }
+        if (onGraph(domainId)) { showCreated(node.id, !phone) }
         else if (!phone) { selectNode(node.id) }
       }),
   }
@@ -645,12 +647,12 @@ function Workspace() {
           {...layout}
           screen={screen}
           onNavigate={navigatePhone}
-          hideNav={keyboardOpen}
+          hideNav={keyboardOpen || conceptFieldOpen}
           aboveNav={
             <>
               {screen === 'graph' && graphSheet}
-              {screen === 'reader' && !effectiveQuickNoteOpen && sourceNotesPanel}
-              {screen === 'reader' && !sourceNotesPanel && !keyboardOpen && !effectiveQuickNoteOpen && (
+              {screen === 'reader' && !composerOpen && sourceNotesPanel}
+              {screen === 'reader' && !sourceNotesPanel && !keyboardOpen && !composerOpen && !conceptFieldOpen && (
                 <DomainDrawer {...domainPickerProps} actionSlotRef={setDrawerSlot} />
               )}
             </>

@@ -1,8 +1,7 @@
 import { CheckIcon, ChevronDownIcon, PlusIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useEffect, useEffectEvent, useState } from 'react'
-import type { Domain, Source } from '@/api'
-import { SourceConcepts } from '@/components/SourceConcepts'
+import type { Domain } from '@/api'
 import { cn } from '@/lib/utils'
 
 const TOAST_MS = 6000
@@ -23,38 +22,6 @@ function useToastTimer(paused: boolean, restartKey: string, onDone: () => void) 
     const timer = setTimeout(() => finish(), TOAST_MS)
     return () => clearTimeout(timer)
   }, [paused, restartKey])
-}
-
-// Shown after the phone's bookmark saves the article: names the place, and offers to bind the Source or make a concept from it.
-export function SavedToast({
-  source,
-  place,
-  onNewConcept,
-  onDone,
-}: {
-  source: Source
-  place: string
-  onNewConcept: () => Promise<void>
-  onDone: () => void
-}) {
-  const [binding, setBinding] = useState(false)
-  useToastTimer(binding, source.nodeIds.join('\n'), onDone)
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cn(
-        'absolute bottom-3 left-3 z-20 max-w-[calc(100%-1.5rem)] border bg-popover text-xs text-popover-foreground shadow-md',
-        binding ? 'w-96 space-y-1.5 rounded-xl p-2' : 'flex flex-wrap items-center gap-x-1 rounded-2xl py-1 pr-1 pl-3',
-      )}
-    >
-      <p className={cn('min-w-0 truncate', binding ? 'px-1' : 'max-w-56')}>
-        Saved to <span className="font-semibold">{place}</span>
-      </p>
-      <SourceConcepts source={source} binding={binding} onBindingChange={setBinding} onNewConcept={onNewConcept} />
-    </div>
-  )
 }
 
 // Shown after "New concept": names the domain the concept joined and lets the user move it to another

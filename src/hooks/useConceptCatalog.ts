@@ -13,7 +13,8 @@ export interface ConceptCatalog {
   graphStatus: LoadStatus
   reloadGraph: () => void
   activeDomainMemberIds: ReadonlySet<string>
-  createConcept: (term: string) => Promise<GraphNode | null>
+  /** The new Concept Node joins the active Domain unless `domainId` names another, or none (null). */
+  createConcept: (term: string, domainId?: string | null) => Promise<GraphNode | null>
 }
 
 export const ConceptCatalogContext = createContext<ConceptCatalog>({

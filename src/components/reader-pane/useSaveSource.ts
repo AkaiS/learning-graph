@@ -26,8 +26,6 @@ export const FAILED_TEXT = 'Could not load where this article is saved'
 export const isKnown = (destination: SaveDestination | null): destination is KnownDestination =>
   destination?.kind === 'unsaved' || destination?.kind === 'saved'
 
-type SaveToast = { kind: 'saved'; source: Source } | ({ kind: 'added' } & AddedConcept)
-
 export function destinationLabel(destination: KnownDestination): string {
   if (destination.kind === 'unsaved') { return destination.target?.term ?? 'Sources' }
   const [first, ...others] = destination.concepts
@@ -48,13 +46,14 @@ export function savedToText(concepts: Array<GraphNode>, domains: Array<Domain>):
   return `Saved to ${places.join(', ') || 'Sources'}`
 }
 
-const isNamesake = (node: GraphNode, title: string) => node.term.trim().toLowerCase() === title.toLowerCase()
+export const isNamesake = (node: GraphNode, title: string) => node.term.trim().toLowerCase() === title.toLowerCase()
 
+// The namesake comes first: binding an article to a concept that has none also sets `articleTitle`, whatever its term.
 function conceptForArticle(nodes: Array<GraphNode>, title: string, source?: Source): GraphNode | undefined {
   return (
+    nodes.find((n) => isNamesake(n, title) && (!n.articleTitle || n.articleTitle === title)) ??
     nodes.find((n) => n.articleTitle === title) ??
-    nodes.find((n) => source?.nodeIds.includes(n.id)) ??
-    nodes.find((n) => !n.articleTitle && isNamesake(n, title))
+    nodes.find((n) => source?.nodeIds.includes(n.id))
   )
 }
 
@@ -65,11 +64,11 @@ function boundConcepts(nodes: Array<GraphNode>, title: string, source: Source): 
 }
 
 /** Saves the reader's Wikipedia article as a Source and binds it to Concept Nodes. `title` is null for any other page. */
-export function useSaveSource(title: string | null, { toastShown = true } = {}) {
+export function useSaveSource(title: string | null) {
   const { sources, status: sourcesStatus, settled } = useSources()
-  const { nodes, graphStatus, reloadGraph } = useConceptCatalog()
+  const { nodes, graphStatus, reloadGraph, createConcept } = useConceptCatalog()
   const { saveArticle, setConcepts, newConcept } = useSourceActions()
-  const [toast, setToast] = useState<SaveToast | null>(null)
+  const [toast, setToast] = useState<AddedConcept | null>(null)
   const [saving, setSaving] = useState(false)
   // Two clicks can arrive before the render that disables the button.
   const saveRunning = useRef(false)
@@ -92,11 +91,6 @@ export function useSaveSource(title: string | null, { toastShown = true } = {}) 
   const source = destination?.kind === 'saved' ? destination.source : undefined
   const articleNode = title === null ? undefined : conceptForArticle(nodes, title, source)
 
-  // The "saved" toast belongs to the article it saved, and shows what is bound to it now.
-  const currentToast = toast?.kind === 'saved' ? (source?.id === toast.source.id ? { ...toast, source } : null) : toast
-  // A hidden toast is over. Kept, it would come back with a new timer.
-  if (toast && !(toastShown && currentToast)) { setToast(null) }
-
   // Null when nothing was saved. `attach` runs only once the Source is stored.
   async function save(attach?: (stored: Source) => Promise<void>): Promise<Source | null> {
     if (!isKnown(destination) || saveRunning.current || title === null) { return null }
@@ -118,16 +112,21 @@ export function useSaveSource(title: string | null, { toastShown = true } = {}) 
 
   const bindTo = (node: GraphNode) => (stored: Source) => setConcepts(stored, [...new Set([...stored.nodeIds, node.id])])
 
-  async function saveToDefault({ announce = false } = {}) {
-    const stored = await save(articleNode && bindTo(articleNode))
-    if (stored && announce) { setToast({ kind: 'saved', source: stored }) }
-  }
+  const canMakeConcept = (term = title) => term !== null && isKnown(destination) && !nodes.some((n) => isNamesake(n, term))
 
-  async function makeConcept(domainId: string | null) {
+  // Null when no concept was made. The article is saved all the same, once its own save worked.
+  async function makeConcept(domainId: string | null, term = title): Promise<GraphNode | null> {
+    if (term === null || !canMakeConcept(term)) { return null }
+    let made: GraphNode | null = null
     await save(async (stored) => {
-      const node = await newConcept(stored, domainId)
-      if (node) { setToast({ kind: 'added', nodeId: node.id, term: node.term, domainId }) }
+      if (term.toLowerCase() === title?.toLowerCase()) {
+        made = await newConcept(stored, domainId)
+        return
+      }
+      made = await createConcept(term, domainId)
+      if (made) { await bindTo(made)(stored) }
     })
+    return made
   }
 
   async function toggleConcept(node: GraphNode) {
@@ -141,12 +140,12 @@ export function useSaveSource(title: string | null, { toastShown = true } = {}) 
     destination,
     busy: saving,
     articleNode,
-    canMakeConcept: title !== null && isKnown(destination) && !nodes.some((n) => isNamesake(n, title)),
-    saveToDefault,
+    canMakeConcept,
+    saveToDefault: () => save(articleNode && bindTo(articleNode)),
     saveToSources: () => save(),
     makeConcept,
     toggleConcept,
-    toast: toastShown ? currentToast : null,
+    toast,
     setToast,
   }
 }

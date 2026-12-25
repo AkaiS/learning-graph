@@ -16,7 +16,7 @@ export function SaveButton(panel: SavePanelProps) {
   function trigger() {
     switch (destination?.kind) {
       case 'failed':
-        return <SaveLoadError role="alert" phone={false} retry={destination.retry} className="max-w-60 text-xs leading-tight" />
+        return <SaveLoadError role="alert" retry={destination.retry} className="max-w-60 text-xs leading-tight" />
       case 'saved': {
         const savedTo = savedToText(destination.concepts, panel.domains)
         return (
