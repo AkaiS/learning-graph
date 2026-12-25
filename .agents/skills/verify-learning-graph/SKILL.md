@@ -31,7 +31,7 @@ If `node -v` still prints an older version after `nvm use`, another `node` comes
 
 Every later command (`launch.sh`, the journeys) must run under that Node: `launch.sh` starts the API and Vite with the `npx` on `PATH`.
 
-This installs `playwright-core@1.65.1` into `.verify-runs/.tools/`. It does not change `package.json`. The journeys drive the installed Google Chrome (`channel: 'chrome'`, headless), so no browser download is needed. The script fails if `/Applications/Google Chrome.app` is missing. The exception is `journeys/web-sources-sidepanel.mjs`: Chrome stable ignores `--load-extension`, so it needs Playwright's own Chromium. Install it once with `node .verify-runs/.tools/node_modules/playwright-core/cli.js install chromium`.
+This installs `playwright-core@1.65.1` into `.verify-runs/.tools/`. It does not change `package.json`. The journeys drive the installed Google Chrome (`channel: 'chrome'`, headless), so no browser download is needed. The script fails if Chrome is missing (`/Applications/Google Chrome.app`, or `/opt/google/chrome/chrome` on Linux). The exception is `journeys/web-sources-sidepanel.mjs`: Chrome stable ignores `--load-extension`, so it needs Playwright's own Chromium. Install it once with `node .verify-runs/.tools/node_modules/playwright-core/cli.js install chromium`.
 
 ## Launch
 
@@ -80,6 +80,8 @@ Each journey creates fixed `Qzxv` terms. Different journeys can share one instan
 
 Exit code 0 means every expectation held. `evidence/<feature>/journey.log` ends with `RESULT pass` or `RESULT fail`. On a failure the script saves `NN-failure.png` and `NN-failure.aria.yml`.
 
+For a bug that depends on the order in which replies arrive, use `src/App.sync.test.tsx` first. It mounts the real `App` against the real server, holds every reply, and checks that the screen ends equal to a fresh load. `npm test` runs its named scenarios and `npm run test:sync` adds random runs. It covers desktop Notes, Questions and Tidy. The side panel, the phone layout and model replies need a journey.
+
 For a journey that has no script yet, follow the feature file in `features/` and write a script in `journeys/` on the model of `concept-notes.mjs`. Use `getByRole`, `getByPlaceholder` and `getByText` with the strings listed in the feature file. The one exception is the graph: reach nodes, edges and the viewport only through `graph(page)` and `touch(page)` in `scripts/graph.mjs`. Tidy, Fit View and centring animate the viewport for about a second; call `graph(page).settle()` before measuring node boxes after one of them (`connect` does this itself). That file holds every renderer-specific selector, so a renderer swap rewrites it and leaves the journeys alone. When a journey needs a new graph action, add a function there.
 
 An alternative control is the T3 Code `preview_*` tools on `http://localhost:<web port>`. `preview_evaluate` works on a hidden tab. `preview_snapshot` and `preview_act` fail with "not producing screenshot frames" unless the T3 Code window is visible. Do not use the T3 preview tools unless the window is visible.
@@ -118,7 +120,7 @@ $S/scripts/stop.sh "$RUN_DIR"
 ls "$RUN_DIR/evidence"
 ```
 
-`stop.sh` kills only the child trees of the two PIDs recorded in `state/` (npx → node), copies the logs to `evidence/`, and deletes `state/`, including the SQLite file. That database is the only place fixtures exist, so deleting it is the fixture cleanup. Confirm with `lsof -nP -iTCP:<port> -sTCP:LISTEN` that both ports are free and that 5173 and 3001 are still in use if they were before. Then confirm that the evidence files you report still exist. Remove `.verify-runs/<RUN_ID>/` only when the user no longer needs the evidence. `.verify-runs/.tools/` stays for the next run.
+`stop.sh` kills only the process trees of the two PIDs recorded in `state/`, copies the logs to `evidence/`, and deletes `state/`, including the SQLite file. That database is the only place fixtures exist, so deleting it is the fixture cleanup. Confirm with `lsof -nP -iTCP:<port> -sTCP:LISTEN` that both ports are free and that 5173 and 3001 are still in use if they were before. Then confirm that the evidence files you report still exist. Remove `.verify-runs/<RUN_ID>/` only when the user no longer needs the evidence. `.verify-runs/.tools/` stays for the next run.
 
 ## Helpers
 
@@ -128,6 +130,7 @@ ls "$RUN_DIR/evidence"
 | `scripts/launch.sh [RUN_ID]` | env `VERIFY_WEB_PORT`, `VERIFY_API_PORT`, `LG_ALLOW_LOCAL_FETCH`, `PDF_PARSER_URL` | yes |
 | `scripts/doctor.sh RUN_DIR` | read-only | yes |
 | `scripts/stop.sh RUN_DIR` | | yes |
+| `scripts/ci.sh` | runs the journeys that CI runs on every PR, each on its own instance; no model calls | yes |
 | `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition) | yes |
 | `scripts/graph.mjs` | imported by journeys: `graph(page)` (including `settle()`), `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
