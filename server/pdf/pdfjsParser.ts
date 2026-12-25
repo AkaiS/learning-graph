@@ -5,6 +5,7 @@ import type { PdfBBox, PdfBlockFlag, PdfDocument, PdfFurniture, PdfPage } from '
 import { assembleStructuredPdf, pdfTitle, sha256 } from './assemble.ts'
 import { resolvePageRange } from './chunk.ts'
 import { groupRows, splitColumns } from './columns.ts'
+import type { PageBand } from './columns.ts'
 import { cleanPdfText } from './dehyphenate.ts'
 import { DEFAULT_GATE_THRESHOLDS, signalWarnings } from './gate.ts'
 import { buildStructuredPdf, PDF_PARSER_VERSION } from './structure.ts'
@@ -28,6 +29,9 @@ interface Line {
   /** [x0, y0, x1, y1] in points from the page's top-left corner. */
   bbox: PdfBBox
 }
+
+type Run = ReturnType<typeof textRun>
+type PageRuns = ReturnType<typeof pageRuns>
 
 interface PageText {
   pageNumber: number
@@ -116,13 +120,14 @@ async function readPdfText(pdfBytes: Uint8Array, requested: PdfPageRange | undef
     const { info } = await doc.getMetadata()
     const pageLabels = await doc.getPageLabels().catch(() => null)
     const markInfo = await doc.getMarkInfo().catch(() => null)
-    const pages: Array<PageText> = []
+    const pages: Array<PageRuns> = []
     for (let n = pageRange.start; n <= pageRange.end; n++) {
       const page = await doc.getPage(n)
       const { items } = await page.getTextContent()
-      pages.push(pageText(n, items, page))
+      pages.push(pageRuns(n, items, page))
       page.cleanup()
     }
+    const bands = splitColumns(pages)
     return {
       totalPages: doc.numPages,
       pageRange,
@@ -130,22 +135,23 @@ async function readPdfText(pdfBytes: Uint8Array, requested: PdfPageRange | undef
       info: PdfInfo.parse(typeof info === 'object' && info !== null ? info : {}),
       pageLabels,
       tagged: markInfo?.Marked === true,
-      pages,
+      pages: pages.map((page, i) => pageText(page, bands[i])),
     }
   } finally {
     await task.destroy()
   }
 }
 
-function pageText(pageNumber: number, items: Array<TextContentItem>, page: PDFPageProxy): PageText {
+function pageRuns(pageNumber: number, items: Array<TextContentItem>, page: PDFPageProxy) {
   const [x0, y0, x1, y1] = page.view
-  const pageWidth = x1 - x0
-  const pageHeight = y1 - y0
   const runs = items
     .flatMap((item) => (isText(item) ? [textRun(item, x0)] : []))
     .toSorted((a, b) => b.y - a.y || a.x - b.x)
+  const rotation = ([0, 90, 180, 270] as const).find((r) => r === ((page.rotate % 360) + 360) % 360) ?? 0
+  return { pageNumber, width: x1 - x0, height: y1 - y0, top: y1, rotation, runs }
+}
 
-  const bands = splitColumns(runs, pageWidth)
+function pageText({ pageNumber, width: pageWidth, height: pageHeight, top: y1, rotation, runs }: PageRuns, bands: Array<PageBand<Run>>): PageText {
   const lines = bands.flatMap((band, bandIndex) => groupRows(band.runs).flatMap((group): Array<Line> => {
     const sorted = group.toSorted((a, b) => a.x - b.x)
     const height = Math.max(...sorted.map((r) => r.height))
@@ -175,7 +181,6 @@ function pageText(pageNumber: number, items: Array<TextContentItem>, page: PDFPa
   }))
 
   const isolatedSymbols = runs.filter((r) => ISOLATED_SYMBOL.test(r.text.trim())).length
-  const rotation = ([0, 90, 180, 270] as const).find((r) => r === ((page.rotate % 360) + 360) % 360) ?? 0
   return { pageNumber, width: round(pageWidth), height: round(pageHeight), rotation, lines, columns: bands.some((b) => b.kind === 'column') ? 2 : 1, isolatedSymbols }
 }
 
@@ -273,7 +278,9 @@ function pageBlocks(page: PageText, lines: ReadonlyArray<Line>): Array<LineBlock
  * spacing, or an indented first line).
  */
 function bandBlocks(pageNumber: number, lines: ReadonlyArray<Line>, bodyHeight: number): Array<LineBlock> {
-  const body = lines.filter((l) => Math.abs(l.height - bodyHeight) < 0.1 * bodyHeight)
+  // Under a figure with a long caption, the page's median line can be the caption's, so a column may have no line of that height.
+  const atBodyHeight = lines.filter((l) => Math.abs(l.height - bodyHeight) < 0.1 * bodyHeight)
+  const body = atBodyHeight.length > 0 ? atBodyHeight : lines
   const gaps = body.slice(1).flatMap((l, i) => (body[i].y > l.y ? [body[i].y - l.y] : []))
   const lineGap = gaps.length ? median(gaps) : 1.2 * bodyHeight
   const margin = median(body.map((l) => l.x))

@@ -80,7 +80,7 @@ await test('an uploaded PDF becomes a Web Source the reader and the judge can re
     parser: 'pdfjs',
     filename: 'raft.pdf',
     warnings: [],
-    parserVersion: '1.1.0',
+    parserVersion: '1.2.0',
     parseHash,
     engines: [],
     outlineSource: 'detected_headings',

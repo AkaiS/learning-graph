@@ -1011,6 +1011,50 @@ await test('only an indent from the line above starts a paragraph', async () => 
   assert.deepEqual(await blockTexts([...abstract, ...first, ...second]), [textOf(abstract), textOf(first), textOf(second)])
 })
 
+const FIGURE_CAPTION = 'Figure 1. A large figure with this full-width caption leaves room for only four lines in each column.'
+/** Four lines in each column, under a full-width caption. */
+const figurePage: Array<TextLine> = [
+  [72, 200, 10, FIGURE_CAPTION],
+  ...columnLines(72, 170, 'Left').slice(-4),
+  ...columnLines(330, 170, 'Right').slice(-4),
+]
+const lastFour = (name: string) => textOf(columnLines(0, 0, name).slice(-4))
+
+await test('a page with too little text to show a gutter is cut where the other pages have theirs', async () => {
+  const twoColumns = [...columnLines(72, 720, 'Left'), ...columnLines(330, 720, 'Right')]
+  const blocks = await blockTexts(twoColumns, twoColumns, figurePage)
+  assert.deepEqual(blocks.slice(-3), [FIGURE_CAPTION, lastFour('Left'), lastFour('Right')])
+})
+
+await test('the same page is not cut when most of the document has one column', async () => {
+  const oneColumn = Array.from({ length: 12 }, (_, i): TextLine => [72, 720 - i * 14, 10, `Line ${i + 1} of this page runs from the left margin, across the middle, to the right margin of the page`])
+  const blocks = await blockTexts([...columnLines(72, 720, 'First'), ...columnLines(330, 720, 'Second')], oneColumn, oneColumn, figurePage)
+  assert.ok(!blocks.includes(lastFour('Left')), blocks.join(' | '))
+})
+
+await test('a paragraph still crosses columns on a page whose caption is longer than its text', async () => {
+  const twoColumns = [...columnLines(72, 720, 'Left'), ...columnLines(330, 720, 'Right')]
+  const left = ['The paragraph starts in the left column and', 'it runs on for a few more lines there until', 'it reaches the end of the column and then']
+  const right = ['it goes on at the top of the right column', 'where it runs on for a few more lines until', 'it finally comes to an end down here.']
+  const caption = Array.from({ length: 12 }, (_, i): TextLine => [72, 300 - i * 11, 9, `Caption line ${i + 1} runs across both of the columns from the left margin to the right margin of the page.`])
+  const page = [
+    ...left.map((text, i): TextLine => [72, 720 - i * 14, 10.5, text]),
+    ...right.map((text, i): TextLine => [330, 720 - i * 14, 10.5, text]),
+    ...caption,
+  ]
+  const blocks = await blockTexts(twoColumns, twoColumns, page)
+  assert.deepEqual(blocks.slice(-2), [[...left, ...right].join(' '), textOf(caption)])
+})
+
+await test('rows of a one-column list stay whole when a gap in a few of them falls on the usual gutter', async () => {
+  const twoColumns = [...columnLines(72, 720, 'Left'), ...columnLines(330, 720, 'Right')]
+  const names = Array.from({ length: 12 }, (_, i): Array<TextLine> => i % 3 === 0
+    ? [[72, 720 - i * 14, 10, `Ada Lovelace ${i}, Alan Turing, Grace Hopper,`], [330, 720 - i * 14, 10, 'Edsger Dijkstra, Barbara Liskov, Tony Hoare,']]
+    : [[72, 720 - i * 14, 10, `Ada Lovelace ${i}, Alan Turing, Grace Hopper, Edsger Dijkstra, Barbara Liskov, Tony Hoare, Donald Knuth,`]]).flat()
+  const blocks = await blockTexts(twoColumns, twoColumns, names)
+  assert.equal(blocks.at(-1), textOf(names))
+})
+
 await test('a page with three columns is not split, and goes to the OCR sidecar', async () => {
   const page = Array.from({ length: 12 }, (_, i): Array<TextLine> => [
     [50, 720 - i * 14, 10, 'One of three narrow columns'],

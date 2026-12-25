@@ -24,6 +24,10 @@ const MIN_COLUMN_ROWS = 6
 const MIN_COLUMN_TEXT_WIDTH = 0.25
 /** Each side also needs at least this many rows for every row that crosses the gutter. */
 const MIN_ROWS_PER_CROSSING = 0.5
+/** A document has a usual gutter when at least this share of its pages with text have one. */
+const MIN_GUTTER_PAGES = 0.5
+/** At the document's usual gutter, each side needs only this many rows, with no row between them that crosses it. */
+const MIN_COLUMN_ROWS_AT_USUAL_GUTTER = 3
 
 /** Groups runs that share a baseline. `runs` go from the top of the page down. */
 export function groupRows<R extends TextRun>(runs: ReadonlyArray<R>): Array<Array<R>> {
@@ -38,34 +42,53 @@ export function groupRows<R extends TextRun>(runs: ReadonlyArray<R>): Array<Arra
 }
 
 /**
- * Cuts a two-column page at its gutter and returns its bands in reading order. Rows that cross
- * the gutter stay whole, and the columns between two such rows read left, then right. A page
- * without a gutter comes back as one full-width band.
+ * Cuts each two-column page of a document at its gutter and returns the pages' bands in reading
+ * order. A page where a large figure leaves too little text to find a gutter is cut at the
+ * document's usual one. A page without a gutter comes back as one full-width band.
  */
-export function splitColumns<R extends TextRun>(runs: ReadonlyArray<R>, pageWidth: number): Array<PageBand<R>> {
-  const rows = groupRows(runs)
-  const gutter = findGutter(rows, pageWidth)
-  if (gutter === null) { return [{ kind: 'full', runs: [...runs] }] }
+export function splitColumns<R extends TextRun>(pages: ReadonlyArray<{ runs: ReadonlyArray<R>; width: number }>): Array<Array<PageBand<R>>> {
+  const found = pages.map(({ runs, width }) => {
+    const rows = groupRows(runs)
+    return { rows, width, gutter: findGutter(rows, width) }
+  })
+  const shares = found.flatMap(({ gutter, width }) => (gutter === null ? [] : [gutter / width])).toSorted((a, b) => a - b)
+  const withText = found.filter(({ rows }) => rows.length > 0).length
+  const usual = shares.length > 0 && shares.length >= MIN_GUTTER_PAGES * withText ? shares[Math.floor(shares.length / 2)] : null
 
-  const bands: Array<PageBand<R>> = []
-  let full: Array<R> = []
-  let left: Array<R> = []
-  let right: Array<R> = []
-  const flush = () => {
-    if (full.length) { bands.push({ kind: 'full', runs: full }) }
-    if (left.length) { bands.push({ kind: 'column', runs: left }) }
-    if (right.length) { bands.push({ kind: 'column', runs: right }) }
-    full = []
-    left = []
-    right = []
-  }
+  return found.map(({ rows, width, gutter }) => {
+    if (gutter !== null) { return cutAt(rows, gutter, width, 0) }
+    if (usual !== null) { return cutAt(rows, usual * width, width, MIN_COLUMN_ROWS_AT_USUAL_GUTTER) }
+    return [{ kind: 'full', runs: rows.flat() }]
+  })
+}
+
+/**
+ * Rows that cross the gutter stay whole, and the columns between two such rows read left, then
+ * right. Rows between two crossing rows also stay whole when either side has fewer than `minRows`
+ * rows of substantial text.
+ */
+function cutAt<R extends TextRun>(rows: ReadonlyArray<Array<R>>, gutter: number, pageWidth: number, minRows: number): Array<PageBand<R>> {
+  const stretches: Array<{ crosses: boolean; rows: Array<Array<R>> }> = []
   for (const row of rows) {
     const crosses = crossesGutter(row, gutter)
-    if (crosses ? left.length + right.length > 0 : full.length > 0) { flush() }
-    if (crosses) { full.push(...row) }
-    else { for (const run of row) { (isLeftOf(run, gutter) ? left : right).push(run) } }
+    const last = stretches.at(-1)
+    if (last?.crosses === crosses) { last.rows.push(row) }
+    else { stretches.push({ crosses, rows: [row] }) }
   }
-  flush()
+
+  const bands: Array<PageBand<R>> = []
+  for (const stretch of stretches) {
+    const runs = stretch.rows.flat()
+    if (stretch.crosses || fewestColumnRows(stretch.rows, gutter, pageWidth) < minRows) {
+      const last = bands.at(-1)
+      if (last?.kind === 'full') { last.runs.push(...runs) }
+      else { bands.push({ kind: 'full', runs }) }
+      continue
+    }
+    const left = runs.filter((run) => isLeftOf(run, gutter))
+    const right = runs.filter((run) => !isLeftOf(run, gutter))
+    for (const side of [left, right]) { if (side.length > 0) { bands.push({ kind: 'column', runs: side }) } }
+  }
   return bands
 }
 
@@ -78,12 +101,15 @@ function findGutter<R extends TextRun>(rows: ReadonlyArray<Array<R>>, pageWidth:
   })
   const offCenter = (x: number) => Math.abs(x - pageWidth / 2)
   const [{ x, crossings }] = candidates.toSorted((a, b) => a.crossings - b.crossings || offCenter(a.x) - offCenter(b.x))
+  return fewestColumnRows(rows, x, pageWidth) >= Math.max(MIN_COLUMN_ROWS, MIN_ROWS_PER_CROSSING * crossings) ? x : null
+}
 
+/** How many rows of substantial text the side of `x` with fewer of them has, not counting rows that cross `x`. */
+function fewestColumnRows<R extends TextRun>(rows: ReadonlyArray<Array<R>>, x: number, pageWidth: number): number {
   const open = rows.filter((row) => !crossesGutter(row, x))
   const columnRows = (onSide: (run: R) => boolean) =>
     open.filter((row) => row.filter(onSide).reduce((sum, run) => sum + run.width, 0) > MIN_COLUMN_TEXT_WIDTH * pageWidth).length
-  const fewest = Math.min(columnRows((run) => isLeftOf(run, x)), columnRows((run) => !isLeftOf(run, x)))
-  return fewest >= Math.max(MIN_COLUMN_ROWS, MIN_ROWS_PER_CROSSING * crossings) ? x : null
+  return Math.min(columnRows((run) => isLeftOf(run, x)), columnRows((run) => !isLeftOf(run, x)))
 }
 
 /** Whether a run covers `x`, or the gap around `x` is only a word space. */

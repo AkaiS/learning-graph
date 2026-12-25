@@ -21,7 +21,7 @@ import type { TextPiece } from './dehyphenate.ts'
 import { blockIdFor, calloutIdFor, createIdDeduper, pdfMatchKey, ROOT_SECTION_ID, sectionIdFor } from './ids.ts'
 
 /** Bumped on any change that alters a structured parse of the same bytes. */
-export const PDF_PARSER_VERSION = '1.1.0'
+export const PDF_PARSER_VERSION = '1.2.0'
 
 /** What a parser knows about a block before its text is joined and its IDs are assigned. */
 export type PendingSpec =
