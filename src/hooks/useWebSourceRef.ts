@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { WebSourceRef, WebSourceSummary } from '@/api'
+import { createLatest } from '@/lib/latest'
 
 export interface OpenWebSource extends WebSourceRef {
   isPdf: boolean
@@ -23,17 +24,13 @@ export function useWebSourceRef(id: string | null): OpenWebSource | null {
 
   useEffect(() => {
     if (!id || known.has(id)) { return }
-    let cancelled = false
-    void api
-      .listWebSources()
-      .then((all) => {
-        for (const s of all) { rememberWebSourceRef(s) }
-        if (!cancelled) { setLoaded(known.get(id) ?? null) }
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
+    const latest = createLatest()
+    const lookup = api.listWebSources().then((all) => {
+      for (const s of all) { rememberWebSourceRef(s) }
+      return known.get(id) ?? null
+    })
+    void latest.start(lookup, { done: setLoaded, failed: () => {} })
+    return () => latest.cancel()
   }, [id])
 
   if (!id) { return null }

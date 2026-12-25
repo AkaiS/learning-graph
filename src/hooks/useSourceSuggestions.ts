@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { WebSourceSummary } from '@/api'
+import { createLatest } from '@/lib/latest'
 
 const MAX_SHOWN = 5
 
@@ -14,17 +15,15 @@ export function useSourceSuggestions(query: string, active: boolean): Array<WebS
 
   useEffect(() => {
     if (!active || /^https?:\/\//i.test(q)) { return }
-    let cancelled = false
+    const latest = createLatest()
     const timer = setTimeout(() => {
-      api
-        .listWebSources(q || undefined)
-        .then((sources) => {
-          if (!cancelled) { setRows({ q, sources: sources.slice(0, MAX_SHOWN) }) }
-        })
-        .catch(() => {})
+      void latest.start(api.listWebSources(q || undefined), {
+        done: (sources) => setRows({ q, sources: sources.slice(0, MAX_SHOWN) }),
+        failed: () => {},
+      })
     }, 150)
     return () => {
-      cancelled = true
+      latest.cancel()
       clearTimeout(timer)
     }
   }, [q, active])

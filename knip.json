@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["scripts/**/*.ts", "evals/**/*.ts", "verification/**/*.ts"],
+  "project": ["src/**/*.{ts,tsx,css}", "server/**/*.ts", "shared/**/*.ts"],
+  "ignore": ["src/components/ui/**"],
+  "ignoreExportsUsedInFile": true
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/api'
 import type { VerifiedState } from '@/components/VerifiedToggle'
+import { createLatest } from '@/lib/latest'
 import { subscribeNotesChanged } from '@/lib/notesSignal'
 import { errorMessage } from '../../../shared/errorMessage'
 import type { Host, LiveQuotes } from './host'
@@ -16,20 +17,17 @@ export function useLiveQuotes(webSourceId: string | null, host: Host) {
 
   useEffect(() => {
     if (webSourceId === null) { return }
-    let seq = 0
+    const latest = createLatest()
     const load = () => {
-      const mine = ++seq
-      api.getVerifiedPassages({ webSourceId }).then(
-        (rows) => {
-          if (mine === seq) { setLoaded({ id: webSourceId, quotes: [...new Set(rows.map((row) => row.sourcePassage.quote))] }) }
-        },
-        () => {},
-      )
+      void latest.start(api.getVerifiedPassages({ webSourceId }), {
+        done: (rows) => setLoaded({ id: webSourceId, quotes: [...new Set(rows.map((row) => row.sourcePassage.quote))] }),
+        failed: () => {},
+      })
     }
     load()
     const unsubscribe = subscribeNotesChanged(load)
     return () => {
-      seq++
+      latest.cancel()
       unsubscribe()
       setOn(false)
       setPainted(null)

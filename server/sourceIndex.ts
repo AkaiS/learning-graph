@@ -10,7 +10,6 @@ export {
   SOURCE_TOOL_NAMES,
   SOURCE_TOOLS_PROMPT,
   TOOL_BUDGET_CALLS,
-  TOOL_BUDGET_CHARS,
   TOOL_MAX_TURNS,
   TOOL_RESULT_CHARS,
 } from './sourceIndex/mcpTools.ts'

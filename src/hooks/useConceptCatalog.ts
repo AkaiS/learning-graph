@@ -1,6 +1,7 @@
 import { createContext, use, useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { GraphNode } from '@/api'
+import { createLatest } from '@/lib/latest'
 import { freeSpotNear } from '../../shared/graphPlacement'
 
 /**
@@ -48,16 +49,9 @@ export function useStandaloneConceptCatalog(reloadKey: number): ConceptCatalog {
   const [noDomain] = useState<ReadonlySet<string>>(() => new Set())
 
   useEffect(() => {
-    let live = true
-    api.getGraph().then(
-      (graph) => {
-        if (live) { setNodes(graph.nodes) }
-      },
-      () => {},
-    )
-    return () => {
-      live = false
-    }
+    const latest = createLatest()
+    void latest.start(api.getGraph(), { done: (graph) => setNodes(graph.nodes), failed: () => {} })
+    return () => latest.cancel()
   }, [reloadKey])
 
   return {

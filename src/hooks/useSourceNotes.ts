@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { CoursePlace, Judgment, NodeEntry, WebSourceSummary } from '@/api'
 import { runCheck, useChecks } from '@/components/Judgment'
+import { createLatest } from '@/lib/latest'
 import { emitNotesChanged, subscribeNotesChanged } from '@/lib/notesSignal'
 import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { readingBlockId } from '@/lib/readingPosition'
@@ -125,24 +126,18 @@ export function useSourceNotes({ webSourceId, onNotesChanged }: { webSourceId: s
 
   useEffect(() => {
     if (!webSourceId) { return }
-    let seq = 0
-    const load = () => {
-      const mine = ++seq
-      api
-        .listWebSourceNotes(webSourceId)
-        .then((notes) => {
-          if (mine !== seq) { return }
-          setLoaded({ id: webSourceId, notes })
-          setError(null)
-        })
-        .catch((error_: unknown) => {
-          if (mine === seq) { setError(errorMessage(error_)) }
-        })
-    }
+    const latest = createLatest()
+    const load = () => void latest.start(api.listWebSourceNotes(webSourceId), {
+      done: (notes) => {
+        setLoaded({ id: webSourceId, notes })
+        setError(null)
+      },
+      failed: (error_) => setError(errorMessage(error_)),
+    })
     load()
     const unsubscribe = subscribeNotesChanged(load)
     return () => {
-      seq++
+      latest.cancel()
       unsubscribe()
     }
   }, [webSourceId])

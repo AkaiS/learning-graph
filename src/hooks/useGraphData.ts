@@ -56,9 +56,12 @@ export function useGraphData() {
     }
   }, [])
 
+  // The response can be older than what is on screen: a node may have moved since the server read it.
+  // Suggesting edges only fills in missing article titles, so only those are copied.
   const syncEdges = useCallback(async () => {
     const result = await api.suggestEdges()
-    setNodes(result.nodes)
+    const titles = new Map(result.nodes.map((n) => [n.id, n.articleTitle]))
+    setNodes((ns) => ns.map((n) => ({ ...n, articleTitle: n.articleTitle ?? titles.get(n.id) ?? null })))
     emitSourcesChanged()
     if (result.edges.length) { setEdges((es) => [...es, ...result.edges]) }
     return result.nodes
