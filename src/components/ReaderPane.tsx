@@ -127,9 +127,8 @@ export function ReaderPane({
     handleSaveSourceNote,
   } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, onPreviewSaved)
   const articleTitle = article && !noteSource ? article.title : null
-  const save = useSaveSource(articleTitle)
+  const save = useSaveSource(articleTitle, { toastShown: !phone || (!!mobile?.active && !composerOpen) })
   const { destination, toast, setToast } = save
-  const toastShown = phone ? !!mobile?.active && !composerOpen : true
   const showInGraph = phone && mobile ? mobile.onViewNodePanel : onSelectNode
   const savePanel = { save, domains, activeDomainId, phone, onShowInGraph: showInGraph }
 
@@ -219,7 +218,7 @@ export function ReaderPane({
             mobile.actionSlot,
           )}
 
-        {toast?.kind === 'saved' && isKnown(destination) && toastShown && (
+        {toast?.kind === 'saved' && isKnown(destination) && (
           <SavedToast
             key={toast.source.id}
             source={toast.source}
@@ -229,7 +228,7 @@ export function ReaderPane({
           />
         )}
 
-        {toast?.kind === 'added' && toastShown && (
+        {toast?.kind === 'added' && (
           <AddedToast
             added={toast}
             domains={domains}

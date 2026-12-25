@@ -65,7 +65,7 @@ function boundConcepts(nodes: Array<GraphNode>, title: string, source: Source): 
 }
 
 /** Saves the reader's Wikipedia article as a Source and binds it to Concept Nodes. `title` is null for any other page. */
-export function useSaveSource(title: string | null) {
+export function useSaveSource(title: string | null, { toastShown = true } = {}) {
   const { sources, status: sourcesStatus, settled } = useSources()
   const { nodes, graphStatus, reloadGraph } = useConceptCatalog()
   const { saveArticle, setConcepts, newConcept } = useSourceActions()
@@ -91,6 +91,11 @@ export function useSaveSource(title: string | null) {
   const destination = title === null ? null : findDestination(title)
   const source = destination?.kind === 'saved' ? destination.source : undefined
   const articleNode = title === null ? undefined : conceptForArticle(nodes, title, source)
+
+  // The "saved" toast belongs to the article it saved, and shows what is bound to it now.
+  const currentToast = toast?.kind === 'saved' ? (source?.id === toast.source.id ? { ...toast, source } : null) : toast
+  // A hidden toast is over. Kept, it would come back with a new timer.
+  if (toast && !(toastShown && currentToast)) { setToast(null) }
 
   // Null when nothing was saved. `attach` runs only once the Source is stored.
   async function save(attach?: (stored: Source) => Promise<void>): Promise<Source | null> {
@@ -141,8 +146,7 @@ export function useSaveSource(title: string | null) {
     saveToSources: () => save(),
     makeConcept,
     toggleConcept,
-    // The "saved" toast belongs to the article it saved, and shows what is bound to it now.
-    toast: toast?.kind !== 'saved' ? toast : source?.id === toast.source.id ? { ...toast, source } : null,
+    toast: toastShown ? currentToast : null,
     setToast,
   }
 }
