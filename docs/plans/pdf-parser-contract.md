@@ -1,6 +1,6 @@
 # PDF parser contract and metadata schema
 
-Status: Target Slice 3+ contract, synthesized from Arena 1 (`candidate-1` base + grafts from `candidate-2` and `candidate-3`), reconciled with [indexing-strategy.md](./indexing-strategy.md) and aligned with the implemented Slice 1 and Slice 2 code on `t3/research-pdf-parsing-options` (`e233933` + uncommitted Slice 2).
+Status: implemented in `server/pdf/` (PR #42), except the re-parse audit (`reconcilePdfParses`), which is in Backlog item 15. Synthesized from Arena 1 (`candidate-1` base + grafts from `candidate-2` and `candidate-3`), reconciled with [indexing-strategy.md](./indexing-strategy.md) and aligned with the implemented Slice 1 and Slice 2 code on `t3/research-pdf-parsing-options` (`e233933` + uncommitted Slice 2).
 
 Scope: The target structured `ParsedPdf` IR (`sections` + `blocks`), invariants, deterministic IDs, storage boundary, and mapping into Learning Graph's existing `Paragraph`, `Source`, `JudgedSource`, `Article`, and `SourcePassage` types.
 

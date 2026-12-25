@@ -115,11 +115,15 @@ Lightweight index of open learning-design threads and planned work. Detailed des
   - Retire `nodes.article_title` and the primary. Until then `server/conceptSources.ts` is the only module that writes the column.
   - Each step that changes what a model reads needs its eval suite run first.
 
-## 15. Formulas and Tables in the `pdfjs` Parser
+## 15. Dial In PDF Parsing
 - [ ] Triaged
-- **Status:** Open
-- **Why:** `pdfjs` reads two-column prose well (31 of 32 quotes, [EVAL.md](../evals/pdf-parsing/EVAL.md)), so the gate now keeps PDFs with math on up to 70% of their pages on `pdfjs`. A PDF's text layer holds positioned characters, not formulas or table cells. `pdfjs` therefore writes a formula as loose symbols, without fractions, superscripts or LaTeX, and a table as lines of text, without rows or columns. MinerU recovers both, but takes about 5 minutes for the ten eval papers where `pdfjs` takes about 1 second.
+- **Status:** Open. `pdfjs` 1.2.0 finds 31 of the 32 prose quotes in `pdf-v1` ([EVAL.md](../evals/pdf-parsing/EVAL.md)), and that is good enough to build on for now.
+- **Why:** The gate keeps a PDF on `pdfjs` unless it is scanned, garbled, in columns the parser cannot split, or has math on more than 70% of its pages. A PDF's text layer holds positioned characters, not formulas or table cells. `pdfjs` therefore writes a formula as loose symbols, without fractions, superscripts or LaTeX, and a table as lines of text, without rows or columns. MinerU recovers both, but takes about 5 minutes for the ten eval papers where `pdfjs` takes about 1 second.
 - **Summary:**
-  - Add table and display-equation cases to the `eval:pdf` Golden Set first (a new `pdf-v2`). `pdf-v1` holds only prose, so it cannot show the problem or a fix.
-  - Decide between rebuilding tables and formulas from character positions in `server/pdf/pdfjsParser.ts` and sending only the pages that have them to MinerU. The gate routes whole PDFs today.
-  - Until then, keep loose formula symbols and figure labels from breaking up the paragraph around them. Figure labels are why one ResNet quote is missed.
+  - **Measure first.** Make a `pdf-v2` Golden Set with table and display-equation cases, and papers not used to write the column rules or set the gate. `pdf-v1` holds only prose from ten arXiv papers, and the rules were adjusted on those same ten.
+  - **Formulas and tables.** Decide between rebuilding them from character positions in `server/pdf/pdfjsParser.ts` and sending only the pages that have them to MinerU. The gate routes whole PDFs today.
+  - **Figure labels.** Keep them out of the paragraph around them. This is why the last ResNet quote is missed.
+  - **Other layouts.** Pages with three columns, textbook sidebars, and a wide two-column table on a one-column page, which `splitColumns` could cut by mistake.
+  - **MinerU turned off.** Without `PDF_PARSER_URL`, a PDF the gate sends to MinerU is saved from its text layer with a `sidecar_fallback` warning. Decide whether to refuse scans, garbled PDFs and math-heavy PDFs instead.
+  - **Page images.** Tables stay out of `sectionWindow` and `sourceWindow`, and no code crops a page. Decide whether the learner or the judge needs an image of the page to check a table or formula. Item 12 would give the learner the original page.
+  - **Re-parse audit.** `reconcilePdfParses` exists only in [pdf-parser-contract.md](plans/pdf-parser-contract.md). A PDF without Notes is re-parsed in place, and the passages its Questions cite are not checked. Build this before parser changes reach a database with saved PDFs.

@@ -44,11 +44,11 @@ Read each paper when its decision point is active rather than up front. Every st
 
 ### Stage 1. Ingestion and block indexing
 
-This work is already in progress on the `t3/research-pdf-parsing-options` and `t3/resource-chunking-indexing` branches.
+Status on 2026-12-25: the code is merged (PR #42), `R1` has a logged baseline, and the `eval:pdf` Golden Set is signed off with a logged baseline. The parser is good enough for prose. Formulas, tables, page crops and the re-parse audit moved to Backlog item 15. Still open: how grading treats inline citations, and more paraphrase cases for `R1`.
 
 - **Decisions.** Lock parser fidelity on multi-column text, tables, and equations. Decide when text-only parsing is sufficient and when raw page crops must stay available for visual verification. Confirm inline citation handling in parser output versus grading.
 - **Papers to read.** OHR-Bench (Zhang et al., ICCV 2025) and OmniDocBench (Ouyang et al., CVPR 2025).
-- **Eval gate.** The 32-quote `eval:pdf` Golden Set on `t3/research-pdf-parsing-options`, plus `R1` (`evals/retrieval/`, zero LLM calls) measuring `Recall@8`, `Recall@20`, `MRR`, and p95 latency across lexical, paraphrase, and symbolic strata.
+- **Eval gate.** The 32-quote `eval:pdf` Golden Set (`evals/pdf-parsing/`), plus `R1` (`evals/retrieval/`, zero LLM calls) measuring `Recall@8`, `Recall@20`, `MRR`, and p95 latency across lexical, paraphrase, and symbolic strata.
 - **Agent engineering.**
   - Lock the signed-off 32-quote manifest and rerun `npm run eval:pdf` with MinerU.
   - Commit `docs/plans/pdf-parser-contract.md`, `docs/plans/indexing-strategy.md`, and the updated `docs/BACKLOG.md` on `t3/resource-chunking-indexing`, then stack onto `t3/research-pdf-parsing-options`.
