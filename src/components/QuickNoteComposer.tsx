@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, PlusIcon } from 'lucide-react'
+import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { GraphNode } from '@/api'
 import { ConceptCombobox } from '@/components/ConceptCombobox'
@@ -11,27 +11,20 @@ import { cn } from '@/lib/utils'
 // "Note" (or "Draft" with an unsaved draft) opens the quick note composer.
 export function WhisperPill({
   hasDraft,
-  saved,
   onClick,
 }: {
   hasDraft: boolean
-  saved: boolean
   onClick: () => void
 }) {
-  const saving = !saved && !hasDraft
-  const Icon = saving ? PlusIcon : PencilLineIcon
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={saving ? 'Save source' : hasDraft ? 'Resume draft note' : 'Add note'}
-      className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium',
-        saving ? 'border-transparent bg-primary text-primary-foreground' : 'bg-card text-foreground',
-      )}
+      aria-label={hasDraft ? 'Resume draft note' : 'Add note'}
+      className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-xs font-medium text-foreground"
     >
-      <Icon className="size-4 shrink-0" />
-      <span>{saving ? 'Save source' : hasDraft ? 'Draft' : 'Note'}</span>
+      <PencilLineIcon className="size-4 shrink-0" />
+      <span>{hasDraft ? 'Draft' : 'Note'}</span>
       {hasDraft && <span className="size-2 rounded-full bg-amber-500" aria-hidden />}
     </button>
   )

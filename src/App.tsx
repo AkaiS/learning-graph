@@ -63,7 +63,7 @@ function Workspace() {
   const noteSource = noteSourceOf(readerSource)
   const sourceNotesOpen = route.sourceNotes && noteSource !== null
 
-  // The phone domain drawer's action slot; ReaderPane portals its Save source/Note pill into it.
+  // The phone domain drawer's action slot; ReaderPane portals its Note pill into it.
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null)
   const [scrollTarget, setScrollTarget] = useState<ReaderScrollTarget | null>(null)
   const [centerRequest, setCenterRequest] = useState<{ id: string; nonce: number } | null>(null)

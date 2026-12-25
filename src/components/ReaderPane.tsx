@@ -4,6 +4,7 @@ import type { Domain, GraphNode } from '@/api'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
 import { AddedToast, SavedToast } from '@/components/SourceToast'
 import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
+import { SaveBookmark } from '@/components/reader-pane/SaveBookmark'
 import { SaveButton } from '@/components/reader-pane/SaveButton'
 import { SaveDestinationLine } from '@/components/reader-pane/SaveDestinationLine'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
@@ -33,7 +34,7 @@ export interface MobileReaderConfig {
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
   graphError: string | null
-  // The domain drawer's action slot: the Save source/Note pill renders there.
+  // The domain drawer's action slot: the Note pill renders there.
   actionSlot: HTMLElement | null
 }
 
@@ -139,7 +140,7 @@ export function ReaderPane({
         loading={loading}
         phone={phone && !!mobile}
         brand={brand}
-        saveControl={<SaveButton {...savePanel} />}
+        saveControl={phone && mobile ? <SaveBookmark {...savePanel} /> : <SaveButton {...savePanel} />}
         menu={menu}
         notes={article && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
         onOpenArticle={openArticle}
@@ -204,17 +205,7 @@ export function ReaderPane({
 
         {phone && mobile?.active && article && !loadingTitle && !composerOpen && mobile.actionSlot &&
           createPortal(
-            <WhisperPill
-              hasDraft={quickDraft.trim().length > 0}
-              saved={destination?.kind !== 'unsaved'}
-              onClick={() => {
-                if (destination?.kind === 'unsaved' && !quickDraft.trim()) {
-                  void save.saveToDefault({ announce: true })
-                  return
-                }
-                openComposer()
-              }}
-            />,
+            <WhisperPill hasDraft={quickDraft.trim().length > 0} onClick={openComposer} />,
             mobile.actionSlot,
           )}
 

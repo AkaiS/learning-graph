@@ -25,7 +25,7 @@ function useToastTimer(paused: boolean, restartKey: string, onDone: () => void) 
   }, [paused, restartKey])
 }
 
-// Shown after the reader's pill saves its article: names the place, and offers to bind the Source or make a concept from it.
+// Shown after the phone's bookmark saves the article: names the place, and offers to bind the Source or make a concept from it.
 export function SavedToast({
   source,
   place,

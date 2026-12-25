@@ -135,8 +135,8 @@ let root: Root
 const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 20) }) })
 const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? ''
 const buttons = () => [...document.querySelectorAll('button')]
-// The control that saves in one tap, before and after the list has loaded.
-const saveControl = () => buttons().find((b) => /^Save (source|to )/.test(nameOf(b)))
+// The bookmark in the top bar that saves in one tap.
+const saveControl = () => buttons().find((b) => nameOf(b).startsWith('Save to '))
 const toast = () => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).find((t) => t?.startsWith('Saved to')) ?? null
 async function click(find: () => HTMLButtonElement | undefined) {
   const found = find()
@@ -144,6 +144,9 @@ async function click(find: () => HTMLButtonElement | undefined) {
   await act(async () => found.click())
   await settle()
 }
+// The bookmark is the button before Sources, whatever its name is.
+const bookmark = () => buttons()[buttons().findIndex((b) => nameOf(b) === 'Sources') - 1]
+const panel = () => document.querySelector('[aria-label="Where this source is saved"]')?.textContent ?? null
 const named = (name: string) => () => buttons().find((b) => nameOf(b) === name)
 async function change(next: Partial<Shown>) {
   await act(async () => show(next))
@@ -169,7 +172,8 @@ void test('phone: no control offers a save before the sources list has loaded', 
   let finishList = noop
   listReady = new Promise((done) => { finishList = done })
   await openPhone()
-  assert.deepEqual(buttons().filter((b) => b === saveControl()).map(nameOf), [])
+  assert.equal(saveControl(), undefined)
+  assert.equal(bookmark()?.disabled, true)
   finishList()
   await settle()
   await click(saveControl)
@@ -192,6 +196,36 @@ void test('phone: a note makes no concept for the article until the graph has lo
   await change({ graphStatus: 'loaded' })
   await click(named('Create node and save note'))
   assert.deepEqual(conceptsForNotes, ['Curl'])
+})
+
+void test('phone: the bookmark saves in one tap, then opens the panel', async () => {
+  await openPhone()
+  assert.equal(nameOf(bookmark()), 'Save to Sources')
+  await click(bookmark)
+  assert.deepEqual(stored.map((s) => s.title), ['Curl'])
+  assert.equal(nameOf(bookmark()), 'Saved to Sources')
+  assert.equal(panel(), null)
+  await click(bookmark)
+  assert.match(panel() ?? '', /^Saved to Sources\. Not attached to a concept/)
+  assert.equal(stored.length, 1)
+})
+
+void test('phone: when the graph failed, the bookmark opens Retry and saves nothing', async () => {
+  await openPhone({ graphStatus: 'failed' })
+  await click(bookmark)
+  assert.equal(panel(), 'Could not load where this article is savedRetry')
+  assert.deepEqual(stored, [])
+  await click(() => buttons().findLast((b) => nameOf(b) === 'Retry'))
+  assert.equal(bookmark().disabled, true)
+  await change({ graphStatus: 'loaded' })
+  assert.equal(nameOf(bookmark()), 'Save to Sources')
+})
+
+void test('phone: the Note pill opens the composer on an article that is not saved', async () => {
+  await openPhone()
+  await click(named('Add note'))
+  assert.equal(document.querySelectorAll('textarea').length, 1)
+  assert.deepEqual(stored, [])
 })
 
 const waysToHideTheToast: Array<{ way: string; hide: () => Promise<void>; comeBack: () => Promise<void> }> = [

@@ -9,8 +9,9 @@ interface Props {
   phone: boolean
   // The app brand, shown before the search field (mark only when the row is narrow).
   brand: ReactNode
-  // Desktop only: the save control of a Wikipedia article, and the app menu at the end of the row.
+  // The save control of a Wikipedia article.
   saveControl: ReactNode
+  // Desktop only: the app menu at the end of the row.
   menu: ReactNode
   // Null when the page has no Notes of its own.
   notes: { open: boolean; onToggle: () => void } | null
@@ -52,6 +53,7 @@ export function ReaderToolbar({
       <div className="@container flex h-12 shrink-0 items-center gap-1 border-b bg-background px-2">
         {brand}
         {search}
+        {saveControl}
         <Button variant="ghost" size="icon" onClick={onOpenSourcesList} aria-label="Sources" title="Sources">
           <LibraryIcon />
         </Button>
