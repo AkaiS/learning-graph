@@ -4,6 +4,6 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
     "types": ["vite/client", "node", "chrome"]
   },
-  "include": ["src/**/*.test.tsx", "extension/src/*.test.ts"],
+  "include": ["src/**/*.tsx", "extension/src/*.test.ts"],
   "exclude": []
 }
