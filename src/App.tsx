@@ -93,7 +93,8 @@ function Workspace() {
   }, [screen])
 
   const graph = useGraphData()
-  const { loaded, nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
+  const { nodes, edges, domains, practice, prerequisites, refreshPractice } = graph
+  const loaded = graph.status === 'loaded'
   const { domain, members, shownNodes, shownEdges, shownPractice, tidyRequest, chooseDomain, makeDomain, removeDomain } =
     useActiveDomain(graph)
 
@@ -585,6 +586,8 @@ function Workspace() {
 
   const conceptCatalog = {
     nodes,
+    graphStatus: graph.status,
+    reloadGraph: graph.reload,
     activeDomainMemberIds: members ?? new Set<string>(),
     createConcept: (term: string) => addNode(term, false, null, false),
   }

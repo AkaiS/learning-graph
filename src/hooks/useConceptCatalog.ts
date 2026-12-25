@@ -1,5 +1,6 @@
 import { createContext, use } from 'react'
 import type { GraphNode } from '@/api'
+import type { LoadStatus } from '@/lib/loadStatus'
 
 /**
  * What ConceptCombobox needs from the graph: every Concept Node, the active Domain's
@@ -8,12 +9,17 @@ import type { GraphNode } from '@/api'
  */
 export interface ConceptCatalog {
   nodes: Array<GraphNode>
+  /** Until this is 'loaded', a concept missing from `nodes` can still exist. */
+  graphStatus: LoadStatus
+  reloadGraph: () => void
   activeDomainMemberIds: ReadonlySet<string>
   createConcept: (term: string) => Promise<GraphNode | null>
 }
 
 export const ConceptCatalogContext = createContext<ConceptCatalog>({
   nodes: [],
+  graphStatus: 'loading',
+  reloadGraph: () => {},
   activeDomainMemberIds: new Set(),
   createConcept: () => Promise.resolve(null),
 })

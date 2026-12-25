@@ -44,6 +44,8 @@ export type QuickNoteTarget =
 interface ComposerProps {
   articleTitle: string
   articleNode: GraphNode | undefined
+  // Set while a concept for the article can exist without the page knowing it: the composer then makes no new one.
+  unknownNode: { kind: 'loading' } | { kind: 'failed'; retry: () => void } | null
   selectedNode: GraphNode | null
   draft: string
   onDraftChange: (draft: string) => void
@@ -59,6 +61,7 @@ interface ComposerProps {
 export function QuickNoteComposer({
   articleTitle,
   articleNode,
+  unknownNode,
   selectedNode,
   draft,
   onDraftChange,
@@ -87,6 +90,8 @@ export function QuickNoteComposer({
       ? { kind: 'existing', node: articleNode }
       : { kind: 'create', articleTitle }
 
+  const blocked = !onSaveToSource && resolvedTarget.kind === 'create' ? unknownNode : null
+
   const targetName = resolvedTarget.kind === 'existing' ? resolvedTarget.node.term : resolvedTarget.articleTitle
   const canSwitchTarget = !onSaveToSource && otherSelected !== null
 
@@ -103,7 +108,7 @@ export function QuickNoteComposer({
 
   async function submit() {
     const text = draft.trim()
-    if (!text || saving) { return }
+    if (!text || saving || blocked) { return }
     if (onSaveToSource) { await onSaveToSource(sourceNodeIds, text) }
     else { await onSave(resolvedTarget, text) }
   }
@@ -146,8 +151,9 @@ export function QuickNoteComposer({
               resolvedTarget.kind === 'existing' ? 'bg-blue-500' : 'border border-dashed border-muted-foreground',
             )}
           />
-          <span className="shrink-0">{resolvedTarget.kind === 'create' ? 'Create & note' : 'Note on'}</span>
+          <span className="shrink-0">{resolvedTarget.kind === 'create' && !blocked ? 'Create & note' : 'Note on'}</span>
           <span className="truncate font-semibold text-foreground">{targetName}</span>
+          {blocked?.kind === 'loading' && <Loader2Icon aria-label="Loading concepts" className="size-3.5 shrink-0 animate-spin" />}
           {canSwitchTarget && <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />}
         </button>
         )}
@@ -191,6 +197,14 @@ export function QuickNoteComposer({
       )}
 
       {error && <p className="px-3 pt-1.5 text-xs text-destructive">{error}</p>}
+      {blocked?.kind === 'failed' && (
+        <div role="alert" className="flex items-center gap-2 pr-1.5 pl-3 text-xs text-destructive">
+          <span className="min-w-0 flex-1">Could not load the concepts, so this note cannot be saved yet.</span>
+          <button type="button" onClick={blocked.retry} className="min-h-11 shrink-0 px-2 font-semibold underline">
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="flex items-end gap-1 p-1.5">
         <button
@@ -226,9 +240,9 @@ export function QuickNoteComposer({
 
         <button
           type="button"
-          disabled={!draft.trim() || saving}
+          disabled={!draft.trim() || saving || blocked !== null}
           onClick={() => void submit()}
-          aria-label={!onSaveToSource && resolvedTarget.kind === 'create' ? 'Create node and save note' : 'Save note'}
+          aria-label={!onSaveToSource && resolvedTarget.kind === 'create' && !blocked ? 'Create node and save note' : 'Save note'}
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-35"
         >
           {saving ? <Loader2Icon className="size-4 animate-spin" /> : <ArrowUpIcon className="size-5" />}

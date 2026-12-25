@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import type { Root } from 'react-dom/client'
 import type { GraphNode, Source } from '@/api'
+import type { LoadStatus } from '@/lib/loadStatus'
 
 const { window: dom } = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/' })
 Object.assign(dom, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) })
@@ -40,6 +41,8 @@ const noop = () => {}
 // What the server holds.
 let stored: Array<Source> = []
 let listReady = Promise.resolve()
+// The articles a note asked to make a concept for.
+let conceptsForNotes: Array<string> = []
 
 globalThis.fetch = async (input) => {
   const path = decodeURIComponent(String(input))
@@ -63,18 +66,19 @@ interface Shown {
   title: string
   // False while the phone shows another screen, or a challenge hides the reader.
   active: boolean
+  graphStatus: LoadStatus
 }
 let show: (next: Partial<Shown>) => void = noop
 
-function Phone({ nodes }: { nodes: Array<GraphNode> }) {
-  const [shown, setShown] = useState<Shown>({ title: 'Curl', active: true })
+function Phone({ initial }: { initial: Partial<Shown> }) {
+  const [shown, setShown] = useState<Shown>({ title: 'Curl', active: true, graphStatus: 'loaded', ...initial })
   const [composerOpen, setComposerOpen] = useState(false)
   const [drawer, setDrawer] = useState<HTMLElement | null>(null)
   useEffect(() => { show = (next) => setShown((prev) => ({ ...prev, ...next })) }, [])
   const catalog = {
-    nodes,
-    graphStatus: 'loaded' as const,
-    reloadGraph: noop,
+    nodes: [],
+    graphStatus: shown.graphStatus,
+    reloadGraph: () => show({ graphStatus: 'loading' }),
     activeDomainMemberIds: new Set<string>(),
     createConcept: async () => null,
   }
@@ -109,7 +113,14 @@ function Phone({ nodes }: { nodes: Array<GraphNode> }) {
             onSelectDomain: noop,
             onNotesChanged: noop,
             onViewNodePanel: noop,
-            onCreateNodeForNote: async () => null,
+            onCreateNodeForNote: async (title) => {
+              conceptsForNotes.push(title)
+              const node: GraphNode = {
+                id: 'new', term: title, articleTitle: title, x: 0, y: 0, createdAt: '',
+                understoodAt: null, lastUnderstandingCheck: null, autoResolveWikipedia: true,
+              }
+              return node
+            },
             graphError: null,
             actionSlot: drawer,
           }}
@@ -138,13 +149,14 @@ async function change(next: Partial<Shown>) {
   await act(async () => show(next))
   await settle()
 }
-async function openPhone(nodes: Array<GraphNode> = []) {
-  await act(async () => root.render(<Phone nodes={nodes} />))
+async function openPhone(initial: Partial<Shown> = {}) {
+  await act(async () => root.render(<Phone initial={initial} />))
   await settle()
 }
 
 beforeEach(() => {
   stored = []
+  conceptsForNotes = []
   listReady = Promise.resolve()
   localStorage.clear()
   const container = document.querySelector('#root')
@@ -162,6 +174,24 @@ void test('phone: no control offers a save before the sources list has loaded', 
   await settle()
   await click(saveControl)
   assert.deepEqual(stored.map((s) => s.title), ['Curl'])
+})
+
+void test('phone: a note makes no concept for the article until the graph has loaded', async () => {
+  await openPhone({ graphStatus: 'loading' })
+  await click(named('Add note'))
+  const field = document.querySelector('textarea')
+  assert.ok(field)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')?.set?.call(field, 'My note')
+    field.dispatchEvent(new dom.Event('input', { bubbles: true }))
+  })
+  assert.equal(named('Save note')()?.disabled, true)
+  await change({ graphStatus: 'failed' })
+  assert.equal(named('Save note')()?.disabled, true)
+  await click(() => buttons().findLast((b) => nameOf(b) === 'Retry'))
+  await change({ graphStatus: 'loaded' })
+  await click(named('Create node and save note'))
+  assert.deepEqual(conceptsForNotes, ['Curl'])
 })
 
 const waysToHideTheToast: Array<{ way: string; hide: () => Promise<void>; comeBack: () => Promise<void> }> = [

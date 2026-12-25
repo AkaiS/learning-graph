@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite, Source } from '@/api'
+import type { LoadStatus } from '@/lib/loadStatus'
 import { emitNotesChanged } from '@/lib/notesSignal'
 import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { errorMessage } from '../../shared/errorMessage'
@@ -18,7 +19,7 @@ export function useGraphData() {
   const [nodes, setNodes] = useState<Array<GraphNode>>([])
   const [edges, setEdges] = useState<Array<GraphEdge>>([])
   const [domains, setDomains] = useState<Array<Domain>>([])
-  const [loaded, setLoaded] = useState(false)
+  const [status, setStatus] = useState<LoadStatus>('loading')
   const [practice, setPractice] = useState<Practice | null>(null)
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   const [checkingUnderstandingNodes, setCheckingUnderstandingNodes] = useState<Set<string>>(() => new Set())
@@ -64,19 +65,30 @@ export function useGraphData() {
     return result.nodes
   }, [])
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+    try {
       const g = await api.getGraph()
       setNodes(g.nodes)
       setEdges(g.edges)
       setDomains(g.domains)
-      setLoaded(true)
+      setStatus('loaded')
       if (hasNewArticle(g.nodes, await syncEdges())) { void suggestPrerequisites() }
       refreshPractice()
       setPrerequisites(await api.listPrerequisites())
+      setError(null)
+    } catch (error_) {
+      // The steps after the graph itself can fail too, and leave it loaded.
+      setStatus((s) => (s === 'loaded' ? s : 'failed'))
+      setError(errorMessage(error_))
     }
-    load().then(() => setError(null), (error_: unknown) => setError(errorMessage(error_)))
   }, [syncEdges, suggestPrerequisites, refreshPractice])
+
+  useEffect(() => { void load() }, [load])
+
+  function reload() {
+    setStatus('loading')
+    void load()
+  }
 
   async function followNewArticles() {
     emitSourcesChanged()
@@ -315,7 +327,8 @@ export function useGraphData() {
   }
 
   return {
-    loaded,
+    status,
+    reload,
     nodes,
     edges,
     domains,

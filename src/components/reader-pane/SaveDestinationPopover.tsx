@@ -1,11 +1,12 @@
-import { CheckIcon, CircleDotIcon, LibraryIcon, PlusIcon } from 'lucide-react'
+import { CheckIcon, CircleDotIcon, LibraryIcon, Loader2Icon, PlusIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ComponentProps, ReactElement } from 'react'
 import type { Domain } from '@/api'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { domainNames } from '@/components/reader-pane/useSaveSource'
-import type { SaveSource } from '@/components/reader-pane/useSaveSource'
+import { FAILED_TEXT, LOADING_TEXT, domainNames, isKnown } from '@/components/reader-pane/useSaveSource'
+import type { KnownDestination, SaveSource } from '@/components/reader-pane/useSaveSource'
 import { orderConcepts, useConceptCatalog } from '@/hooks/useConceptCatalog'
 import { cn } from '@/lib/utils'
 
@@ -25,16 +26,41 @@ const rowClass = (phone: boolean) =>
     phone ? 'min-h-11' : 'min-h-9',
   )
 
-/** Opens the panel that chooses where the article is saved. `children` is the button that opens it. */
-export function SaveDestinationPopover({ align, children, ...panel }: SavePanelProps & { align: 'start' | 'end'; children: ReactElement }) {
+/** Stands where a save control names the place, when the place could not be loaded. */
+export function SaveLoadError({ retry, phone, className, ...props }: ComponentProps<'div'> & { retry: () => void; phone: boolean }) {
+  return (
+    <div {...props} className={cn('flex min-w-0 items-center gap-2', className)}>
+      <span className="min-w-0 text-destructive">{FAILED_TEXT}</span>
+      <Button variant="outline" size="sm" className={cn(phone && 'h-11')} onClick={retry}>
+        Retry
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * The panel that chooses where the article is saved. `children` is the button that opens it, or with `anchorOnly`
+ * an element the panel only stays next to: a panel that is open stays open when the place stops being known.
+ */
+export function SaveDestinationPopover({
+  align,
+  anchorOnly = false,
+  children,
+  ...panel
+}: SavePanelProps & { align: 'start' | 'end'; anchorOnly?: boolean; children: ReactElement }) {
   const [open, setOpen] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const { destination } = panel.save
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      {/* The first click of a double click can save, which puts this button under the second. */}
-      <Popover.Trigger asChild onClick={(e) => { if (e.detail > 1) { e.preventDefault() } }}>
-        {children}
-      </Popover.Trigger>
+      {anchorOnly ? (
+        <Popover.Anchor asChild>{children}</Popover.Anchor>
+      ) : (
+        // The first click of a double click can save, which puts this button under the second.
+        <Popover.Trigger asChild onClick={(e) => { if (e.detail > 1) { e.preventDefault() } }}>
+          {children}
+        </Popover.Trigger>
+      )}
       <Popover.Portal>
         <Popover.Content
           ref={contentRef}
@@ -52,19 +78,43 @@ export function SaveDestinationPopover({ align, children, ...panel }: SavePanelP
             panel.phone ? 'w-[calc(100vw-2rem)] max-w-96' : 'w-80',
           )}
         >
-          <SaveDestinationPanel {...panel} onClose={() => setOpen(false)} />
+          {isKnown(destination) && <SaveDestinationPanel {...panel} destination={destination} onClose={() => setOpen(false)} />}
+          {destination?.kind === 'loading' && (
+            <p className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
+              <Loader2Icon className="size-4 shrink-0 animate-spin" /> {LOADING_TEXT}…
+            </p>
+          )}
+          {destination?.kind === 'failed' && (
+            <SaveLoadError
+              phone={panel.phone}
+              className="justify-between px-2 py-1 text-sm"
+              retry={() => {
+                // Retry goes away while the reload runs, so the panel takes its focus.
+                contentRef.current?.focus()
+                destination.retry()
+              }}
+            />
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   )
 }
 
-function SaveDestinationPanel({ save, domains, activeDomainId, phone, onShowInGraph, onClose }: SavePanelProps & { onClose: () => void }) {
+function SaveDestinationPanel({
+  save,
+  destination,
+  domains,
+  activeDomainId,
+  phone,
+  onShowInGraph,
+  onClose,
+}: SavePanelProps & { destination: KnownDestination; onClose: () => void }) {
   const catalog = useConceptCatalog()
   const [query, setQuery] = useState('')
   const [newDomainId, setNewDomainId] = useState(activeDomainId)
-  const { destination, busy } = save
-  const saved = destination?.kind === 'saved'
+  const { busy } = save
+  const saved = destination.kind === 'saved'
   const boundIds = saved ? destination.source.nodeIds : []
   // The concepts bound when the panel opened stay on top, so no row moves while it is being toggled.
   const [pinnedIds] = useState(() => (saved ? destination.concepts.map((n) => n.id) : []))

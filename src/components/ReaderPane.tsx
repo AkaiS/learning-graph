@@ -9,7 +9,7 @@ import { SaveDestinationLine } from '@/components/reader-pane/SaveDestinationLin
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
-import { destinationLabel, useSaveSource } from '@/components/reader-pane/useSaveSource'
+import { destinationLabel, isKnown, useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
@@ -219,7 +219,7 @@ export function ReaderPane({
             mobile.actionSlot,
           )}
 
-        {toast?.kind === 'saved' && destination && toastShown && (
+        {toast?.kind === 'saved' && isKnown(destination) && toastShown && (
           <SavedToast
             key={toast.source.id}
             source={toast.source}
@@ -277,6 +277,7 @@ export function ReaderPane({
         <QuickNoteComposer
           articleTitle={article.title}
           articleNode={save.articleNode}
+          unknownNode={isKnown(destination) ? null : destination}
           selectedNode={mobile.selectedNode}
           draft={quickDraft}
           onDraftChange={setQuickDraft}
