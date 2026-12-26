@@ -364,3 +364,47 @@ A pilot of 3 Notes per kind shows that the harness works. It does not settle the
 | section given − none, plain-search | share of marked passages found | 9 | -0.011 ± 0.030 | no, inconclusive |
 | section given − none, plain-search | total s | 12 | -1.679 ± 0.722 | yes |
 | section given − none, plain-search | cost $ | 12 | -0.005 ± 0.008 | no, inconclusive |
+
+### The pilot on `t1-v6`
+
+The 32 pilot judgments of the 8 Notes that kept their words (v3, v5, v6, w3, w7, n1, n4, n8), scored again with 0 model calls. Ledger label: `pilot-8-notes-t1-v6-rescored`. No `paraphrase` Note is among them, so the table says nothing about hypothesis 2. Times, cost, and tools are those of the pilot.
+
+No judgment cited a `related`, a `rejected`, or an unmarked passage. The verdicts have not changed: `app` is right on 16 of 16 and `plain-search` on 15 of 16, with the same miss on w3. Do not compare the passage counts with the pilot table above, which uses other marks.
+
+| Section | Variant | Kind | n | Verdict right | Flagged wrong | Marks found per Note | Marks found | Of those that state it | Any mark found | Marks shown | Cited right | Cited, related | Cited, unmarked | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | app | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.60 | 0.42 (5/12) | 0.42 (5/12) | 1.00 (3/3) | 0.92 (11/12) | 1.00 (6/6) | 0 | 0 | 0 |
+| none | app | wrong | 2 | 1.00 (2/2) | 1.00 (2/2) | 0.58 | 0.60 (3/5) | 0.75 (3/4) | 1.00 (2/2) | 1.00 (5/5) | 1.00 (5/5) | 0 | 0 | 0 |
+| none | app | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 | 0 |
+| none | app | all | 8 | 1.00 (8/8) | 0.25 (2/8) | 0.59 | 0.47 (8/17) | 0.50 (8/16) | 1.00 (5/5) | 0.94 (16/17) | 1.00 (11/11) | 0 | 0 | 0 |
+| none | plain-search | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.55 | 0.33 (4/12) | 0.33 (4/12) | 1.00 (3/3) | 0.42 (5/12) | 1.00 (5/5) | 0 | 0 | 0 |
+| none | plain-search | wrong | 2 | 0.50 (1/2) | 1.00 (2/2) | 0.42 | 0.40 (2/5) | 0.50 (2/4) | 1.00 (2/2) | 0.40 (2/5) | 1.00 (4/4) | 0 | 0 | 0 |
+| none | plain-search | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 | 0 |
+| none | plain-search | all | 8 | 0.88 (7/8) | 0.25 (2/8) | 0.50 | 0.35 (6/17) | 0.38 (6/16) | 1.00 (5/5) | 0.41 (7/17) | 1.00 (9/9) | 0 | 0 | 0 |
+| given | app | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.60 | 0.42 (5/12) | 0.42 (5/12) | 1.00 (3/3) | 0.58 (7/12) | 1.00 (6/6) | 0 | 0 | 0 |
+| given | app | wrong | 2 | 1.00 (2/2) | 1.00 (2/2) | 0.42 | 0.40 (2/5) | 0.50 (2/4) | 1.00 (2/2) | 0.60 (3/5) | 1.00 (4/4) | 0 | 0 | 0 |
+| given | app | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 | 0 |
+| given | app | all | 8 | 1.00 (8/8) | 0.25 (2/8) | 0.52 | 0.41 (7/17) | 0.44 (7/16) | 1.00 (5/5) | 0.59 (10/17) | 1.00 (10/10) | 0 | 0 | 0 |
+| given | plain-search | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.55 | 0.33 (4/12) | 0.33 (4/12) | 1.00 (3/3) | 0.50 (6/12) | 1.00 (5/5) | 0 | 0 | 0 |
+| given | plain-search | wrong | 2 | 1.00 (2/2) | 1.00 (2/2) | 0.42 | 0.40 (2/5) | 0.50 (2/4) | 1.00 (2/2) | 1.00 (5/5) | 1.00 (3/3) | 0 | 0 | 0 |
+| given | plain-search | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 | 0 |
+| given | plain-search | all | 8 | 1.00 (8/8) | 0.25 (2/8) | 0.50 | 0.35 (6/17) | 0.38 (6/16) | 1.00 (5/5) | 0.65 (11/17) | 1.00 (8/8) | 0 | 0 | 0 |
+
+| Paired difference | Metric | n | Δ ± SE | Outside 2 SE |
+| --- | --- | --- | --- | --- |
+| plain-search − app, section none | verdict right | 8 | -0.125 ± 0.125 | no, inconclusive |
+| plain-search − app, section none | share of marked passages found | 5 | -0.095 ± 0.066 | no, inconclusive |
+| plain-search − app, section none | total s | 8 | 0.185 ± 0.966 | no, inconclusive |
+| plain-search − app, section none | cost $ | 8 | -0.097 ± 0.017 | yes |
+| plain-search − app, section given | verdict right | 8 | 0.000 ± 0.000 | no, inconclusive |
+| plain-search − app, section given | share of marked passages found | 5 | -0.029 ± 0.029 | no, inconclusive |
+| plain-search − app, section given | total s | 8 | 0.104 ± 1.072 | no, inconclusive |
+| plain-search − app, section given | cost $ | 8 | -0.056 ± 0.017 | yes |
+| section given − none, app | verdict right | 8 | 0.000 ± 0.000 | no, inconclusive |
+| section given − none, app | share of marked passages found | 5 | -0.067 ± 0.067 | no, inconclusive |
+| section given − none, app | total s | 8 | -0.398 ± 0.248 | no, inconclusive |
+| section given − none, app | cost $ | 8 | -0.031 ± 0.006 | yes |
+| section given − none, plain-search | verdict right | 8 | 0.125 ± 0.125 | no, inconclusive |
+| section given − none, plain-search | share of marked passages found | 5 | 0.000 ± 0.000 | no, inconclusive |
+| section given − none, plain-search | total s | 8 | -0.479 ± 0.675 | no, inconclusive |
+| section given − none, plain-search | cost $ | 8 | 0.009 ± 0.005 | no, inconclusive |
