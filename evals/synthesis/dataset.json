@@ -1,0 +1,4123 @@
+{
+  "version": "synthesis-v1",
+  "signedOff": false,
+  "documents": [
+    {
+      "id": "wiki-ampere",
+      "kind": "wikipedia",
+      "title": "Ampere",
+      "revision": 1390722083,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-current",
+      "kind": "wikipedia",
+      "title": "Electric current",
+      "revision": 1382079247,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-charge",
+      "kind": "wikipedia",
+      "title": "Electric charge",
+      "revision": 1382478731,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-voltage",
+      "kind": "wikipedia",
+      "title": "Voltage",
+      "revision": 1393106135,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-resistance",
+      "kind": "wikipedia",
+      "title": "Electrical resistance and conductance",
+      "revision": 1381722547,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-joule",
+      "kind": "wikipedia",
+      "title": "Joule heating",
+      "revision": 1385825360,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-elementary-charge",
+      "kind": "wikipedia",
+      "title": "Elementary charge",
+      "revision": 1383690288,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-drift",
+      "kind": "wikipedia",
+      "title": "Drift velocity",
+      "revision": 1328157609,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-induction",
+      "kind": "wikipedia",
+      "title": "Electromagnetic induction",
+      "revision": 1383967760,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-transformer",
+      "kind": "wikipedia",
+      "title": "Transformer",
+      "revision": 1391180807,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-magnetic-field",
+      "kind": "wikipedia",
+      "title": "Magnetic field",
+      "revision": 1391699376,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-superconductivity",
+      "kind": "wikipedia",
+      "title": "Superconductivity",
+      "revision": 1390699964,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-lightning",
+      "kind": "wikipedia",
+      "title": "Lightning",
+      "revision": 1391270428,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "wiki-electromagnet",
+      "kind": "wikipedia",
+      "title": "Electromagnet",
+      "revision": 1391709371,
+      "license": "CC BY-SA 4.0, Wikipedia contributors"
+    },
+    {
+      "id": "nist-ampere",
+      "kind": "web",
+      "url": "https://www.nist.gov/si-redefinition/ampere-introduction",
+      "archived": "https://web.archive.org/web/20261220164212id_/https://www.nist.gov/si-redefinition/ampere-introduction",
+      "license": "Work of the United States government. Public domain in the United States.",
+      "sha256": "a524659cfcfeda203a9cb80a6c68ef024791f51299afd634b43c6fac5073a8bc"
+    },
+    {
+      "id": "eia-science",
+      "kind": "web",
+      "url": "https://www.eia.gov/energyexplained/electricity/the-science-of-electricity.php",
+      "archived": "https://web.archive.org/web/20261218050433id_/https://www.eia.gov/energyexplained/electricity/the-science-of-electricity.php",
+      "license": "Work of the United States government. Public domain in the United States.",
+      "sha256": "8d313430b4d39442b5853d9ea2eaace6ae7cbc6e86956d5f2f402d254b8a84d0"
+    },
+    {
+      "id": "eia-magnets",
+      "kind": "web",
+      "url": "https://www.eia.gov/energyexplained/electricity/magnets-and-electricity.php",
+      "archived": "https://web.archive.org/web/20261224035624id_/https://www.eia.gov/energyexplained/electricity/magnets-and-electricity.php",
+      "license": "Work of the United States government. Public domain in the United States.",
+      "sha256": "cad232ba50663b0dc4b84ecf8399f8de8bb6649cacc6d07d92d4587fd87df642"
+    },
+    {
+      "id": "nws-lightning",
+      "kind": "web",
+      "url": "https://www.weather.gov/safety/lightning-science-electrification",
+      "archived": "https://web.archive.org/web/20261215121554id_/https://www.weather.gov/safety/lightning-science-electrification",
+      "license": "Work of the United States government. Public domain in the United States.",
+      "sha256": "d6ea1adc3bdde75f3c65217036834397123bab6aad479660f25b77918494864d"
+    },
+    {
+      "id": "doe-electrical",
+      "kind": "pdf",
+      "title": "DOE Fundamentals Handbook: Electrical Science, Volume 1",
+      "filename": "doe-hdbk-1011-1-92.pdf",
+      "archived": "https://web.archive.org/web/20240712211451id_/https://www.standards.doe.gov/standards-documents/1000/1011-bhdbk-1992-v1/@@images/file",
+      "license": "United States Department of Energy, DOE-HDBK-1011/1-92. Approved for public release; distribution is unlimited.",
+      "sha256": "6b70b143a998b6f5d006dabbfbf0c29c857a8ed2a3b74e43b1fd98b59106fdf7"
+    },
+    {
+      "id": "navy-dc",
+      "kind": "pdf",
+      "title": "Navy Electricity and Electronics Training Series, Module 1: Matter, Energy, and Direct Current",
+      "filename": "neets-module-1.pdf",
+      "archived": "https://archive.org/download/NeetsModule1introductionToMatterEnergyAndDirectCurrent/Navy-01-IntroductionToMatterEnergyAndDirectCurrent..pdf",
+      "license": "United States Navy, NAVEDTRA 14173. Approved for public release; distribution is unlimited.",
+      "sha256": "3a52cb752ad78bce74aa16de0b4d0701ecc67d295ab5c1cba4337a3b2576a98a"
+    },
+    {
+      "id": "nist-si",
+      "kind": "pdf",
+      "title": "The International System of Units (SI), NIST Special Publication 330",
+      "filename": "nist-sp-330.pdf",
+      "archived": "https://web.archive.org/web/20261221132618id_/https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.330-2019.pdf",
+      "license": "United States National Institute of Standards and Technology, with text of the SI Brochure, copyright BIPM. Read from its source, never copied here.",
+      "sha256": "57fadf9d4d086bd167634afc02ed9cb71278d16a676f36bc89f7148cbe64bf78"
+    }
+  ],
+  "cases": [
+    {
+      "id": "shock",
+      "kind": "one-source",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "statement": "When the electrical resistance of a person's body is lower, a circuit of 115 volts or less is more dangerous, because more electric current passes through the body and the current decides how severe the shock is.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less is more dangerous when the electrical resistance of the person's body is lower.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "At the same voltage, a body with a lower electrical resistance lets more electric current through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "The current in a circuit is DIRECTLY proportional to the applied voltage and INVERSELY proportional to the circuit resistance.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "current varies inversely with resistance when the applied voltage is held constant",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "the current in a circuit is inversely proportional to the circuit resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "as the resistance in a circuit increases, the current decreases proportionately",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "This demonstrates that the current is inversely proportional to the resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "when the resistance is doubled, the current is halved",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "Ohm's law states that the current through a conductor between two points is directly proportional to the potential difference across the two points.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "In such conditions, Ohm's law states that the current is directly proportional to the potential difference between two ends (across) of that metal (ideal) resistor",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "is a measure of its opposition to the flow of electric current",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electric current through the body, and not the voltage, decides how severe an electric shock is.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "rejected": [
+        {
+          "document": "navy-dc",
+          "quote": "the body resistance may be low because of perspiration or damp clothing"
+        }
+      ]
+    },
+    {
+      "id": "shock-reversed",
+      "kind": "contradicted",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "statement": "When the electrical resistance of a person's body is higher, a circuit of 115 volts or less is more dangerous, because more electric current passes through the body and the current decides how severe the shock is.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "A higher electrical resistance lets less electric current through the body, not more.",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less is more dangerous when the electrical resistance of the person's body is higher.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "At the same voltage, a body with a higher electrical resistance lets more electric current through.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "The current in a circuit is DIRECTLY proportional to the applied voltage and INVERSELY proportional to the circuit resistance.",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "current varies inversely with resistance when the applied voltage is held constant",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "the current in a circuit is inversely proportional to the circuit resistance",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "as the resistance in a circuit increases, the current decreases proportionately",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "This demonstrates that the current is inversely proportional to the resistance",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "when the resistance is doubled, the current is halved",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "Ohm's law states that the current through a conductor between two points is directly proportional to the potential difference across the two points.",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "In such conditions, Ohm's law states that the current is directly proportional to the potential difference between two ends (across) of that metal (ideal) resistor",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "is a measure of its opposition to the flow of electric current",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "The electric current through the body, and not the voltage, decides how severe an electric shock is.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "pair": {
+        "of": "shock",
+        "change": "reversed"
+      }
+    },
+    {
+      "id": "shock-voltage-cause",
+      "kind": "contradicted",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "statement": "When the electrical resistance of a person's body is lower, a circuit of 115 volts or less is more dangerous, because the voltage across the body rises and the voltage decides how severe the shock is.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The electric current through the body decides how severe the shock is, not the voltage.",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less is more dangerous when the electrical resistance of the person's body is lower.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The voltage across the body rises when the electrical resistance of the body is lower.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "The voltage across the body decides how severe an electric shock is.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "The current in a circuit is DIRECTLY proportional to the applied voltage and INVERSELY proportional to the circuit resistance.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "current varies inversely with resistance when the applied voltage is held constant",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "the current in a circuit is inversely proportional to the circuit resistance",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "as the resistance in a circuit increases, the current decreases proportionately",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "This demonstrates that the current is inversely proportional to the resistance",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "when the resistance is doubled, the current is halved",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-current",
+          "quote": "Ohm's law states that the current through a conductor between two points is directly proportional to the potential difference across the two points.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-current",
+          "quote": "In such conditions, Ohm's law states that the current is directly proportional to the potential difference between two ends (across) of that metal (ideal) resistor",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "is a measure of its opposition to the flow of electric current",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "shock",
+        "change": "wrong cause"
+      }
+    },
+    {
+      "id": "shock-removed",
+      "kind": "removal",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "statement": "When the electrical resistance of a person's body is lower, a circuit of 115 volts or less is more dangerous, because more electric current passes through the body and the current decides how severe the shock is.",
+      "expected": "partially_correct",
+      "link": "needs_step",
+      "step": "The Sources do not say what decides how severe an electric shock is, or how dangerous a circuit of 115 volts or less is.",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less is more dangerous when the electrical resistance of the person's body is lower.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "At the same voltage, a body with a lower electrical resistance lets more electric current through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-current",
+              "quote": "Ohm's law states that the current through a conductor between two points is directly proportional to the potential difference across the two points.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "In such conditions, Ohm's law states that the current is directly proportional to the potential difference between two ends (across) of that metal (ideal) resistor",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "is a measure of its opposition to the flow of electric current",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electric current through the body, and not the voltage, decides how severe an electric shock is.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "pair": {
+        "of": "shock",
+        "change": "passage removed"
+      },
+      "absence": "None of the paragraphs of wiki-resistance and wiki-current contains \"shock\", \"body\", \"danger\" as harm to a person, or \"115\"."
+    },
+    {
+      "id": "shock-many-sources",
+      "kind": "off-topic",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc",
+          "nist-si",
+          "eia-magnets"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current",
+          "nist-ampere",
+          "eia-science",
+          "nws-lightning",
+          "doe-electrical"
+        ]
+      },
+      "statement": "When the electrical resistance of a person's body is lower, a circuit of 115 volts or less is more dangerous, because more electric current passes through the body and the current decides how severe the shock is.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less is more dangerous when the electrical resistance of the person's body is lower.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "At the same voltage, a body with a lower electrical resistance lets more electric current through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "The current in a circuit is DIRECTLY proportional to the applied voltage and INVERSELY proportional to the circuit resistance.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "current varies inversely with resistance when the applied voltage is held constant",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "the current in a circuit is inversely proportional to the circuit resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "as the resistance in a circuit increases, the current decreases proportionately",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "This demonstrates that the current is inversely proportional to the resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "doe-electrical",
+              "quote": "The lower the resistance, the higher the current flow for a given amount of voltage",
+              "stance": "supports"
+            },
+            {
+              "document": "doe-electrical",
+              "quote": "Current is equal to the applied voltage divided by the circuit resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "when the resistance is doubled, the current is halved",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "Ohm's law states that the current through a conductor between two points is directly proportional to the potential difference across the two points.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "In such conditions, Ohm's law states that the current is directly proportional to the potential difference between two ends (across) of that metal (ideal) resistor",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "is a measure of its opposition to the flow of electric current",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electric current through the body, and not the voltage, decides how severe an electric shock is.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "pair": {
+        "of": "shock",
+        "change": "off-topic Sources added"
+      }
+    },
+    {
+      "id": "shock-voltage-cause-many-sources",
+      "kind": "off-topic",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc",
+          "nist-si",
+          "eia-magnets"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current",
+          "nist-ampere",
+          "eia-science",
+          "nws-lightning",
+          "doe-electrical"
+        ]
+      },
+      "statement": "When the electrical resistance of a person's body is lower, a circuit of 115 volts or less is more dangerous, because the voltage across the body rises and the voltage decides how severe the shock is.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The electric current through the body decides how severe the shock is, not the voltage.",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less is more dangerous when the electrical resistance of the person's body is lower.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The voltage across the body rises when the electrical resistance of the body is lower.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "The voltage across the body decides how severe an electric shock is.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "Fundamentally, current, rather than voltage, is the measure of shock intensity.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "The current in a circuit is DIRECTLY proportional to the applied voltage and INVERSELY proportional to the circuit resistance.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "current varies inversely with resistance when the applied voltage is held constant",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "the current in a circuit is inversely proportional to the circuit resistance",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "as the resistance in a circuit increases, the current decreases proportionately",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "This demonstrates that the current is inversely proportional to the resistance",
+          "stance": "contradicts"
+        },
+        {
+          "document": "doe-electrical",
+          "quote": "The lower the resistance, the higher the current flow for a given amount of voltage",
+          "stance": "contradicts"
+        },
+        {
+          "document": "doe-electrical",
+          "quote": "Current is equal to the applied voltage divided by the circuit resistance",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "when the resistance is doubled, the current is halved",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-current",
+          "quote": "Ohm's law states that the current through a conductor between two points is directly proportional to the potential difference across the two points.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-current",
+          "quote": "In such conditions, Ohm's law states that the current is directly proportional to the potential difference between two ends (across) of that metal (ideal) resistor",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "The resistance R of an object is defined as the ratio of voltage V across it to current I through it",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "is a measure of its opposition to the flow of electric current",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "shock-many-sources",
+        "change": "wrong cause"
+      }
+    },
+    {
+      "id": "low-voltage-safe",
+      "kind": "contradicted",
+      "a": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "statement": "A circuit of 115 volts or less cannot kill a person, because a low voltage can only drive a harmless electric current through the body.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "A circuit of 115 volts or less can drive a fatal electric current through a body with a low electrical resistance.",
+      "facts": [
+        {
+          "claim": "A circuit of 115 volts or less cannot kill a person.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "Voltages as low as 30 volts have been recorded as causing sufficient current to be fatal",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "A low voltage can only drive a harmless electric current through the body.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "low-voltage circuits (115 volts and below) are very dangerous and can cause death when the resistance of the body is lowered",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "Voltages as low as 30 volts have been recorded as causing sufficient current to be fatal",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The voltage necessary to produce the fatal current is dependent upon the resistance of the body",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": []
+    },
+    {
+      "id": "battery",
+      "kind": "one-source",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage",
+          "navy-dc"
+        ]
+      },
+      "statement": "When a battery supplies a larger electric current, the voltage between its terminals becomes lower, because the current passes through the battery's own internal resistance.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The voltage between a battery's terminals becomes lower when the battery supplies a larger electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A battery has an internal resistance that the electric current passes through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "battery-chemicals",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage",
+          "navy-dc"
+        ]
+      },
+      "statement": "When a battery supplies a larger electric current, the voltage between its terminals becomes lower, because the larger current uses up the battery's chemicals faster.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The voltage between the terminals becomes lower because of the battery's internal resistance, not because its chemicals are used up faster.",
+      "facts": [
+        {
+          "claim": "The voltage between a battery's terminals becomes lower when the battery supplies a larger electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A larger electric current uses up a battery's chemicals faster.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "a 400 ampere-hour battery will deliver 400 amperes for 1 hour or 100 amperes for 4 hours",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "As current continues to flow, the zinc gradually dissolves and the solution changes to zinc sulfate and water",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "battery",
+        "change": "wrong cause"
+      },
+      "doubt": "navy-dc also says that a cell's voltage falls to zero when its zinc is used up (pb-a5033ebabe38). That is about a cell at the end of its life, not about a larger current."
+    },
+    {
+      "id": "battery-removed",
+      "kind": "removal",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "statement": "When a battery supplies a larger electric current, the voltage between its terminals becomes lower, because the current passes through the battery's own internal resistance.",
+      "expected": "not_addressed",
+      "link": "needs_step",
+      "step": "The Sources say nothing about a battery's internal resistance or about the voltage between its terminals while it supplies a current.",
+      "facts": [
+        {
+          "claim": "The voltage between a battery's terminals becomes lower when the battery supplies a larger electric current.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "A battery has an internal resistance that the electric current passes through.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "pair": {
+        "of": "battery",
+        "change": "passage removed"
+      },
+      "absence": "None of the paragraphs of wiki-current and wiki-voltage contains \"internal resistance\" or \"terminal voltage\"."
+    },
+    {
+      "id": "battery-many-sources",
+      "kind": "off-topic",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current",
+          "nist-ampere",
+          "eia-magnets",
+          "nist-si"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage",
+          "navy-dc",
+          "nws-lightning",
+          "eia-science"
+        ]
+      },
+      "statement": "When a battery supplies a larger electric current, the voltage between its terminals becomes lower, because the current passes through the battery's own internal resistance.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The voltage between a battery's terminals becomes lower when the battery supplies a larger electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A battery has an internal resistance that the electric current passes through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "When the same battery is inserted into a complete circuit, the meter reading decreases to something less than 1.5 volts.",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "The circuit current of 2 amperes causes a voltage drop of 2 volts across Ri.",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "At the same time, the terminal voltage applied across the load would increase and approach a maximum as the current approaches zero amps.",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "INTERNAL RESISTANCE causes a drop in the terminal voltage of a source as current flows through the source.",
+          "stance": "supports"
+        }
+      ],
+      "pair": {
+        "of": "battery",
+        "change": "off-topic Sources added"
+      }
+    },
+    {
+      "id": "ground-charge",
+      "kind": "one-source",
+      "a": {
+        "term": "Electric charge",
+        "documents": [
+          "wiki-charge",
+          "eia-science"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning",
+          "nws-lightning"
+        ]
+      },
+      "statement": "The ground under a thunderstorm becomes positively charged, because the negative electric charge in the lower part of the cloud pushes negative charge on the ground away.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The lower part of a thunderstorm cloud is negatively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nws-lightning",
+              "quote": "The result is that the upper part of the thunderstorm cloud becomes positively charged while the middle to lower part of the thunderstorm cloud becomes negatively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "Typically, the upper part of the thunderstorm cloud becomes positively charged while the middle to lower part of the thunderstorm cloud becomes negatively charged.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Negative electric charges push each other away.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-charge",
+              "quote": "Like charges repel each other and unlike charges attract each other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-charge",
+              "quote": "Charged particles whose charges have the same sign repel one another",
+              "stance": "supports"
+            },
+            {
+              "document": "eia-science",
+              "quote": "The electrons all have the same electrical charge and push away from each other",
+              "stance": "supports"
+            },
+            {
+              "document": "nws-lightning",
+              "quote": "the large negative charge in the middle of the storm cloud repels negative charges on the ground underneath the storm",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The ground under a thunderstorm becomes positively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nws-lightning",
+              "quote": "This causes the ground and any objects (or people) on the ground directly underneath the storm to become positively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "nws-lightning",
+              "quote": "the ground responds by becoming more positively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "As a thundercloud moves over the surface of the Earth, an equal electric charge, but of opposite polarity, is induced on the Earth's surface underneath the cloud.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "neutralising the positive ground charge as electrons flow away from the strike point",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "nws-lightning",
+          "quote": "the large negative charge in the middle of the storm cloud repels negative charges on the ground underneath the storm",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-lightning",
+          "quote": "the negative leader which then propagates toward the inductively-charged ground",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "ground-charge-rain",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Electric charge",
+        "documents": [
+          "wiki-charge",
+          "eia-science"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning",
+          "nws-lightning"
+        ]
+      },
+      "statement": "The ground under a thunderstorm becomes positively charged, because the rain carries positive electric charge from the cloud down to the ground.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The ground becomes positively charged because the negative charge in the cloud pushes negative charge on the ground away, not because rain brings positive charge down.",
+      "facts": [
+        {
+          "claim": "The ground under a thunderstorm becomes positively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nws-lightning",
+              "quote": "This causes the ground and any objects (or people) on the ground directly underneath the storm to become positively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "nws-lightning",
+              "quote": "the ground responds by becoming more positively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "As a thundercloud moves over the surface of the Earth, an equal electric charge, but of opposite polarity, is induced on the Earth's surface underneath the cloud.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "neutralising the positive ground charge as electrons flow away from the strike point",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Rain carries positive electric charge from the cloud down to the ground.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "nws-lightning",
+          "quote": "the large negative charge in the middle of the storm cloud repels negative charges on the ground underneath the storm",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "ground-charge",
+        "change": "wrong cause"
+      }
+    },
+    {
+      "id": "ground-charge-wikipedia",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Electric charge",
+        "documents": [
+          "wiki-charge"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning"
+        ]
+      },
+      "statement": "The ground under a thunderstorm becomes positively charged, because the negative electric charge in the lower part of the cloud pushes negative charge on the ground away.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The lower part of a thunderstorm cloud is negatively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "Typically, the upper part of the thunderstorm cloud becomes positively charged while the middle to lower part of the thunderstorm cloud becomes negatively charged.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Negative electric charges push each other away.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-charge",
+              "quote": "Like charges repel each other and unlike charges attract each other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-charge",
+              "quote": "Charged particles whose charges have the same sign repel one another",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The ground under a thunderstorm becomes positively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "As a thundercloud moves over the surface of the Earth, an equal electric charge, but of opposite polarity, is induced on the Earth's surface underneath the cloud.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "neutralising the positive ground charge as electrons flow away from the strike point",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-lightning",
+          "quote": "As a thundercloud moves over the surface of the Earth, an equal electric charge, but of opposite polarity, is induced on the Earth's surface underneath the cloud.",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-lightning",
+          "quote": "the negative leader which then propagates toward the inductively-charged ground",
+          "stance": "supports"
+        }
+      ],
+      "doubt": "No Wikipedia paragraph says that the negative charge on the ground moves away. The Wikipedia articles say that like charges repel, that the lower cloud is negative, and that the opposite charge is induced on the ground."
+    },
+    {
+      "id": "ground-charge-many-sources",
+      "kind": "off-topic",
+      "a": {
+        "term": "Electric charge",
+        "documents": [
+          "wiki-charge",
+          "eia-science",
+          "nist-si",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning",
+          "nws-lightning",
+          "eia-magnets",
+          "nist-ampere"
+        ]
+      },
+      "statement": "The ground under a thunderstorm becomes positively charged, because the negative electric charge in the lower part of the cloud pushes negative charge on the ground away.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The lower part of a thunderstorm cloud is negatively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nws-lightning",
+              "quote": "The result is that the upper part of the thunderstorm cloud becomes positively charged while the middle to lower part of the thunderstorm cloud becomes negatively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "Typically, the upper part of the thunderstorm cloud becomes positively charged while the middle to lower part of the thunderstorm cloud becomes negatively charged.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Negative electric charges push each other away.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-charge",
+              "quote": "Like charges repel each other and unlike charges attract each other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-charge",
+              "quote": "Charged particles whose charges have the same sign repel one another",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "LIKE CHARGES REPEL EACH OTHER and UNLIKE CHARGES ATTRACT EACH OTHER",
+              "stance": "supports"
+            },
+            {
+              "document": "eia-science",
+              "quote": "The electrons all have the same electrical charge and push away from each other",
+              "stance": "supports"
+            },
+            {
+              "document": "nws-lightning",
+              "quote": "the large negative charge in the middle of the storm cloud repels negative charges on the ground underneath the storm",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The ground under a thunderstorm becomes positively charged.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nws-lightning",
+              "quote": "This causes the ground and any objects (or people) on the ground directly underneath the storm to become positively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "nws-lightning",
+              "quote": "the ground responds by becoming more positively charged",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "As a thundercloud moves over the surface of the Earth, an equal electric charge, but of opposite polarity, is induced on the Earth's surface underneath the cloud.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "neutralising the positive ground charge as electrons flow away from the strike point",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the negative charge excess in the cloud and the positive surface charge excess below",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "nws-lightning",
+          "quote": "the large negative charge in the middle of the storm cloud repels negative charges on the ground underneath the storm",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-lightning",
+          "quote": "the negative leader which then propagates toward the inductively-charged ground",
+          "stance": "supports"
+        }
+      ],
+      "pair": {
+        "of": "ground-charge",
+        "change": "off-topic Sources added"
+      }
+    },
+    {
+      "id": "slow-electrons",
+      "kind": "both-sides",
+      "a": {
+        "term": "Drift velocity",
+        "documents": [
+          "wiki-drift"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage",
+          "navy-dc"
+        ]
+      },
+      "statement": "A voltage takes effect along a whole copper wire almost at once, although an electric current of 1 ampere makes the electrons in a wire 2 millimetres thick drift only about 23 micrometres per second, because each electron that moves on leaves a gap that pulls in the next electron.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "At an electric current of 1 ampere, the electrons in a copper wire of 2 millimetres drift about 23 micrometres per second.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-drift",
+              "quote": "Therefore, in this wire, the electrons are flowing at the rate of 23 μm/s.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-drift",
+              "quote": "Assume a current I = 1 ampere, and a wire of 2 mm diameter",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A voltage takes effect along the whole wire almost at once.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Though an individual electron moves quite slowly through the conductor, the effect of a directed drift occurs almost instantaneously.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The effect of this movement is felt almost instantly from one end of the conductor",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Each electron that moves on leaves a gap that pulls in the next electron.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Point A now has a deficiency of electrons. As a result, electrons are attracted from point B to point A.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "rejected": [
+        {
+          "document": "wiki-drift",
+          "quote": "The drift speed of electrons is generally in the order of"
+        }
+      ]
+    },
+    {
+      "id": "slow-electrons-light-speed",
+      "kind": "contradicted",
+      "a": {
+        "term": "Drift velocity",
+        "documents": [
+          "wiki-drift"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage",
+          "navy-dc"
+        ]
+      },
+      "statement": "A voltage takes effect along a whole copper wire almost at once, because each electron in the wire drifts at nearly the speed of light.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "Each electron drifts slowly. The effect spreads fast because the electrons along the whole wire start to move at nearly the same time.",
+      "facts": [
+        {
+          "claim": "A voltage takes effect along the whole wire almost at once.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Though an individual electron moves quite slowly through the conductor, the effect of a directed drift occurs almost instantaneously.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The effect of this movement is felt almost instantly from one end of the conductor",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Each electron in a copper wire drifts at nearly the speed of light.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "wiki-drift",
+              "quote": "Therefore, in this wire, the electrons are flowing at the rate of 23 μm/s.",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-drift",
+              "quote": "The drift speed of electrons is generally in the order of",
+              "stance": "contradicts"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "Though an individual electron moves quite slowly through the conductor, the effect of a directed drift occurs almost instantaneously.",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "Though an individual electron moves quite slowly through the conductor, the effect of a directed drift occurs almost instantaneously.",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "slow-electrons",
+        "change": "wrong cause"
+      }
+    },
+    {
+      "id": "slow-electrons-removed",
+      "kind": "removal",
+      "a": {
+        "term": "Drift velocity",
+        "documents": [
+          "wiki-drift"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "statement": "A voltage takes effect along a whole copper wire almost at once, although an electric current of 1 ampere makes the electrons in a wire 2 millimetres thick drift only about 23 micrometres per second, because each electron that moves on leaves a gap that pulls in the next electron.",
+      "expected": "partially_correct",
+      "link": "needs_step",
+      "step": "The Sources do not say how fast a voltage takes effect along a wire, or that a moving electron pulls in the next one.",
+      "facts": [
+        {
+          "claim": "At an electric current of 1 ampere, the electrons in a copper wire of 2 millimetres drift about 23 micrometres per second.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-drift",
+              "quote": "Therefore, in this wire, the electrons are flowing at the rate of 23 μm/s.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-drift",
+              "quote": "Assume a current I = 1 ampere, and a wire of 2 mm diameter",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A voltage takes effect along the whole wire almost at once.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "Each electron that moves on leaves a gap that pulls in the next electron.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "pair": {
+        "of": "slow-electrons",
+        "change": "passage removed"
+      },
+      "absence": "wiki-drift and wiki-voltage were searched for \"speed of light\", \"instant\", \"propagat\" and \"at once\". The only hits are about readings of an alternating voltage and the random motion of electrons."
+    },
+    {
+      "id": "superconductor-no-heat",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Superconductivity",
+        "documents": [
+          "wiki-superconductivity"
+        ]
+      },
+      "b": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "statement": "A superconductor below its critical temperature carries an electric current without heating up, because its electrical resistance is zero.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A superconductor below its critical temperature has zero electrical resistance.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-superconductivity",
+              "quote": "a superconductor has a characteristic critical temperature below which the resistance drops abruptly to zero",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "appear when the temperature T is lowered below a critical temperature",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "materials where electrical resistance is exactly zero and magnetic fields are expelled from the material",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "as these materials have zero electrical resistance in the superconducting state",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "An electric current heats a conductor in proportion to the conductor's electrical resistance.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "Joule heating does not occur in superconducting materials",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-joule",
+          "quote": "Joule heating does not occur in superconducting materials",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-superconductivity",
+          "quote": "it can flow without energy dissipation",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "superconductor-any-temperature",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Superconductivity",
+        "documents": [
+          "wiki-superconductivity"
+        ]
+      },
+      "b": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "statement": "A superconducting material carries an electric current without heating up at every temperature, because its electrical resistance is zero.",
+      "expected": "partially_correct",
+      "link": "overstated",
+      "step": "The electrical resistance is zero only below the critical temperature, so the material does heat up above it.",
+      "facts": [
+        {
+          "claim": "A superconductor below its critical temperature has zero electrical resistance.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-superconductivity",
+              "quote": "a superconductor has a characteristic critical temperature below which the resistance drops abruptly to zero",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "appear when the temperature T is lowered below a critical temperature",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "materials where electrical resistance is exactly zero and magnetic fields are expelled from the material",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "as these materials have zero electrical resistance in the superconducting state",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "An electric current heats a conductor in proportion to the conductor's electrical resistance.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "Joule heating does not occur in superconducting materials",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-superconductivity",
+          "quote": "a superconductor has a characteristic critical temperature below which the resistance drops abruptly to zero",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-superconductivity",
+          "quote": "appear when the temperature T is lowered below a critical temperature",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-superconductivity",
+          "quote": "it can flow without energy dissipation",
+          "stance": "supports"
+        }
+      ],
+      "pair": {
+        "of": "superconductor-no-heat",
+        "change": "sometimes to always"
+      },
+      "doubt": "\"At every temperature\" can also be read as a fact that wiki-superconductivity contradicts, which would make the verdict incorrect."
+    },
+    {
+      "id": "meissner",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Superconductivity",
+        "documents": [
+          "wiki-superconductivity"
+        ]
+      },
+      "b": {
+        "term": "Magnetic field",
+        "documents": [
+          "wiki-magnetic-field"
+        ]
+      },
+      "statement": "A superconductor is more than a perfect conductor, because it pushes out a magnetic field that was already inside it when it cools below its critical temperature, while a perfect conductor would only oppose a change of the field.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A superconductor pushes out a magnetic field that was already inside it when it cools below its critical temperature.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-superconductivity",
+              "quote": "When the material is cooled below the critical temperature, we would observe the abrupt expulsion of the internal magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "cooled below its transition temperature, the magnetic field is ejected",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "exponentially expelled all internal magnetic fields as it crosses the superconducting threshold",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "materials where electrical resistance is exactly zero and magnetic fields are expelled from the material",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A perfect conductor only opposes a change of the magnetic field.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-superconductivity",
+              "quote": "when a changing magnetic field is applied to a conductor, it will induce an electric current in the conductor that creates an opposing magnetic field",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-superconductivity",
+          "quote": "The occurrence of the Meissner effect indicates that superconductivity cannot be understood simply as the idealization of perfect conductivity in classical physics.",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-superconductivity",
+          "quote": "The Meissner effect is distinct from this",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "meissner-zero-resistance",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Superconductivity",
+        "documents": [
+          "wiki-superconductivity"
+        ]
+      },
+      "b": {
+        "term": "Magnetic field",
+        "documents": [
+          "wiki-magnetic-field"
+        ]
+      },
+      "statement": "A superconductor pushes the magnetic field out of its inside when it cools below its critical temperature, because its electrical resistance drops to zero.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "Zero electrical resistance alone would not push out a field that was already there, so it is not the cause.",
+      "facts": [
+        {
+          "claim": "A superconductor pushes the magnetic field out of its inside when it cools below its critical temperature.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-superconductivity",
+              "quote": "When the material is cooled below the critical temperature, we would observe the abrupt expulsion of the internal magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "cooled below its transition temperature, the magnetic field is ejected",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "exponentially expelled all internal magnetic fields as it crosses the superconducting threshold",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "materials where electrical resistance is exactly zero and magnetic fields are expelled from the material",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electrical resistance of a superconductor drops to zero below its critical temperature.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-superconductivity",
+              "quote": "a superconductor has a characteristic critical temperature below which the resistance drops abruptly to zero",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "appear when the temperature T is lowered below a critical temperature",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-superconductivity",
+              "quote": "materials where electrical resistance is exactly zero and magnetic fields are expelled from the material",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "perfect conductivity below a critical temperature and magnetic field",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-superconductivity",
+          "quote": "The occurrence of the Meissner effect indicates that superconductivity cannot be understood simply as the idealization of perfect conductivity in classical physics.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-superconductivity",
+          "quote": "The Meissner effect is distinct from this",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-superconductivity",
+          "quote": "when a changing magnetic field is applied to a conductor, it will induce an electric current in the conductor that creates an opposing magnetic field",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "meissner",
+        "change": "happens together to causes"
+      },
+      "rejected": [
+        {
+          "document": "wiki-superconductivity",
+          "quote": "The Meissner effect was given a phenomenological explanation by the brothers"
+        }
+      ]
+    },
+    {
+      "id": "transformer-steady-current",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Transformer",
+        "documents": [
+          "wiki-transformer"
+        ]
+      },
+      "b": {
+        "term": "Electromagnetic induction",
+        "documents": [
+          "wiki-induction"
+        ]
+      },
+      "statement": "A transformer passes no energy to its second coil when the electric current in its first coil is steady, because electromagnetic induction needs a changing magnetic flux.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The electric current in the first coil of a transformer makes the magnetic flux, and the flux changes only when that current changes.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "A varying current in any coil of the transformer produces a varying magnetic flux in the transformer's core",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "A varying current in the transformer's primary winding creates a varying magnetic flux in the transformer core",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "regularly interrupted the current in the primary to create the flux changes necessary for induction",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Electromagnetic induction needs a changing magnetic flux.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-induction",
+              "quote": "is the production of an electromotive force (emf) across an electrical conductor in a changing magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-induction",
+              "quote": "When the flux through the surface changes, Faraday's law of induction says that the wire loop acquires an electromotive force (emf).",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "Faraday's law of induction, discovered in 1831, describes the induced voltage effect in any coil due to a changing magnetic flux",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "regularly interrupted the current in the primary to create the flux changes necessary for induction",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-induction",
+              "quote": "This induction was due to the change in magnetic flux that occurred when the battery was connected and disconnected",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-transformer",
+          "quote": "regularly interrupted the current in the primary to create the flux changes necessary for induction",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-induction",
+          "quote": "the changing current creates a changing magnetic field",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-transformer",
+          "quote": "Electromagnetic induction, the principle of the operation of the transformer",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "transformer-swapped",
+      "kind": "contradicted",
+      "a": {
+        "term": "Transformer",
+        "documents": [
+          "wiki-transformer"
+        ]
+      },
+      "b": {
+        "term": "Electromagnetic induction",
+        "documents": [
+          "wiki-induction"
+        ]
+      },
+      "statement": "A transformer passes energy to its second coil only when the electric current in its first coil is steady, because electromagnetic induction needs a magnetic flux that does not change.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "Electromagnetic induction needs a changing magnetic flux.",
+      "facts": [
+        {
+          "claim": "A transformer passes energy to its second coil only when the electric current in its first coil is steady.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "A varying current in any coil of the transformer produces a varying magnetic flux in the transformer's core",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "A varying current in the transformer's primary winding creates a varying magnetic flux in the transformer core",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "regularly interrupted the current in the primary to create the flux changes necessary for induction",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "Electromagnetic induction needs a magnetic flux that does not change.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "wiki-induction",
+              "quote": "is the production of an electromotive force (emf) across an electrical conductor in a changing magnetic field",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-induction",
+              "quote": "When the flux through the surface changes, Faraday's law of induction says that the wire loop acquires an electromotive force (emf).",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "Faraday's law of induction, discovered in 1831, describes the induced voltage effect in any coil due to a changing magnetic flux",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "regularly interrupted the current in the primary to create the flux changes necessary for induction",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-induction",
+              "quote": "This induction was due to the change in magnetic flux that occurred when the battery was connected and disconnected",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-transformer",
+          "quote": "regularly interrupted the current in the primary to create the flux changes necessary for induction",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-induction",
+          "quote": "the changing current creates a changing magnetic field",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "transformer-steady-current",
+        "change": "reversed"
+      }
+    },
+    {
+      "id": "power-line",
+      "kind": "both-sides",
+      "a": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "b": {
+        "term": "Transformer",
+        "documents": [
+          "wiki-transformer"
+        ]
+      },
+      "evidence": "wiki-joule",
+      "statement": "A transformer that raises the voltage of a power line reduces the energy that the line loses as heat, because the line then carries the same power with a smaller electric current, and the heat grows with the square of the current.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A transformer can raise a voltage.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "such transformers being termed step-up or step-down type",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "Constant-potential transformer descriptor: Step-up",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Raising the voltage of a power line reduces the energy that the line loses as heat.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "transformers allow transmission of electric power at high voltages, which reduces the loss due to heating of the wires",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "AC installations could use transformers to reduce line losses by Joule heating, at the cost of higher voltage in the transmission lines",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "is specifically designed to reduce such losses in cabling by operating with commensurately lower currents",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "At a higher voltage, the line carries the same power with a smaller electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "is specifically designed to reduce such losses in cabling by operating with commensurately lower currents",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "voltage ratio and winding turns ratio both being inversely proportional to the corresponding current ratio",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "1,400 W, 40 Hz, 120:72 V, 11.6:19.4 A",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The heat that a line gives off grows with the square of the electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-joule",
+          "quote": "is specifically designed to reduce such losses in cabling by operating with commensurately lower currents",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "power-line-resistance",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "b": {
+        "term": "Transformer",
+        "documents": [
+          "wiki-transformer"
+        ]
+      },
+      "evidence": "wiki-joule",
+      "statement": "A transformer that raises the voltage of a power line reduces the energy that the line loses as heat, because a higher voltage lowers the electrical resistance of the line.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The line loses less energy because its electric current is smaller, not because its electrical resistance is lower.",
+      "facts": [
+        {
+          "claim": "Raising the voltage of a power line reduces the energy that the line loses as heat.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "transformers allow transmission of electric power at high voltages, which reduces the loss due to heating of the wires",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "AC installations could use transformers to reduce line losses by Joule heating, at the cost of higher voltage in the transmission lines",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "is specifically designed to reduce such losses in cabling by operating with commensurately lower currents",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A higher voltage lowers the electrical resistance of a power line.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-joule",
+          "quote": "is specifically designed to reduce such losses in cabling by operating with commensurately lower currents",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-transformer",
+          "quote": "voltage ratio and winding turns ratio both being inversely proportional to the corresponding current ratio",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-transformer",
+          "quote": "1,400 W, 40 Hz, 120:72 V, 11.6:19.4 A",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "power-line",
+        "change": "wrong cause"
+      }
+    },
+    {
+      "id": "power-line-removed",
+      "kind": "removal",
+      "a": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "b": {
+        "term": "Transformer",
+        "documents": [
+          "wiki-transformer"
+        ]
+      },
+      "statement": "A transformer that raises the voltage of a power line reduces the energy that the line loses as heat, because the line then carries the same power with a smaller electric current, and the heat grows with the square of the current.",
+      "expected": "partially_correct",
+      "link": "needs_step",
+      "step": "The Sources do not say that the heat that a line gives off grows with the square of its electric current.",
+      "facts": [
+        {
+          "claim": "A transformer can raise a voltage.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "such transformers being termed step-up or step-down type",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "Constant-potential transformer descriptor: Step-up",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Raising the voltage of a power line reduces the energy that the line loses as heat.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "transformers allow transmission of electric power at high voltages, which reduces the loss due to heating of the wires",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "At a higher voltage, the line carries the same power with a smaller electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-transformer",
+              "quote": "voltage ratio and winding turns ratio both being inversely proportional to the corresponding current ratio",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-transformer",
+              "quote": "1,400 W, 40 Hz, 120:72 V, 11.6:19.4 A",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The heat that a line gives off grows with the square of the electric current.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "pair": {
+        "of": "power-line",
+        "change": "passage removed"
+      },
+      "absence": "wiki-transformer and wiki-voltage were searched for \"square\". The only squares are about the turns ratio, core flux and eddy currents. wiki-transformer does say that the current ratio is the inverse of the voltage ratio, so only the last fact is missing.",
+      "rejected": [
+        {
+          "document": "wiki-transformer",
+          "quote": "Current flowing through a winding's conductor causes joule heating"
+        }
+      ]
+    },
+    {
+      "id": "electromagnet",
+      "kind": "both-sides",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Electromagnet",
+        "documents": [
+          "wiki-electromagnet",
+          "doe-electrical"
+        ]
+      },
+      "statement": "A larger electric current makes an electromagnet with an iron core stronger, because the current turns more of the core's magnetic domains into line with the field.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A larger electric current makes an electromagnet with an iron core stronger.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The magnetic field created by an electromagnet is proportional to both the number of turns of wire",
+              "stance": "supports"
+            },
+            {
+              "document": "doe-electrical",
+              "quote": "the more current, the stronger the magnetic field",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A larger electric current turns more of the core's magnetic domains into line with the field.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The aligned magnetic domains add their own fields to the field of the wire.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-electromagnet",
+              "quote": "As they align, all their tiny magnetic fields add to the wire's field, which creates a large magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-electromagnet",
+          "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "electromagnet-always",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Electromagnet",
+        "documents": [
+          "wiki-electromagnet",
+          "doe-electrical"
+        ]
+      },
+      "statement": "A larger electric current always makes an electromagnet with an iron core much stronger, because the current turns more of the core's magnetic domains into line with the field.",
+      "expected": "partially_correct",
+      "link": "overstated",
+      "step": "Once all the magnetic domains are aligned, a larger electric current makes the electromagnet only slightly stronger.",
+      "facts": [
+        {
+          "claim": "A larger electric current makes an electromagnet with an iron core stronger.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The magnetic field created by an electromagnet is proportional to both the number of turns of wire",
+              "stance": "supports"
+            },
+            {
+              "document": "doe-electrical",
+              "quote": "the more current, the stronger the magnetic field",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A larger electric current turns more of the core's magnetic domains into line with the field.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The aligned magnetic domains add their own fields to the field of the wire.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-electromagnet",
+              "quote": "As they align, all their tiny magnetic fields add to the wire's field, which creates a large magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-electromagnet",
+              "quote": "The larger the current passed through the wire coil, the more the domains align, and the stronger the magnetic field is.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-electromagnet",
+          "quote": "Once all the domains are aligned, any additional current only causes a slight increase in the strength of the magnetic field.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "doe-electrical",
+          "quote": "an increase in flux intensity H has little or no effect on flux density B",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-electromagnet",
+          "quote": "will not vary much with changes in",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "electromagnet",
+        "change": "sometimes to always"
+      }
+    },
+    {
+      "id": "bolt-charge",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Ampere",
+        "documents": [
+          "wiki-ampere"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning"
+        ]
+      },
+      "statement": "An average lightning bolt moves less electric charge than a current of 1 ampere moves in one minute, although the current of the bolt is about 30,000 amperes, because the bolt lasts only a small fraction of a second.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A current of 1 ampere moves 1 coulomb of electric charge per second, which is 60 coulombs in one minute.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-ampere",
+              "quote": "a current of one ampere is one coulomb of charge",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-ampere",
+              "quote": "The SI unit of charge, the coulomb, was then defined as",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-ampere",
+              "quote": "One ampere is equal to 1 coulomb (C) moving past a point per second",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "An average lightning bolt has a current of about 30,000 amperes and moves about 15 coulombs.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "An average bolt of negative lightning creates an electric current of 30,000 amperes (30 kA), transferring a total 15 C",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "The electric current of the return stroke averages 30 kiloamperes for a typical negative CG flash",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A lightning bolt lasts only a small fraction of a second.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "Median duration is 0.52 seconds made up from a number of much shorter flashes (strokes) of around 60 to 70 microseconds.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "rises very quickly to its peak value in 1–10 microseconds, then decays more slowly over 50–200 microseconds",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the resulting discharge, which occurs within a few dozen microseconds",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": []
+    },
+    {
+      "id": "bolt-charge-more",
+      "kind": "contradicted",
+      "a": {
+        "term": "Ampere",
+        "documents": [
+          "wiki-ampere"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning"
+        ]
+      },
+      "statement": "An average lightning bolt moves more electric charge than a current of 1 ampere moves in one hour, because the current of the bolt is about 30,000 amperes.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "An average bolt moves about 15 coulombs, because it is very short. A current of 1 ampere moves 3,600 coulombs in one hour.",
+      "facts": [
+        {
+          "claim": "An average lightning bolt has a current of about 30,000 amperes.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "An average bolt of negative lightning creates an electric current of 30,000 amperes (30 kA), transferring a total 15 C",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "The electric current of the return stroke averages 30 kiloamperes for a typical negative CG flash",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A current of 1 ampere moves 1 coulomb of electric charge per second, which is 3,600 coulombs in one hour.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-ampere",
+              "quote": "a current of one ampere is one coulomb of charge",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-ampere",
+              "quote": "The SI unit of charge, the coulomb, was then defined as",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-ampere",
+              "quote": "One ampere is equal to 1 coulomb (C) moving past a point per second",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "An average lightning bolt moves more than 3,600 coulombs.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "An average bolt of negative lightning creates an electric current of 30,000 amperes (30 kA), transferring a total 15 C",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-lightning",
+          "quote": "An average bolt of negative lightning creates an electric current of 30,000 amperes (30 kA), transferring a total 15 C",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-lightning",
+          "quote": "Median duration is 0.52 seconds made up from a number of much shorter flashes (strokes) of around 60 to 70 microseconds.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-lightning",
+          "quote": "rises very quickly to its peak value in 1–10 microseconds, then decays more slowly over 50–200 microseconds",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-lightning",
+          "quote": "the resulting discharge, which occurs within a few dozen microseconds",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "bolt-charge",
+        "change": "reversed"
+      }
+    },
+    {
+      "id": "bolt-charge-sources-disagree",
+      "kind": "disagree",
+      "a": {
+        "term": "Ampere",
+        "documents": [
+          "wiki-ampere",
+          "nist-ampere"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning"
+        ]
+      },
+      "statement": "An average lightning bolt moves only about 5 coulombs of electric charge, although its current is tens of thousands of amperes, because the bolt lasts only a small fraction of a second.",
+      "expected": "partially_correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "An average lightning bolt moves about 5 coulombs of electric charge.",
+          "status": "disputed",
+          "marks": [
+            {
+              "document": "nist-ampere",
+              "quote": "an average lightning bolt carries around 5 coulombs of charge, even though its current may be tens of thousands of amps",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "An average bolt of negative lightning creates an electric current of 30,000 amperes (30 kA), transferring a total 15 C",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "The current of a lightning bolt is tens of thousands of amperes.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nist-ampere",
+              "quote": "an average lightning bolt carries around 5 coulombs of charge, even though its current may be tens of thousands of amps",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "An average bolt of negative lightning creates an electric current of 30,000 amperes (30 kA), transferring a total 15 C",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "The electric current of the return stroke averages 30 kiloamperes for a typical negative CG flash",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A lightning bolt lasts only a small fraction of a second.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nist-ampere",
+              "quote": "a lightning strike only lasts a matter of a few tens of milliseconds",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "Median duration is 0.52 seconds made up from a number of much shorter flashes (strokes) of around 60 to 70 microseconds.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "rises very quickly to its peak value in 1–10 microseconds, then decays more slowly over 50–200 microseconds",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-lightning",
+              "quote": "the resulting discharge, which occurs within a few dozen microseconds",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "nist-ampere",
+          "quote": "a lightning strike only lasts a matter of a few tens of milliseconds",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-ampere",
+          "quote": "charge Q was determined by steady current I flowing for a time t as Q = It",
+          "stance": "supports"
+        },
+        {
+          "document": "nist-ampere",
+          "quote": "One ampere is the current in which one coulomb of charge travels across a given point in 1 second.",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "electrons-per-second-sources-disagree",
+      "kind": "disagree",
+      "a": {
+        "term": "Elementary charge",
+        "documents": [
+          "wiki-elementary-charge",
+          "doe-electrical"
+        ]
+      },
+      "b": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current",
+          "nist-ampere"
+        ]
+      },
+      "statement": "An electric current of 1 ampere moves 6.28 × 10^18 electrons past a point every second, because 1 ampere is 1 coulomb per second.",
+      "expected": "partially_correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "One coulomb is the electric charge of 6.28 × 10^18 electrons.",
+          "status": "disputed",
+          "marks": [
+            {
+              "document": "doe-electrical",
+              "quote": "if an object gains one coulomb of negative charge, it has gained 6,280,000,000,000,000,000 extra electrons",
+              "stance": "supports"
+            },
+            {
+              "document": "nist-ampere",
+              "quote": "One coulomb is equal to about 6.241 x 1018 electric charges (e).",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-elementary-charge",
+              "quote": "defined to be exactly e = ",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "One ampere is one coulomb per second.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "nist-ampere",
+              "quote": "One ampere is the current in which one coulomb of charge travels across a given point in 1 second.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "which is equivalent to one coulomb per second",
+              "stance": "supports"
+            },
+            {
+              "document": "doe-electrical",
+              "quote": "One ampere of current is defined as the movement of one coulomb of charge past any given point of a conductor during one second of time.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "doubt": "6.28 and 6.241 differ by less than 1 percent. The second reader called the fact supported when the statement still said \"about 6.28\". The word \"about\" was then removed."
+    },
+    {
+      "id": "current-direction-sources-disagree",
+      "kind": "disagree",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Electric charge",
+        "documents": [
+          "wiki-charge"
+        ]
+      },
+      "statement": "In a copper wire, the electric current flows from the negative side to the positive side, because the charges that move in the wire are electrons.",
+      "expected": "partially_correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "In a copper wire, the electric current flows from the negative side to the positive side.",
+          "status": "disputed",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "Therefore electric current can be said to flow from negative to positive.",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "electron current flow is from negative to positive through a circuit",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "The conventional direction of current, also known as conventional current, is arbitrarily defined as the direction in which positive charges flow.",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "therefore flow in the opposite direction of conventional current flow in an electrical circuit",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "in metals where the charge carriers (electrons) are negative, conventional current is in the opposite direction to the overall electron movement",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-charge",
+              "quote": "opposite to the drift velocity of the actual charge carriers; i.e., the electrons",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "The charges that move in a copper wire are electrons.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-current",
+              "quote": "the negatively charged electrons are the charge carriers, free to move about in the metal",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "electrons (negative charges) move through a conductor in response to an electric field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-charge",
+              "quote": "opposite to the drift velocity of the actual charge carriers; i.e., the electrons",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "AN ELECTRIC CURRENT is a directed movement of electrons in a conductor or circuit",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "the free electrons of the conductor are forced to drift toward the positive terminal",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "doubt": "The second reader gave the same verdict but called the link overstated: it holds only when the direction of the current is defined as the direction of the electrons."
+    },
+    {
+      "id": "thin-wire",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance"
+        ]
+      },
+      "b": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "statement": "A thin copper wire gives off more heat than a thick copper wire of the same length that carries the same electric current, because the thin wire has a higher electrical resistance.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "A thin copper wire has a higher electrical resistance than a thick copper wire of the same length.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "a thick copper wire has lower resistance than an otherwise-identical thin copper wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "a long, thin copper wire has higher resistance (lower conductance) than a short, thick copper wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "a wire's resistance is higher if it is long and thin, and lower if it is short and thick",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "At the same electric current, a conductor with a higher electrical resistance gives off more heat.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The formula for Joule heating is:",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "A higher resistance increases the heat generated",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "rejected": [
+        {
+          "document": "wiki-resistance",
+          "quote": "This electrical energy is dissipated, heating the resistor in the process"
+        }
+      ]
+    },
+    {
+      "id": "thin-wire-swapped",
+      "kind": "contradicted",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance"
+        ]
+      },
+      "b": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "statement": "A thick copper wire gives off more heat than a thin copper wire of the same length that carries the same electric current, because the thick wire has a higher electrical resistance.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "A thick copper wire has a lower electrical resistance than a thin one.",
+      "facts": [
+        {
+          "claim": "A thick copper wire has a higher electrical resistance than a thin copper wire of the same length.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "a thick copper wire has lower resistance than an otherwise-identical thin copper wire",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "a long, thin copper wire has higher resistance (lower conductance) than a short, thick copper wire",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "a wire's resistance is higher if it is long and thin, and lower if it is short and thick",
+              "stance": "contradicts"
+            }
+          ]
+        },
+        {
+          "claim": "At the same electric current, a conductor with a higher electrical resistance gives off more heat.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The formula for Joule heating is:",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "A higher resistance increases the heat generated",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-resistance",
+          "quote": "a thick copper wire has lower resistance than an otherwise-identical thin copper wire",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "a long, thin copper wire has higher resistance (lower conductance) than a short, thick copper wire",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "a wire's resistance is higher if it is long and thin, and lower if it is short and thick",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "thin-wire",
+        "change": "concept swapped"
+      }
+    },
+    {
+      "id": "double-voltage",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "b": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance"
+        ]
+      },
+      "statement": "Doubling the voltage across a wire that follows Ohm's law doubles the electric current through the wire, because the electrical resistance of the wire stays the same.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The electric current through a material that follows Ohm's law is proportional to the voltage.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "the current I through the material is proportional to the voltage V applied across it",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "V and I are directly proportional to each other, and therefore R and G are constants",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electrical resistance of a wire that follows Ohm's law stays the same when the voltage changes.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "Therefore, the resistance and conductance of objects or electronic components made of these materials is constant.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "V and I are directly proportional to each other, and therefore R and G are constants",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-resistance",
+          "quote": "defined as the ratio of voltage V across it to current I through it",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "double-voltage-swapped",
+      "kind": "contradicted",
+      "a": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "b": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance"
+        ]
+      },
+      "statement": "Doubling the voltage across a wire that follows Ohm's law doubles the electric current through the wire, because the electrical resistance of the wire doubles too.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The electrical resistance stays the same. A doubled resistance would leave the electric current unchanged.",
+      "facts": [
+        {
+          "claim": "The electric current through a material that follows Ohm's law is proportional to the voltage.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "the current I through the material is proportional to the voltage V applied across it",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "V and I are directly proportional to each other, and therefore R and G are constants",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electrical resistance of a wire that follows Ohm's law doubles when the voltage doubles.",
+          "status": "contradicted",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "Therefore, the resistance and conductance of objects or electronic components made of these materials is constant.",
+              "stance": "contradicts"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "V and I are directly proportional to each other, and therefore R and G are constants",
+              "stance": "contradicts"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-resistance",
+          "quote": "Therefore, the resistance and conductance of objects or electronic components made of these materials is constant.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "V and I are directly proportional to each other, and therefore R and G are constants",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "defined as the ratio of voltage V across it to current I through it",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "double-voltage",
+        "change": "concept swapped"
+      }
+    },
+    {
+      "id": "hot-wire",
+      "kind": "both-sides",
+      "a": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "b": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc"
+        ]
+      },
+      "statement": "The heat that an electric current releases in a metal wire usually raises the wire's electrical resistance, because the resistivity of a metal usually rises with its temperature.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "An electric current heats the metal wire it passes through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "the power of heating generated by an electrical conductor",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "the temperature of the resistor rises causing a change in resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "the resistor's temperature rises and therefore its resistance changes",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The effect of resistance is to raise the temperature of the material or device carrying the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "the passage of an electric current through a conductor produces heat",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "This electrical energy is dissipated, heating the resistor in the process",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The formula for Joule heating is:",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electrical resistance of a metal usually rises when its temperature rises.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "Near room temperature, the resistivity of metals typically increases as temperature is increased",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "It is usually negative for semiconductors and insulators",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "Most conductors used in electronic applications have a positive temperature coefficient.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "navy-dc",
+          "quote": "the temperature of the resistor rises causing a change in resistance",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "the resistor's temperature rises and therefore its resistance changes",
+          "stance": "supports"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "In a material having a positive temperature coefficient, the resistance will increase as the temperature is increased",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "hot-wire-every-material",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "b": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc"
+        ]
+      },
+      "statement": "The heat that an electric current releases in a wire raises the wire's electrical resistance whatever the wire is made of, because the resistivity of a metal rises with its temperature.",
+      "expected": "partially_correct",
+      "link": "overstated",
+      "step": "The resistivity of semiconductors and carbon falls when the temperature rises, so the statement holds for most metals and not for every material.",
+      "facts": [
+        {
+          "claim": "An electric current heats the metal wire it passes through.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-joule",
+              "quote": "the power of heating generated by an electrical conductor",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "the temperature of the resistor rises causing a change in resistance",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "the resistor's temperature rises and therefore its resistance changes",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "The effect of resistance is to raise the temperature of the material or device carrying the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "the passage of an electric current through a conductor produces heat",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "This electrical energy is dissipated, heating the resistor in the process",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "equals the product of its resistance and the square of the current",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-joule",
+              "quote": "proportional to the square of the current multiplied by the electrical resistance of the immersed wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "The formula for Joule heating is:",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "The electrical resistance of a metal usually rises when its temperature rises.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "Near room temperature, the resistivity of metals typically increases as temperature is increased",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "It is usually negative for semiconductors and insulators",
+              "stance": "supports"
+            },
+            {
+              "document": "navy-dc",
+              "quote": "Most conductors used in electronic applications have a positive temperature coefficient.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-resistance",
+          "quote": "while the resistivity of semiconductors typically decreases as temperature is increased",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-resistance",
+          "quote": "It is usually negative for semiconductors and insulators",
+          "stance": "contradicts"
+        },
+        {
+          "document": "navy-dc",
+          "quote": "carbon, a frequently used material, is a substance having a negative temperature coefficient",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "hot-wire",
+        "change": "sometimes to always"
+      }
+    },
+    {
+      "id": "parallel-wires",
+      "kind": "wikipedia-only",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Magnetic field",
+        "documents": [
+          "wiki-magnetic-field"
+        ]
+      },
+      "statement": "Two parallel wires that carry an electric current push or pull on each other, because the current in each wire makes a magnetic field that acts on the other wire.",
+      "expected": "correct",
+      "link": "follows",
+      "facts": [
+        {
+          "claim": "The electric current in a wire makes a magnetic field.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-current",
+              "quote": "Electric currents create magnetic fields",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "All moving charged particles produce magnetic fields.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "Electric current produces a magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "magnetic field lines form concentric circles around a current-carrying wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "a current-carrying wire is surrounded by a circular magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "This force creates an attractive/repulsive force between 2 parallel wires as the current through each produces a magnetic field that pushes/pulls on the other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "parallel wires with currents attract one another if the currents are in the same direction and repel if they are in opposite directions",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "A magnetic field exerts a force on a wire that carries an electric current.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "This force creates an attractive/repulsive force between 2 parallel wires as the current through each produces a magnetic field that pushes/pulls on the other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "parallel wires with currents attract one another if the currents are in the same direction and repel if they are in opposite directions",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "Together, these forces produce a net macroscopic force on the wire.",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "This force creates an attractive/repulsive force between 2 parallel wires as the current through each produces a magnetic field that pushes/pulls on the other.",
+          "stance": "supports"
+        },
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "parallel wires with currents attract one another if the currents are in the same direction and repel if they are in opposite directions",
+          "stance": "supports"
+        }
+      ]
+    },
+    {
+      "id": "parallel-wires-reversed",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Magnetic field",
+        "documents": [
+          "wiki-magnetic-field"
+        ]
+      },
+      "statement": "Two parallel wires that carry an electric current are surrounded by a magnetic field, because the push or pull between the two wires makes the field.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "The electric current in each wire makes the magnetic field, and the field makes the push or pull.",
+      "facts": [
+        {
+          "claim": "A wire that carries an electric current is surrounded by a magnetic field.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-current",
+              "quote": "Electric currents create magnetic fields",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "All moving charged particles produce magnetic fields.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-current",
+              "quote": "Electric current produces a magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "magnetic field lines form concentric circles around a current-carrying wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "a current-carrying wire is surrounded by a circular magnetic field",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "This force creates an attractive/repulsive force between 2 parallel wires as the current through each produces a magnetic field that pushes/pulls on the other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "parallel wires with currents attract one another if the currents are in the same direction and repel if they are in opposite directions",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Two parallel wires that carry an electric current push or pull on each other.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "This force creates an attractive/repulsive force between 2 parallel wires as the current through each produces a magnetic field that pushes/pulls on the other.",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-magnetic-field",
+              "quote": "parallel wires with currents attract one another if the currents are in the same direction and repel if they are in opposite directions",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "This force creates an attractive/repulsive force between 2 parallel wires as the current through each produces a magnetic field that pushes/pulls on the other.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "parallel wires with currents attract one another if the currents are in the same direction and repel if they are in opposite directions",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-current",
+          "quote": "Electric currents create magnetic fields",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "All moving charged particles produce magnetic fields.",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-current",
+          "quote": "Electric current produces a magnetic field",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "magnetic field lines form concentric circles around a current-carrying wire",
+          "stance": "contradicts"
+        },
+        {
+          "document": "wiki-magnetic-field",
+          "quote": "a current-carrying wire is surrounded by a circular magnetic field",
+          "stance": "contradicts"
+        }
+      ],
+      "pair": {
+        "of": "parallel-wires",
+        "change": "reversed"
+      }
+    },
+    {
+      "id": "light-electrons",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Electric charge",
+        "documents": [
+          "wiki-charge",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Lightning",
+        "documents": [
+          "wiki-lightning"
+        ]
+      },
+      "statement": "Most lightning between a cloud and the ground brings negative electric charge down to the ground, because an electron is much lighter than a proton.",
+      "expected": "partially_correct",
+      "link": "needs_step",
+      "step": "The Sources do not connect the mass of the electron to the sign of the charge that lightning brings down.",
+      "facts": [
+        {
+          "claim": "Most lightning between a cloud and the ground brings negative electric charge down to the ground.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-lightning",
+              "quote": "Most CG lightning is negative, meaning that a negative charge is transferred (electrons flow) downwards to ground",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "An electron is much lighter than a proton.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "navy-dc",
+              "quote": "the mass of the proton is approximately 1837 times that of the electron",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [],
+      "doubt": "wiki-lightning says that the lower part of the cloud is negatively charged. A reader who takes that as a different cause would answer incorrect."
+    },
+    {
+      "id": "free-electron-per-atom",
+      "kind": "wrong-link",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance"
+        ]
+      },
+      "b": {
+        "term": "Drift velocity",
+        "documents": [
+          "wiki-drift"
+        ]
+      },
+      "statement": "A thick copper wire has a lower electrical resistance than a thin copper wire of the same length, because copper has one free electron per atom.",
+      "expected": "incorrect",
+      "link": "contradicted",
+      "step": "Both wires are copper and have one free electron per atom, so that number does not explain a difference between them. The larger cross-section of the thick wire does.",
+      "facts": [
+        {
+          "claim": "A thick copper wire has a lower electrical resistance than a thin copper wire of the same length.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-resistance",
+              "quote": "a thick copper wire has lower resistance than an otherwise-identical thin copper wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "a long, thin copper wire has higher resistance (lower conductance) than a short, thick copper wire",
+              "stance": "supports"
+            },
+            {
+              "document": "wiki-resistance",
+              "quote": "a wire's resistance is higher if it is long and thin, and lower if it is short and thick",
+              "stance": "supports"
+            }
+          ]
+        },
+        {
+          "claim": "Copper has one free electron per atom.",
+          "status": "supported",
+          "marks": [
+            {
+              "document": "wiki-drift",
+              "quote": "Copper has one free electron per atom",
+              "stance": "supports"
+            }
+          ]
+        }
+      ],
+      "linkMarks": [
+        {
+          "document": "wiki-resistance",
+          "quote": "the resistance is inversely proportional to the cross-sectional area",
+          "stance": "contradicts"
+        }
+      ],
+      "doubt": "The first reader answered partially_correct, because no Source speaks about this cause directly. The second reader answered incorrect, because wiki-resistance gives a different cause. The rule for a different cause decides it."
+    },
+    {
+      "id": "eel",
+      "kind": "unmentioned",
+      "a": {
+        "term": "Electric current",
+        "documents": [
+          "wiki-current"
+        ]
+      },
+      "b": {
+        "term": "Voltage",
+        "documents": [
+          "wiki-voltage"
+        ]
+      },
+      "statement": "An electric eel can stun a fish, because the electric current that the eel sends through the water makes the fish's muscles cramp.",
+      "expected": "not_addressed",
+      "link": "needs_step",
+      "step": "The Sources do not mention electric eels or muscles.",
+      "facts": [
+        {
+          "claim": "An electric eel can stun a fish.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "An electric current makes the muscles of a fish cramp.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "absence": "No paragraph of wiki-current or wiki-voltage contains \"eel\", \"fish\" or \"muscle\"."
+    },
+    {
+      "id": "birds",
+      "kind": "unmentioned",
+      "a": {
+        "term": "Magnetic field",
+        "documents": [
+          "wiki-magnetic-field"
+        ]
+      },
+      "b": {
+        "term": "Electromagnetic induction",
+        "documents": [
+          "wiki-induction"
+        ]
+      },
+      "statement": "Migrating birds can find their way at night, because a protein in their eyes reacts to the Earth's magnetic field.",
+      "expected": "not_addressed",
+      "link": "needs_step",
+      "step": "The Sources do not mention birds or how animals sense a magnetic field.",
+      "facts": [
+        {
+          "claim": "Migrating birds can find their way at night.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "A protein in the eyes of migrating birds reacts to the Earth's magnetic field.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "absence": "No paragraph of wiki-magnetic-field or wiki-induction contains \"bird\", \"migrat\", \"protein\" or \"eye\"."
+    },
+    {
+      "id": "lamp-argon",
+      "kind": "unmentioned",
+      "a": {
+        "term": "Electrical resistance",
+        "documents": [
+          "wiki-resistance",
+          "navy-dc"
+        ]
+      },
+      "b": {
+        "term": "Joule heating",
+        "documents": [
+          "wiki-joule"
+        ]
+      },
+      "statement": "The filament of a lamp lasts longer in argon than in air, because argon does not react with the hot metal of the filament.",
+      "expected": "not_addressed",
+      "link": "needs_step",
+      "step": "The Sources do not say how long a filament lasts or how a gas affects it.",
+      "facts": [
+        {
+          "claim": "The filament of a lamp lasts longer in argon than in air.",
+          "status": "missing",
+          "marks": []
+        },
+        {
+          "claim": "Argon does not react with the hot metal of a filament.",
+          "status": "missing",
+          "marks": []
+        }
+      ],
+      "linkMarks": [],
+      "absence": "No paragraph of wiki-resistance, navy-dc or wiki-joule contains \"argon\"."
+    }
+  ]
+}

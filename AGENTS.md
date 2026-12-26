@@ -19,6 +19,7 @@
 - Eval suites. Read the subsystem's `EVAL.md` (harness, dataset, commands, required report format) before you change any prompt, model, or retrieval step it covers:
   - `evals/source-claims/EVAL.md` — Source Claim extraction.
   - `evals/note-judgment/EVAL.md` — Note Judgment on long sources and PDF Sources.
+  - `evals/synthesis/EVAL.md` — the check of a Synthesis against every Bound Source of its two Concept Nodes.
   - `evals/question-answering/EVAL.md` — answers to Questions about a PDF Source.
   - `evals/retrieval/EVAL.md` — source block search (0 LLM calls).
   - `evals/pdf-parsing/EVAL.md` — PDF text extraction and the MinerU gate (0 LLM calls).

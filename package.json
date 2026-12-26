@@ -21,6 +21,8 @@
     "eval:pdf": "tsx evals/pdf-parsing/eval.ts",
     "eval:retrieval": "tsx evals/retrieval/eval.ts",
     "eval:judge": "tsx evals/note-judgment/eval.ts",
+    "eval:synthesis": "tsx evals/synthesis/eval.ts",
+    "eval:synthesis:review": "tsx evals/synthesis/review.ts",
     "eval:questions": "tsx evals/question-answering/eval.ts",
     "verify:prerequisites": "tsx verification/prerequisites/check.ts",
     "check": "npm run typecheck && npm run lint && npm run unused && npm run arch:check && npm test",
