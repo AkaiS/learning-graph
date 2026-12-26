@@ -67,7 +67,7 @@ A mark is one passage of the book that bears on the Note. Every such passage is 
 
 - `stance`: `supports` or `contradicts`.
 - `grade`: `states` when the passage settles the Note on its own. `partly` when it gives a material part, a special case, or a direct consequence.
-- `blocks`: the block that holds it, or several when the parser split one sentence. Citing any one of them finds the passage.
+- `blocks`: the block that holds it, or several when the parser split one sentence or when the passage needs both blocks (p15). Citing any one of them finds the passage.
 - `home`: the block the learner was reading. For `not_in_book` it is the closest topic.
 - `rejected`: blocks that a variant cited or a reader proposed, and that were judged not to bear on the Note.
 
@@ -162,7 +162,34 @@ The other 3 of the 25 differences were a fault in the reader's file. The indexer
 
 The middle column shows that the whole difference between `t1-v3` and `t1-v4` comes from the marks. The two rewordings changed no count, and the search did not change. So the higher share of `states` passages does not mean that the search got better.
 
-The first reader wrote the Notes and settled the differences, and every reader is a Claude model. No second reader has seen the `t1-v4` words of p2 and p10. The user's sign-off is the only check by a person.
+**`t1-v5`, after the user looked at the marks on the review page.** The page showed only the `anchor` of each mark, and the user asked how the system can know what a few words refer to. The judge never sees an `anchor`. It gets whole blocks under their section titles. But some marked blocks do not name their subject either, so the first reader read all 212 passages and the 19 `rejected` blocks again, and asked of each `states` passage if its own blocks settle the Note. For 8 they do not:
+
+- **7 went from `states` to `partly`.** p8 p340 `5438` does not name the capacitor. w5 p60 `caed` does not say whose field it is about, and w5 p123 `12fa` with `74c6` says "c/1" where it means the line of charge. w6 p219 `c98c` is only a formula, and w6 p215 `ebc9` is only about pipes. w9 p158 `e6c9` has only the symbols of the two energies, and w9 p242 `b33a` does not say that the fields belong to a wave.
+- **Two p15 passages became one.** p220 `65cc` says "This quantity" and never names the efficiency, which p220 `5a48` names. Together they state the Note, and they are the only passage of p15.
+
+Three close cases stay `states`: w8 p341 `eb08` says "load" and "transmission line", but also says that a load impedance that is too small lowers the power. w9 p158 `e167` is a heading, and its section title names the plane wave. p10 p326 `bc59` says "RL circuit" and "inductive circuit".
+
+`t1-v5` has 211 passages, 92 of them `states`. The Notes, expected verdicts, and `rejected` blocks are the same. No second reader has checked these 8 changes. The same measurement with 0 model calls, for the 16 `paraphrase` Notes with no section:
+
+| | `t1-v4` | `t1-v5` |
+|---|---:|---:|
+| Notes with a `states` passage in the window | 15/16 | 15/16 |
+| `states` passages in the window | 30/35 (86%) | 29/34 (85%) |
+| All marked passages in the window | 78/109 (72%) | 77/108 (71%) |
+
+The words of the Notes and the search are the same, so the whole difference comes from the marks.
+
+The first reader wrote the Notes and settled the differences, and every reader is a Claude model. No second reader has seen the new words that p2 and p10 got in `t1-v4`. The user's sign-off is the only check by a person.
+
+### Sentences the parser split
+
+In 30 of the 212 passages of `t1-v4`, the sentence that carries the point is in separate pieces in the parsed text. The same is true of 5 of the 19 `rejected` blocks. The same 30 are among the 211 passages of `t1-v5`: 12 are `states` and 18 are `partly`. The parser (`pdfjs` 1.2.0) cuts a sentence in these places:
+
+- **At a page end or a column end.** w10 p375 `f2b8`: "Diamagnetic materials … are repelled" and "from regions of strong magnetic field" are in different blocks.
+- **Around an equation on its own line.** v2 p266 `1f53` starts with "which is the equation of continuity". Some of these equations are also missing from the parsed text or damaged. w8 p341 `edf0` lost its exponents.
+- **Where a margin caption is mixed into the text.** p14 p215 `0fe9` and `444e` each hold a part of one caption.
+
+A few passages also miss a printed word. p12 p159 `8c56` ends with "over-", and "lap" is gone. Both variants read this text, so a split sentence can cost either of them a passage. The parser was not changed.
 
 ## With and without a section
 
@@ -220,7 +247,7 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 
 ## Pilot
 
-The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have had new words since then, so its numbers do not describe `t1-v4`. Its other 32 judgments can be reused with `--from`.
+The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have had new words since then, so its numbers do not describe `t1-v5`. Its other 32 judgments can be reused with `--from`.
 
 12 Notes, 3 of each kind (v3, v5, v6, p2, p7, p12, w2, w3, w7, n1, n4, n8), both variants, both section settings: 48 live judgments, 0 errors, $4.52. The judgments add up to 320 s. They ran in six processes at once and finished in 92 s. The judgments were made at commit `62f085e` on `t1-v1`, and scored at `d653a95` on `t1-v2`. The two commits differ only in marks. Ledger label: `pilot-12-notes`.
 

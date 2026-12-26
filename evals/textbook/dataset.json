@@ -1,5 +1,5 @@
 {
- "version": "t1-v4",
+ "version": "t1-v5",
  "signedOff": false,
  "notes": [
   {
@@ -1502,7 +1502,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-5438981cf93d",
@@ -2078,20 +2078,14 @@
      "grade": "states",
      "blocks": [
       {
-       "id": "pb-65ccb2a8f9c7",
-       "page": 220,
-       "anchor": "why electrical transmission systems use dangerous high voltages"
-      }
-     ]
-    },
-    {
-     "stance": "supports",
-     "grade": "partly",
-     "blocks": [
-      {
        "id": "pb-5a48ecd10c1d",
        "page": 220,
        "anchor": "dissipating power usefully in the former and wastefully in the latter"
+      },
+      {
+       "id": "pb-65ccb2a8f9c7",
+       "page": 220,
+       "anchor": "why electrical transmission systems use dangerous high voltages"
       }
      ]
     }
@@ -2458,7 +2452,7 @@
     },
     {
      "stance": "contradicts",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-caedd1bfd23b",
@@ -2491,7 +2485,7 @@
     },
     {
      "stance": "contradicts",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-12fa1354a384",
@@ -2603,7 +2597,7 @@
     },
     {
      "stance": "contradicts",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-ebc94ff73840",
@@ -2630,7 +2624,7 @@
     },
     {
      "stance": "contradicts",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-c98c90da0287",
@@ -2834,7 +2828,7 @@
     },
     {
      "stance": "contradicts",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-e6c9e7e48f95",
@@ -2878,7 +2872,7 @@
     },
     {
      "stance": "contradicts",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-b33adae4751e",
