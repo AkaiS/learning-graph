@@ -360,6 +360,22 @@ void test('while the list reloads after a save, the article cannot be saved agai
   assert.deepEqual(barButtons(), ['Saved to Sources'])
 })
 
+void test('until the list has a change, a second click does not send the same change again', async () => {
+  stored = [sourceBoundTo([])]
+  await open([curl])
+  await click('Saved to Sources')
+  let finishList = noop
+  listReady = new Promise((done) => { finishList = done })
+  await click(/^CurlVector/)
+  await click(/^CurlVector/)
+  assert.deepEqual(calls, ['bind curl'])
+  assert.equal(button(/^CurlVector/).disabled, false)
+  finishList()
+  await settle()
+  await click(/^CurlVector/)
+  assert.deepEqual(calls, ['bind curl', 'bind '])
+})
+
 void test('when saved, the panel binds and unbinds without closing and puts the namesake first in the label', async () => {
   const field = concept('field', TITLE)
   stored = [sourceBoundTo(['curl'])]

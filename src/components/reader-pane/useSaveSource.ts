@@ -66,12 +66,12 @@ function boundConcepts(nodes: Array<GraphNode>, title: string, source: Source): 
 /** Saves the reader's Wikipedia article as a Source and binds it to Concept Nodes. `title` is null for any other page. */
 export function useSaveSource(title: string | null) {
   const { sources, status: sourcesStatus, settled } = useSources()
-  const { nodes, graphStatus, reloadGraph, createConcept } = useConceptCatalog()
+  const { nodes, graphStatus, reloadGraph, createConcept, deleteConcept } = useConceptCatalog()
   const { saveArticle, setConcepts, newConcept } = useSourceActions()
   const [toast, setToast] = useState<AddedConcept | null>(null)
   const [saving, setSaving] = useState(false)
-  // Two clicks can arrive before the render that disables the button.
-  const saveRunning = useRef(false)
+  // A click can arrive before the render or the reload that shows what the last one did.
+  const changeRunning = useRef(false)
 
   function findDestination(articleTitle: string): SaveDestination {
     if (graphStatus === 'failed' || sourcesStatus === 'failed') { return { kind: 'failed', retry } }
@@ -91,23 +91,28 @@ export function useSaveSource(title: string | null) {
   const source = destination?.kind === 'saved' ? destination.source : undefined
   const articleNode = title === null ? undefined : conceptForArticle(nodes, title, source)
 
+  // One change at a time, each made from a list that has the one before. Null when another is still running.
+  async function change<T>(work: () => Promise<T>): Promise<T | null> {
+    if (changeRunning.current) { return null }
+    changeRunning.current = true
+    try {
+      const result = await work()
+      await settled()
+      return result
+    } finally {
+      changeRunning.current = false
+    }
+  }
+
   // Null when nothing was saved. `attach` runs only once the Source is stored.
   async function save(attach?: (stored: Source) => Promise<void>): Promise<Source | null> {
-    if (!isKnown(destination) || saveRunning.current || title === null) { return null }
-    saveRunning.current = true
+    if (!isKnown(destination) || changeRunning.current || title === null) { return null }
     setSaving(true)
-    try {
-      const stored = source ?? (await saveArticle(title))
-      if (stored) {
-        await attach?.(stored)
-        // Until the list has the Source, the article still looks unsaved.
-        await settled()
-      }
-      return stored
-    } finally {
-      saveRunning.current = false
-      setSaving(false)
-    }
+    return change(async () => {
+      const saved = source ?? (await saveArticle(title))
+      if (saved) { await attach?.(saved) }
+      return saved
+    }).finally(() => setSaving(false))
   }
 
   const bindTo = (node: GraphNode) => (stored: Source) => setConcepts(stored, [...new Set([...stored.nodeIds, node.id])])
@@ -130,9 +135,9 @@ export function useSaveSource(title: string | null) {
   }
 
   async function toggleConcept(node: GraphNode) {
-    if (source?.nodeIds.includes(node.id)) { await setConcepts(source, source.nodeIds.filter((id) => id !== node.id)) }
-    else if (source) { await bindTo(node)(source) }
-    else { await save(bindTo(node)) }
+    if (!source) { await save(bindTo(node)) }
+    else if (source.nodeIds.includes(node.id)) { await change(() => setConcepts(source, source.nodeIds.filter((id) => id !== node.id))) }
+    else { await change(() => bindTo(node)(source)) }
   }
 
   return {
@@ -145,6 +150,7 @@ export function useSaveSource(title: string | null) {
     saveToSources: () => save(),
     makeConcept,
     toggleConcept,
+    deleteConcept: (node: GraphNode) => change(() => deleteConcept(node.id)),
     toast,
     setToast,
   }

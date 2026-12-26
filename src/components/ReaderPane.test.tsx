@@ -53,6 +53,7 @@ let calls: Array<string> = []
 let listReady = Promise.resolve()
 let listFails = false
 let creationFails = false
+let bindFails = false
 
 globalThis.fetch = async (input) => {
   const path = decodeURIComponent(String(input))
@@ -122,6 +123,7 @@ function Phone({ initial }: { initial: Partial<Shown> }) {
     },
     setConcepts: async (source: Source, nodeIds: Array<string>) => {
       calls.push(`bind ${nodeIds.join()}`)
+      if (bindFails) { return }
       store(source.title, nodeIds)
     },
     newConcept: async (source: Source, domainId?: string | null) => {
@@ -232,6 +234,7 @@ beforeEach(() => {
   listReady = Promise.resolve()
   listFails = false
   creationFails = false
+  bindFails = false
   localStorage.clear()
   const container = document.querySelector('#root')
   assert.ok(container)
@@ -388,6 +391,19 @@ void test('taking off a concept made in the open field deletes it; the article s
   assert.deepEqual(calls, ['save Curl', 'create Rotation in em', 'bind new Rotation', 'delete new Rotation'])
   assert.equal(row('Rotation')(), undefined)
   assert.deepEqual(stored.map((s) => s.nodeIds), [[]])
+})
+
+void test('when binding a new concept fails, tapping it again binds it and does not delete it', async () => {
+  bindFails = true
+  await openField()
+  await type('Rotation')
+  await click(row('New “Rotation”'))
+  assert.ok(!rows().includes('✓ Rotation'))
+  bindFails = false
+  await nextTap()
+  await click(row('Rotation'))
+  assert.deepEqual(calls, ['save Curl', 'create Rotation in em', 'bind new Rotation', 'bind new Rotation'])
+  assert.ok(rows().includes('✓ Rotation'))
 })
 
 void test('once the field was closed, taking off a concept keeps it', async () => {

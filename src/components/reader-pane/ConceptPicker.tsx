@@ -59,9 +59,10 @@ export function ConceptPicker({ field, save, domains, activeDomainId, scrollRef,
   }
 
   function toggle(node: GraphNode) {
-    if (typed && !boundIds.includes(node.id)) { pin(node.id) }
+    const bound = boundIds.includes(node.id)
+    if (typed && !bound) { pin(node.id) }
     setQuery('')
-    void (madeIds.includes(node.id) ? catalog.deleteConcept(node.id) : save.toggleConcept(node))
+    void (bound && madeIds.includes(node.id) ? save.deleteConcept(node) : save.toggleConcept(node))
   }
 
   async function makeConcept(term: string) {
