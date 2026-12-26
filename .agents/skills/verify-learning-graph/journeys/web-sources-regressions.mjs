@@ -196,7 +196,7 @@ try {
   await page.waitForTimeout(400)
   expect(param('verified') !== nB.id, `the URL has no verified=${nB.id} (got ${page.url()})`)
   expect(param('src') === w1, `the reader still shows ${ARTICLE_TITLE}`)
-  await articleOption(page, 'Show verified sections 1 cited by your correct notes$')
+  await articleOption(page, 'Show verified sections 1 cited by your substantiated notes$')
   await s.capture('unverified-row-keeps-verified')
   await page.keyboard.press('Escape')
 

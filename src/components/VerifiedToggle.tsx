@@ -18,8 +18,8 @@ export function VerifiedToggle({ verified, phone, className }: { verified: Verif
       onClick={verified.toggle}
       title={
         verified.on
-          ? 'Hide the sections your correct notes cite'
-          : `Show the sections your correct notes cite${verified.scoped ? ' (one concept)' : ''}`
+          ? 'Hide the sections your substantiated notes cite'
+          : `Show the sections your substantiated notes cite${verified.scoped ? ' (one concept)' : ''}`
       }
       className={cn(
         'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium',

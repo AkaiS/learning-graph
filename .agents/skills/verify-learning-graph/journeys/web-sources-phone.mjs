@@ -56,7 +56,7 @@ try {
   step('open Notes on this page and link the Note to two concepts in the Link concepts sheet')
   await page.getByRole('button', { name: /Notes on this page/ }).tap()
   await page.getByText(NOTE).waitFor()
-  await page.getByText('Correct').first().waitFor()
+  await page.getByText('Substantiated', { exact: true }).first().waitFor()
   expect(judge.calls === 1, `the judge stub answered once (got ${judge.calls})`)
   await s.capture('notes-sheet')
   await page.getByPlaceholder('Link concepts…').tap()

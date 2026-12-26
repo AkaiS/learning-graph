@@ -2,7 +2,7 @@ import { ArrowLeftIcon, ChevronRightIcon, LoaderIcon, TargetIcon } from 'lucide-
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { Challenge, ChallengeMode, Mastery, MasteryStage, Practice, PracticeItem, PracticeKind, PracticeTargetKind } from '@/api'
-import { PassageQuote, VERDICTS } from '@/components/Judgment'
+import { PassageQuote, VERDICT_CLASS } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
 import type { ChallengeRef } from '@/lib/router'
 import { cn, isSubmitEnter } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
+import { ANSWER_LABEL } from '../../shared/verdictLabels'
 
 export const STAGE_LABEL: Record<MasteryStage, string> = {
   untested: 'Untested',
@@ -331,8 +332,8 @@ function ChallengeView({
               >
                 {result.passed ? 'Passed' : 'Not yet'}
               </span>
-              <span className={cn('rounded px-1.5 py-0.5', VERDICTS[result.verdict].className)}>
-                {VERDICTS[result.verdict].label}
+              <span className={cn('rounded px-1.5 py-0.5', VERDICT_CLASS[result.verdict])}>
+                {ANSWER_LABEL[result.verdict]}
               </span>
               {result.usedBannedWords.length > 0 && (
                 <span className="text-destructive">Used: {result.usedBannedWords.join(', ')}</span>

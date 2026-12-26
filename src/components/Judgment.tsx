@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { MathText } from '@/components/MathText'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../shared/errorMessage'
+import { JUDGMENT_LABEL } from '../../shared/verdictLabels'
 
 export interface PassageTarget {
   articleTitle: string
@@ -13,14 +14,12 @@ export interface PassageTarget {
   webSourceId?: string
 }
 
-export const VERDICTS: Record<Verdict, { label: string; className: string }> = {
-  correct: { label: 'Correct', className: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200' },
-  partially_correct: {
-    label: 'Partially correct',
-    className: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
-  },
-  incorrect: { label: 'Incorrect', className: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200' },
-  not_addressed: { label: 'Source doesn’t cover this', className: 'bg-muted text-muted-foreground' },
+/** The colours of a verdict. The words are JUDGMENT_LABEL for a Note Judgment and ANSWER_LABEL for a Challenge answer. */
+export const VERDICT_CLASS: Record<Verdict, string> = {
+  correct: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200',
+  partially_correct: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  incorrect: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
+  not_addressed: 'bg-muted text-muted-foreground',
 }
 
 export function JudgmentView({
@@ -32,12 +31,13 @@ export function JudgmentView({
   currentClaim: string
   onOpenPassage: (target: PassageTarget) => void
 }) {
-  const v = VERDICTS[judgment.verdict]
   const stale = judgment.claim !== currentClaim
   return (
     <div className="mt-2 space-y-1.5">
       <div className="flex items-center gap-2 text-xs">
-        <span className={cn('rounded px-1.5 py-0.5 font-medium', v.className)}>{v.label}</span>
+        <span className={cn('rounded px-1.5 py-0.5 font-medium', VERDICT_CLASS[judgment.verdict])}>
+          {JUDGMENT_LABEL[judgment.verdict]}
+        </span>
         {stale && <span className="text-muted-foreground">Checked an earlier version of this text</span>}
       </div>
       {judgment.sourcePassages.map((p, i) => (
