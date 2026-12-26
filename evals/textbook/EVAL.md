@@ -186,4 +186,77 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 
 ## Pilot
 
-Not run yet.
+12 Notes, 3 of each kind (v3, v5, v6, p2, p7, p12, w2, w3, w7, n1, n4, n8), both variants, both section settings: 48 live judgments, 0 errors, $4.52. The judgments add up to 320 s. They ran in six processes at once and finished in 92 s. The judgments were made at commit `62f085e` on `t1-v1`, and scored at `d653a95` on `t1-v2`. The two commits differ only in marks. Ledger label: `pilot-12-notes`.
+
+A pilot of 3 Notes per kind shows that the harness works. It does not settle the hypotheses.
+
+1. **Verdicts:** `app` was right on 24 of 24 judgments and `plain-search` on 23 of 24. The one miss is w3 with no section: `plain-search` said `incorrect`, the expected verdict is `partially_correct`, and the marks already record that `incorrect` is defensible.
+2. **Passages:** each variant cited at least one marked passage on 9 of 9 Notes in both settings. The difference in marked passages found is inconclusive.
+3. **Time:** no clear difference between the variants. The median is 5 to 8 s. Tool calls and the app's own search take at most 0.12 s of one judgment, and the rest is model time. Building the word index for the whole book takes 0.14 s.
+4. **Cost:** `plain-search` cost less than `app` on the same Notes, by $0.094 ± 0.012 with no section and $0.050 ± 0.012 with one. This contradicts hypothesis 3. The likely reason is how much text the model gets: with no section, one `app` judgment showed the model 73 blocks on average, and one `plain-search` judgment showed it 16.
+5. **Hypothesis 2 has one sign for it:** with no section, the first call of `app` answered `not_addressed` on 2 of 3 `paraphrase` Notes (p2 and p7), and the second pass then found the passages. With a section, the first call answered all 3.
+
+| Section | Variant | Kind | n | Verdict right | Flagged wrong | Marks found per Note | Marks found | Of those that state it | Any mark found | Marks shown | Cited right | Cited, unmarked | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | app | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.33 | 0.31 (5/16) | 0.45 (5/11) | 1.00 (3/3) | 0.81 (13/16) | 1.00 (6/6) | 0 | 0 |
+| none | app | paraphrase | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.33 | 0.29 (4/14) | 0.67 (4/6) | 1.00 (3/3) | 0.50 (7/14) | 1.00 (6/6) | 0 | 0 |
+| none | app | wrong | 3 | 1.00 (3/3) | 1.00 (3/3) | 0.43 | 0.38 (6/16) | 0.33 (3/9) | 1.00 (3/3) | 0.56 (9/16) | 1.00 (8/8) | 0 | 0 |
+| none | app | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 |
+| none | app | all | 12 | 1.00 (12/12) | 0.25 (3/12) | 0.37 | 0.33 (15/46) | 0.46 (12/26) | 1.00 (9/9) | 0.63 (29/46) | 1.00 (20/20) | 0 | 0 |
+| none | plain-search | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.29 | 0.25 (4/16) | 0.36 (4/11) | 1.00 (3/3) | 0.44 (7/16) | 1.00 (5/5) | 0 | 0 |
+| none | plain-search | paraphrase | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.39 | 0.36 (5/14) | 0.50 (3/6) | 1.00 (3/3) | 0.50 (7/14) | 0.86 (6/7) | 0 | 0 |
+| none | plain-search | wrong | 3 | 0.67 (2/3) | 1.00 (3/3) | 0.32 | 0.25 (4/16) | 0.44 (4/9) | 1.00 (3/3) | 0.44 (7/16) | 1.00 (6/6) | 0 | 0 |
+| none | plain-search | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 |
+| none | plain-search | all | 12 | 0.92 (11/12) | 0.25 (3/12) | 0.33 | 0.28 (13/46) | 0.42 (11/26) | 1.00 (9/9) | 0.46 (21/46) | 0.94 (17/18) | 0 | 0 |
+| given | app | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.33 | 0.31 (5/16) | 0.45 (5/11) | 1.00 (3/3) | 0.56 (9/16) | 1.00 (6/6) | 0 | 0 |
+| given | app | paraphrase | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.44 | 0.43 (6/14) | 0.83 (5/6) | 1.00 (3/3) | 0.64 (9/14) | 0.89 (8/9) | 0 | 0 |
+| given | app | wrong | 3 | 1.00 (3/3) | 1.00 (3/3) | 0.28 | 0.19 (3/16) | 0.33 (3/9) | 1.00 (3/3) | 0.44 (7/16) | 1.00 (5/5) | 0 | 0 |
+| given | app | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 |
+| given | app | all | 12 | 1.00 (12/12) | 0.25 (3/12) | 0.35 | 0.30 (14/46) | 0.50 (13/26) | 1.00 (9/9) | 0.54 (25/46) | 0.95 (19/20) | 0 | 0 |
+| given | plain-search | verbatim | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.29 | 0.25 (4/16) | 0.36 (4/11) | 1.00 (3/3) | 0.50 (8/16) | 1.00 (5/5) | 0 | 0 |
+| given | plain-search | paraphrase | 3 | 1.00 (3/3) | 0.00 (0/3) | 0.39 | 0.36 (5/14) | 0.67 (4/6) | 1.00 (3/3) | 0.57 (8/14) | 1.00 (6/6) | 0 | 0 |
+| given | plain-search | wrong | 3 | 1.00 (3/3) | 1.00 (3/3) | 0.28 | 0.19 (3/16) | 0.33 (3/9) | 1.00 (3/3) | 0.50 (8/16) | 1.00 (4/4) | 0 | 0 |
+| given | plain-search | not_in_book | 3 | 1.00 (3/3) | 0.00 (0/3) | – | – | – | – | – | – | 0 | 0 |
+| given | plain-search | all | 12 | 1.00 (12/12) | 0.25 (3/12) | 0.32 | 0.26 (12/46) | 0.42 (11/26) | 1.00 (9/9) | 0.52 (24/46) | 1.00 (15/15) | 0 | 0 |
+
+| Section | Variant | Kind | n | Total s p50 / p95 | Search s p50 / p95 | Model s p50 / p95 | Avg $ | Total $ | Agent calls | Turns | Tool calls | Tools used |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | app | verbatim | 3 | 5.67 / 5.70 | 0.01 / 0.01 | 5.66 / 5.68 | 0.1005 | 0.302 | 1.00 | 2.00 | 0.00 | none |
+| none | app | paraphrase | 3 | 8.48 / 12.63 | 0.02 / 0.06 | 8.42 / 12.61 | 0.1796 | 0.539 | 1.67 | 4.00 | 0.67 | search 1, read 1 |
+| none | app | wrong | 3 | 5.39 / 7.97 | 0.01 / 0.01 | 5.39 / 7.96 | 0.1247 | 0.374 | 1.00 | 2.00 | 0.00 | none |
+| none | app | not_in_book | 3 | 10.78 / 10.79 | 0.05 / 0.07 | 10.72 / 10.73 | 0.2129 | 0.639 | 2.00 | 6.00 | 2.00 | search 6 |
+| none | app | all | 12 | 5.70 / 12.63 | 0.01 / 0.07 | 5.68 / 12.61 | 0.1544 | 1.853 | 1.42 | 3.50 | 0.67 | search 7, read 1 |
+| none | plain-search | verbatim | 3 | 7.20 / 7.41 | 0.02 / 0.03 | 7.17 / 7.39 | 0.0436 | 0.131 | 1.00 | 3.33 | 1.33 | grep 3, read 1 |
+| none | plain-search | paraphrase | 3 | 8.45 / 11.20 | 0.05 / 0.06 | 8.42 / 11.15 | 0.0759 | 0.228 | 1.00 | 5.67 | 3.67 | grep 9, read 2 |
+| none | plain-search | wrong | 3 | 7.51 / 7.66 | 0.04 / 0.06 | 7.49 / 7.59 | 0.0581 | 0.174 | 1.00 | 4.67 | 2.67 | grep 7, read 1 |
+| none | plain-search | not_in_book | 3 | 5.80 / 9.72 | 0.04 / 0.06 | 5.76 / 9.66 | 0.0648 | 0.195 | 1.00 | 5.33 | 3.33 | grep 10 |
+| none | plain-search | all | 12 | 7.41 / 11.20 | 0.04 / 0.06 | 7.39 / 11.15 | 0.0606 | 0.727 | 1.00 | 4.75 | 2.75 | grep 29, read 4 |
+| given | app | verbatim | 3 | 5.25 / 5.69 | 0.05 / 0.06 | 5.19 / 5.66 | 0.0805 | 0.241 | 1.00 | 2.00 | 0.00 | none |
+| given | app | paraphrase | 3 | 5.04 / 8.67 | 0.03 / 0.05 | 4.99 / 8.64 | 0.0877 | 0.263 | 1.00 | 2.00 | 0.00 | none |
+| given | app | wrong | 3 | 2.84 / 6.57 | 0.04 / 0.04 | 2.80 / 6.53 | 0.0834 | 0.250 | 1.00 | 2.00 | 0.00 | none |
+| given | app | not_in_book | 3 | 9.71 / 10.02 | 0.09 / 0.12 | 9.64 / 9.90 | 0.1725 | 0.518 | 2.00 | 6.00 | 2.00 | search 6 |
+| given | app | all | 12 | 5.25 / 10.02 | 0.04 / 0.12 | 5.19 / 9.90 | 0.1060 | 1.272 | 1.25 | 3.00 | 0.50 | search 6 |
+| given | plain-search | verbatim | 3 | 8.03 / 8.71 | 0.03 / 0.04 | 8.00 / 8.68 | 0.0663 | 0.199 | 1.00 | 4.00 | 2.00 | read 4, grep 2 |
+| given | plain-search | paraphrase | 3 | 5.57 / 6.68 | 0.02 / 0.03 | 5.55 / 6.65 | 0.0475 | 0.143 | 1.00 | 3.33 | 1.33 | read 3, grep 1 |
+| given | plain-search | wrong | 3 | 3.91 / 4.98 | 0.02 / 0.03 | 3.89 / 4.95 | 0.0450 | 0.135 | 1.00 | 3.33 | 1.33 | read 2, grep 2 |
+| given | plain-search | not_in_book | 3 | 6.57 / 6.81 | 0.04 / 0.04 | 6.54 / 6.77 | 0.0637 | 0.191 | 1.00 | 5.00 | 3.00 | grep 7, read 2 |
+| given | plain-search | all | 12 | 6.17 / 8.71 | 0.03 / 0.04 | 6.13 / 8.68 | 0.0556 | 0.668 | 1.00 | 3.92 | 1.92 | read 11, grep 12 |
+
+| Paired difference | Metric | n | Δ ± SE | Outside 2 SE |
+| --- | --- | --- | --- | --- |
+| plain-search − app, section none | verdict right | 12 | -0.083 ± 0.083 | no, inconclusive |
+| plain-search − app, section none | share of marked passages found | 9 | -0.034 ± 0.038 | no, inconclusive |
+| plain-search − app, section none | total s | 12 | 0.458 ± 0.830 | no, inconclusive |
+| plain-search − app, section none | cost $ | 12 | -0.094 ± 0.012 | yes |
+| plain-search − app, section given | verdict right | 12 | 0.000 ± 0.000 | no, inconclusive |
+| plain-search − app, section given | share of marked passages found | 9 | -0.032 ± 0.022 | no, inconclusive |
+| plain-search − app, section given | total s | 12 | -0.085 ± 0.743 | no, inconclusive |
+| plain-search − app, section given | cost $ | 12 | -0.050 ± 0.012 | yes |
+| section given − none, app | verdict right | 12 | 0.000 ± 0.000 | no, inconclusive |
+| section given − none, app | share of marked passages found | 9 | -0.013 ± 0.047 | no, inconclusive |
+| section given − none, app | total s | 12 | -1.137 ± 0.775 | no, inconclusive |
+| section given − none, app | cost $ | 12 | -0.048 ± 0.011 | yes |
+| section given − none, plain-search | verdict right | 12 | 0.083 ± 0.083 | no, inconclusive |
+| section given − none, plain-search | share of marked passages found | 9 | -0.011 ± 0.030 | no, inconclusive |
+| section given − none, plain-search | total s | 12 | -1.679 ± 0.722 | yes |
+| section given − none, plain-search | cost $ | 12 | -0.005 ± 0.008 | no, inconclusive |
