@@ -73,7 +73,7 @@ An append-only statement the learner writes while reading to capture what they u
 _Avoid_: Explanation, answer, entry, comment
 
 **Synthesis**:
-A statement the learner writes that links two or more things they understand and says how they relate: several Concept Nodes, or what several Sources say about one Concept Node. It comes from the learner's own understanding, so it does not have to cite a Source. A defined Concept Edge is a Synthesis of two Concept Nodes; the other forms are planned.
+A statement the learner writes that links two or more things they understand and says how they relate: several Concept Nodes, or what several Sources say about one Concept Node. It comes from the learner's own understanding, so it does not have to cite a Source. A defined Concept Edge is a Synthesis of two Concept Nodes; the other forms are planned. The check of a Concept Edge reads every Bound Source of its two Concept Nodes and the edge's evidence article: whether the Sources support the facts it rests on, and whether its link follows from those facts.
 _Avoid_: Summary, note, explanation, connection
 
 **Web Source**:

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthesis review</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --ink:#1d2329; --soft:#5b6570; --line:#dde1e6; --bg:#f4f5f7; --card:#fff; --accent:#1f5fbf; --ok:#1b7f4b; --okbg:#e5f5ec; --chg:#a8501a; --chgbg:#fdeee3; --doubtbg:#fff6d6; --bad:#b3261e }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; height:100vh; display:grid; grid-template:auto minmax(0,1fr) / 270px minmax(400px,1fr) minmax(0,1fr); font:14px/1.45 system-ui,sans-serif; color:var(--ink); background:var(--bg) }
+button,input,textarea,select { font:inherit; color:inherit }
+button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 10px; cursor:pointer }
+button:hover { border-color:#9aa4af } button:disabled { opacity:.4; cursor:default }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+kbd { font:11px ui-monospace,monospace; border:1px solid var(--line); border-radius:3px; padding:0 4px; background:#fff; color:var(--soft) }
+header { grid-column:1/-1; display:flex; gap:12px; align-items:center; padding:8px 14px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap }
+header h1 { font-size:15px; margin:0 } header .grow { flex:1 } header a { color:var(--accent) }
+#save { color:var(--soft) } #save.bad { color:#fff; background:var(--bad); border-radius:6px; padding:3px 8px; font-weight:600 }
+nav { border-right:1px solid var(--line); background:var(--card); overflow:auto }
+nav h2 { font-size:12px; margin:0; padding:9px 10px 4px; color:var(--soft) }
+nav button { display:flex; gap:7px; width:100%; border:0; border-bottom:1px solid var(--line); border-radius:0; text-align:left; padding:7px 10px; font-size:13px }
+nav button[aria-current=true] { background:#e8f0fc } nav .t { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.st.done { color:var(--ok) } .st.change { color:var(--chg) }
+main { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line) }
+#item { overflow:auto; padding:14px; flex:1 } #item h2 { font-size:19px; line-height:1.35; margin:6px 0 10px } #item h3 { font-size:14px; margin:18px 0 6px }
+.tag { display:inline-block; font-size:12px; border-radius:4px; padding:1px 7px; margin-right:6px; background:#eceff3; color:var(--soft) }
+.tag.supports { background:var(--okbg); color:var(--ok) } .tag.contradicts { background:#fde4e2; color:#9c1f17 } .tag.flag { background:var(--bad); color:#fff }
+.box { border-radius:8px; padding:9px 11px; margin:10px 0; border:1px solid var(--line); background:var(--card) } .box.doubt { background:var(--doubtbg); border-color:#ecd98d } .box p { margin:4px 0 0 }
+.row { display:flex; gap:6px; flex-wrap:wrap; align-items:center }
+.p { border:1px solid var(--line); border-radius:8px; background:var(--card); margin:6px 0; overflow:hidden } .p.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.p > button { display:block; width:100%; border:0; border-radius:0; text-align:left; padding:8px 10px } .p .near { color:#68727d } .p .w { color:var(--soft); font-size:12.5px; margin-top:3px }
+.p details { padding:0 10px 8px; font-size:12.5px } summary { cursor:pointer; color:var(--accent) } .p .body { border-left:3px solid var(--line); padding-left:8px; margin-top:4px; overflow-wrap:anywhere }
+.p .more { padding:0 10px 9px; display:grid; gap:6px } button.on { background:var(--accent); border-color:var(--accent); color:#fff } button.wrong.on { background:var(--bad); border-color:var(--bad) }
+mark { background:#ffe2ae; color:inherit } .none { color:var(--soft) }
+#decide { border-top:1px solid var(--line); background:var(--card); padding:10px 14px; max-height:55%; overflow:auto }
+.big { padding:8px 14px; font-weight:600 } #approve.on { background:var(--ok); border-color:var(--ok) } #change.on { background:var(--chg); border-color:var(--chg) }
+textarea { width:100%; border:1px solid var(--line); border-radius:6px; padding:6px 8px; resize:vertical; background:#fff; margin-top:8px }
+fieldset { border:0; margin:8px 0; padding:0 } fieldset label { display:block; padding:1px 0 }
+.verdicts { display:grid; grid-template-columns:1fr 1fr; gap:6px } .verdicts button { text-align:left; padding:7px 10px } .verdicts small { display:block; opacity:.8 }
+#source { display:flex; flex-direction:column; min-height:0; min-width:0; background:var(--card) }
+.bar { display:flex; gap:8px; align-items:center; padding:7px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap } .bar select { max-width:100%; flex:1 1 220px; padding:4px } .bar form { display:flex; gap:6px; flex:1 1 220px } #q { flex:1; min-width:100px; padding:4px 8px; border:1px solid var(--line); border-radius:6px }
+#text { overflow:auto; padding:8px 14px; flex:1 } #text h4 { margin:16px 0 4px; font-size:13px; color:var(--soft) } #text p { margin:0 0 8px; padding:3px 9px; border-left:3px solid transparent; overflow-wrap:anywhere } #text p.here { border-color:#ffb84d; background:#fffbea }
+.hit { display:block; width:100%; text-align:left; margin:4px 0 }
+@media (max-width:1100px) { body { grid-template-columns:minmax(330px,1fr) minmax(0,1fr) } nav { display:none } }
+@media (max-width:760px) { body { height:auto; display:block } #source { height:80vh } #decide { position:sticky; bottom:0 } }
+</style>
+<header>
+  <h1 id="title"></h1>
+  <button id="prev">← Previous <kbd>←</kbd></button><button id="next">Next → <kbd>→</kbd></button>
+  <span class="none"><kbd>J</kbd> <kbd>K</kbd> passages</span><span id="progress"></span><span class="grow"></span><span id="save" role="status"></span><a id="other"></a>
+</header>
+<nav aria-label="Statements" id="list"></nav>
+<main><div id="item"></div><div id="decide"></div></main>
+<section id="source" aria-label="The Sources">
+  <div class="bar"><select id="pick" aria-label="Source"></select><form id="search"><input id="q" type="search" placeholder="Search all of its Sources" aria-label="Search all of its Sources"><button>Search <kbd>/</kbd></button></form></div>
+  <div id="text" tabindex="0" aria-label="Source text"></div>
+</section>
+<script type="module">
+const $ = (id) => document.getElementById(id)
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k.startsWith('on') || k in e) e[k] = v; else e.setAttribute(k, v) } e.append(...kids.flat(9).filter((x) => x !== null && x !== undefined && x !== false && x !== '')); return e }
+/** Short math reads better without its TeX marks. */
+function plainMath(text) { return text.replace(/\\\(([^\\]{1,20})\\\)/g, '$1') }
+const blind = location.pathname === '/judge', page = blind ? 'judge' : 'set'
+const [data, sources] = await Promise.all([`/${page}.json`, '/sources.json'].map((u) => fetch(u).then((r) => r.json())))
+const { labels, answers, finished } = data
+const store = `unsent ${data.datasetSha} ${page}`
+const unsent = blind && finished ? {} : JSON.parse(localStorage.getItem(store) ?? '{}')
+const keep = () => localStorage.setItem(store, JSON.stringify(unsent))
+Object.assign(answers, unsent)
+let sending = false, timer
+for (const c of data.cases) for (const p of passagesOf(c)) for (const x of p.p.pieces) x.text = plainMath(x.text)
+for (const s of Object.values(sources)) for (const p of s.paragraphs) p.text = plainMath(p.text)
+const VERDICT = { correct: 'the Sources support all of it, with its reason', partially_correct: 'the Sources support only a part of it', incorrect: 'a Source says something that counters it', not_addressed: 'the Sources say nothing about it' }
+const LINK = { follows: 'It follows from the facts.', needs_step: 'It needs a step that the Sources do not give.', overstated: 'It claims more than the Sources do.', contradicted: 'A Source counters it.' }
+const FACT = { supported: 'The Sources support it.', contradicted: 'A Source contradicts it.', disputed: 'The Sources disagree.', missing: 'The Sources do not say it.' }
+const VARIANT = { champion: 'The app today', 'all-sources': 'Every Source, Note prompt', 'one-call': 'Every Source, facts then link', 'two-call': 'The same in two calls' }
+const idOf = (c) => (blind ? c.n : c.id), lower = (s) => s[0].toLowerCase() + s.slice(1)
+const groups = blind ? [['Ten statements', data.cases]] : [
+  ['Start with these: the agent doubts them', data.cases.filter((c) => c.doubt)],
+  ['The other statements', data.cases.filter((c) => !c.doubt && !c.locked)],
+  ['Closed until the ten statements are judged', data.cases.filter((c) => c.locked)],
+].filter(([, own]) => own.length > 0)
+const cases = groups.flatMap(([, own]) => own)
+const blank = () => (blind ? { verdict: null, comment: '' } : { status: null, verdict: null, comment: '', passages: {} })
+const ans = (c) => (answers[idOf(c)] ??= blank())
+const done = (c) => (blind ? !!answers[c.n]?.verdict : !!answers[c.id]?.status)
+let cur = cases.find((c) => idOf(c) === decodeURIComponent(location.hash.slice(1))) ?? cases.find((c) => !done(c)) ?? cases[0]
+let sel = 0
+const opened = new Set()
+
+// Saving: an answer stays in this browser until the server confirms it, so a reload or a stopped server loses nothing.
+function touch(c, wait = 0) { unsent[idOf(c)] = ans(c); keep(); $('save').textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(flush, wait) }
+async function flush() {
+  if (sending) return
+  sending = true
+  for (let id; (id = Object.keys(unsent)[0]);) {
+    const body = JSON.stringify(unsent[id])
+    try {
+      const r = await fetch(`/answers/${page}/${id}`, { method: 'PUT', keepalive: true, headers: { 'content-type': 'application/json' }, body })
+      if (!r.ok) throw new Error((await r.json()).error)
+      if (JSON.stringify(unsent[id]) === body) { delete unsent[id]; keep() }
+      $('save').className = ''; $('save').textContent = Object.keys(unsent).length ? 'Saving…' : 'All answers saved'
+    } catch (e) { $('save').className = 'bad'; $('save').textContent = `Not saved (${e.message}). Trying again…`; timer = setTimeout(flush, 2000); break }
+  }
+  sending = false
+}
+
+/** Every passage of the statement, in page order, and whether its group is closed. */
+function groupsOf(c) { return c.locked ? [] : blind ? [{ open: c.open, closed: c.closed }] : c.parts }
+function passagesOf(c) { return groupsOf(c).flatMap((g, i) => [...g.open.map((p) => ({ p, part: i })), ...g.closed.map((p) => ({ p, part: i, closed: true }))]) }
+const closedKey = (part) => `${idOf(cur)} ${part}`
+
+function drawList() {
+  $('list').replaceChildren(...groups.flatMap(([title, own]) => [h('h2', {}, `${title} (${own.length})`), ...own.map((c) => {
+    const st = blind ? (done(c) ? 'done' : '') : { approved: 'done', change: 'change' }[answers[c.id]?.status] ?? ''
+    return h('button', { onclick: () => open(c), 'aria-current': String(c === cur) }, h('span', { className: `st ${st}` }, { done: '✓', change: '✎' }[st] ?? '○'), h('span', { className: 't' }, blind && h('b', {}, `${c.n}. `), c.statement))
+  })]))
+  const count = cases.filter(done).length
+  $('progress').textContent = `Statement ${cases.indexOf(cur) + 1} of ${cases.length}. ${count} ${blind ? 'judged' : 'reviewed'}.`
+  $('prev').disabled = cur === cases[0]; $('next').disabled = cur === cases.at(-1)
+}
+
+const whole = (p) => sources[p.document].paragraphs.find((x) => x.id === p.paragraph).text
+function card({ p }, i) {
+  const f = !blind && answers[cur.id]?.passages[flagKey(i)], text = whole(p), short = p.pieces.map((x) => x.text).join('')
+  const e = h('div', { className: `p ${i === sel ? 'sel' : ''}` }, h('button', { onclick: () => pick(i), 'aria-current': String(i === sel) },
+    (p.stance || f) && h('div', {}, p.stance && h('span', { className: `tag ${p.stance}` }, p.stance), f && h('span', { className: 'tag flag' }, 'flagged as wrong')),
+    h('div', {}, p.pieces.map((x) => (x.as === 'quote' && !blind ? h('mark', {}, x.text) : h('span', { className: x.as === 'near' ? 'near' : '' }, x.text)))),
+    h('div', { className: 'w' }, `${sources[p.document].title} (${sources[p.document].kind}), ${p.section}`)))
+  if (text.length > short.length + 5) e.append(h('details', {}, h('summary', {}, 'The whole paragraph'), h('div', { className: 'body' }, text)))
+  if (i === sel && !blind) {
+    const flag = () => { const s = ans(cur).passages, k = flagKey(i); if (s[k]) delete s[k]; else s[k] = { comment: '' }; touch(cur); drawItem() }
+    e.append(h('div', { className: 'more' }, h('div', {}, h('button', { id: 'flag', className: `wrong ${f ? 'on' : ''}`, 'aria-pressed': String(!!f), onclick: flag }, f ? 'Flagged. Undo ' : 'This passage is wrong ', h('kbd', {}, 'F'))),
+      f && h('textarea', { rows: 2, placeholder: 'What is wrong with it? (optional)', 'aria-label': 'Comment on this passage', value: f.comment, oninput: (ev) => { ans(cur).passages[flagKey(i)].comment = ev.target.value; touch(cur, 400) } })))
+  }
+  return e
+}
+/** One paragraph can settle two facts, so a flag names the fact too. */
+const flagKey = (i) => { const { p, part } = passagesOf(cur)[i]; return `${cur.parts[part].title || 'link'} | ${p.key}` }
+
+function cards(part) {
+  const own = passagesOf(cur).flatMap((x, i) => (x.part === part ? [[x, i]] : [])), closed = own.filter(([x]) => x.closed), key = closedKey(part)
+  return [own.filter(([x]) => !x.closed).map(([x, i]) => card(x, i)),
+    closed.length > 0 && h('details', { open: opened.has(key), ontoggle: (e) => { if (e.target.open) opened.add(key); else opened.delete(key) } }, h('summary', {}, `${closed.length} more ${closed.length === 1 ? 'passage' : 'passages'}`), closed.map(([x, i]) => card(x, i)))]
+}
+
+function judgeBox(c) {
+  if (!finished) return null
+  if (c.judged.length === 0) return null
+  return h('details', { className: 'box' }, h('summary', {}, `What the judge answered in the pilot (${c.judged.length})`), c.judged.map((r) => h('p', {}, h('b', {}, `${VARIANT[r.variant]}${r.repeat > 1 ? `, run ${r.repeat}` : ''}: `), r.error ?? labels[r.verdict], r.link?.step ? `. ${r.link.step}` : '')))
+}
+
+function drawItem() {
+  const c = cur, top = $('item').scrollTop, head = [h('div', {}, h('span', { className: 'tag' }, `${c.a} → ${c.b}`), !blind && !c.locked && h('span', { className: 'tag' }, c.id)), h('h2', {}, c.statement)]
+  let body
+  if (c.locked) body = [h('div', { className: 'box' }, h('b', {}, c.blind ? 'This is one of the ten statements to judge first.' : 'This is close to one of the ten statements to judge first.'), h('p', {}, 'Its expected verdict and passages open after you finish them. ', h('a', { href: '/judge' }, 'Open the ten statements')))]
+  else if (blind) body = [h('h3', {}, 'What its Sources say'), h('p', { className: 'none' }, 'An agent picked these passages. They can miss something. The full Sources are on the right, with a search.'), cards(0)]
+  else body = [
+    h('div', {}, 'Expected verdict: ', h('b', {}, labels[c.expected]), ` (${VERDICT[c.expected]})`), h('div', {}, 'The link between the facts: ', LINK[c.link], c.step ? ` ${c.step}` : ''),
+    c.own && h('div', { className: 'box' }, h('b', {}, 'You judged it: '), labels[c.own.verdict], c.own.comment && h('p', {}, c.own.comment)),
+    c.doubt && h('div', { className: 'box doubt' }, h('b', {}, 'Why the agent doubts it'), h('p', {}, c.doubt)),
+    c.openRule && h('div', { className: 'box' }, h('b', {}, 'This verdict depends on a rule that is still open.'), h('p', {}, `The Sources support one fact here and contradict another. The suite calls that “${labels.incorrect}”. The other choice is “${labels.partially_correct}”.`)),
+    c.parts.map((part, i) => [h('h3', {}, part.status ? `Fact ${i + 1}: ${part.title}` : 'Passages about the link'), part.status && h('div', { className: 'none' }, FACT[part.status]), cards(i)]),
+    c.absence && h('div', { className: 'box' }, h('b', {}, 'How the agent checked that the Sources do not say it'), h('p', {}, c.absence)),
+    c.pair && h('p', { className: 'none' }, `Made from “${data.cases.find((x) => x.id === c.pair.of).statement}” Changed: ${c.pair.change}.`), judgeBox(c)]
+  $('item').replaceChildren(...head, ...body.flat(9).filter(Boolean)); $('item').scrollTop = top
+}
+
+function setVerdict(v) { if (finished) return; const a = ans(cur); a.verdict = a.verdict === v ? null : v; touch(cur); drawList(); drawDecide() }
+function setStatus(s) { if (blind || cur.locked) return; const a = ans(cur); a.status = a.status === s ? null : s; if (a.status !== 'change') a.verdict = null; touch(cur); drawList(); drawDecide(); if (a.status === 'change') $('comment').focus() }
+async function finish() {
+  await flush()
+  if (Object.keys(unsent).length) return
+  const r = await fetch('/answers/judge/finish', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (r.ok) location.href = '/set'; else { $('save').className = 'bad'; $('save').textContent = (await r.json()).error }
+}
+function drawDecide() {
+  const c = cur, a = answers[idOf(c)] ?? blank()
+  $('decide').hidden = !!c.locked
+  if (c.locked) return
+  const comment = (placeholder) => h('textarea', { id: 'comment', rows: 2, placeholder, disabled: blind && finished, 'aria-label': 'Comment on this statement', value: a.comment, oninput: (e) => { ans(c).comment = e.target.value; touch(c, 400) } })
+  if (blind) {
+    const left = cases.filter((x) => !done(x)).length
+    $('decide').replaceChildren(h('div', { className: 'verdicts' }, Object.entries(VERDICT).map(([v, plain], i) => h('button', { className: a.verdict === v ? 'on' : '', disabled: finished, 'aria-pressed': String(a.verdict === v), onclick: () => setVerdict(v) }, h('b', {}, labels[v]), ' ', h('kbd', {}, String(i + 1)), h('small', {}, plain)))),
+      comment('If a step is missing or wrong, which one? (optional)'),
+      h('div', { className: 'row', style: 'margin-top:8px' }, h('button', { className: 'big', disabled: finished || left > 0, onclick: finish }, 'Finish and show the expected verdicts'), h('span', { className: 'none' }, finished ? 'Finished. These answers are fixed now.' : left > 0 ? `${left} left to judge.` : 'You cannot change these answers after this.')))
+    return
+  }
+  const radio = (value, label) => h('label', {}, h('input', { type: 'radio', name: 'verdict', checked: a.verdict === value, onchange: () => { ans(c).verdict = value; touch(c) } }), ' ', label)
+  $('decide').replaceChildren(h('div', { className: 'row' }, h('button', { id: 'approve', className: `big ${a.status === 'approved' ? 'on' : ''}`, 'aria-pressed': String(a.status === 'approved'), onclick: () => setStatus('approved') }, a.status === 'approved' ? '✓ Approved ' : 'Approve ', h('kbd', {}, 'A')),
+    h('button', { id: 'change', className: `big ${a.status === 'change' ? 'on' : ''}`, 'aria-pressed': String(a.status === 'change'), onclick: () => setStatus('change') }, a.status === 'change' ? '✎ Change asked ' : 'Ask for a change ', h('kbd', {}, 'C'))),
+  a.status === 'change' ? h('fieldset', {}, h('legend', {}, h('b', {}, 'The right verdict is')), radio(null, `As it is now (${lower(labels[c.expected])})`), Object.entries(VERDICT).filter(([k]) => k !== c.expected).map(([k, plain]) => radio(k, `${labels[k]}: ${plain}`))) : '',
+  comment(a.status === 'change' ? 'What should change?' : 'Comment (optional)'))
+}
+
+// The Sources.
+function showSource(id, paragraph) {
+  const s = sources[id]; $('pick').value = id
+  let section = null
+  $('text').replaceChildren(h('p', { className: 'none' }, s.license), ...s.paragraphs.flatMap((p) => { const head = p.section !== section && h('h4', {}, p.section); section = p.section; return [head, h('p', { className: p.id === paragraph ? 'here' : '' }, p.text)] }).filter(Boolean))
+  const here = $('text').querySelector('.here'); $('text').scrollTop = here ? here.offsetTop - $('text').offsetTop - 80 : 0
+}
+function pick(i) { sel = i; drawItem(); const x = passagesOf(cur)[i]; if (x) showSource(x.p.document, x.p.paragraph); else showSource(cur.sources[0]) }
+$('pick').onchange = (e) => showSource(e.target.value)
+$('search').onsubmit = (e) => {
+  e.preventDefault()
+  const words = $('q').value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return
+  const hits = cur.sources.flatMap((d) => sources[d].paragraphs.filter((p) => words.every((w) => p.text.toLowerCase().includes(w))).map((p) => [d, p]))
+  $('text').replaceChildren(h('p', {}, `${hits.length} ${hits.length === 1 ? 'paragraph has' : 'paragraphs have'} ${words.length > 1 ? 'all of these words' : 'this word'}. ${hits.length > 100 ? 'These are the first 100. ' : ''}Click one to open it.`), ...hits.slice(0, 100).map(([d, p]) => { const at = Math.max(0, p.text.toLowerCase().indexOf(words[0]) - 90); return h('button', { className: 'hit', onclick: () => showSource(d, p.id) }, h('div', { className: 'none' }, `${sources[d].title}, ${p.section}`), `${at > 0 ? '…' : ''}${p.text.slice(at, at + 280)}${p.text.length > at + 280 ? '…' : ''}`) }))
+  $('text').scrollTop = 0
+}
+
+function open(c) {
+  if (!c) return
+  cur = c; history.replaceState(null, '', `#${idOf(c)}`); $('q').value = ''
+  $('pick').replaceChildren(...c.sources.map((d) => h('option', { value: d }, `${sources[d].title} (${sources[d].kind})`)))
+  drawList(); drawDecide(); pick(0); $('item').scrollTop = 0; $('list').querySelector('[aria-current=true]').scrollIntoView({ block: 'nearest' })
+}
+const move = (d) => open(cases[cases.indexOf(cur) + d])
+const step = (d) => { const all = passagesOf(cur); let to = sel + d; while (all[to]?.closed && !opened.has(closedKey(all[to].part))) to += d; if (all[to]) { pick(to); $('item').querySelector('.p.sel')?.scrollIntoView({ block: 'nearest' }) } }
+$('prev').onclick = () => move(-1); $('next').onclick = () => move(1)
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.target.matches('textarea,input:not([type=radio]),select')) { if (e.key === 'Escape') e.target.blur(); return }
+  if (e.target.matches('input[type=radio]') && e.key.startsWith('Arrow')) return
+  const verdict = blind && Object.keys(VERDICT)[Number(e.key) - 1]
+  const act = verdict ? () => setVerdict(verdict) : { ArrowLeft: () => move(-1), ArrowRight: () => move(1), j: () => step(1), k: () => step(-1), a: () => setStatus('approved'), c: () => setStatus('change'), f: () => $('flag')?.click(), '/': () => $('q').focus() }[e.key]
+  if (act) { e.preventDefault(); act() }
+})
+addEventListener('hashchange', () => open(cases.find((c) => idOf(c) === decodeURIComponent(location.hash.slice(1)))))
+$('title').textContent = blind ? 'Judge ten statements' : `Synthesis Golden Set, ${data.version}`
+$('other').href = blind ? '/set' : '/judge'; $('other').textContent = blind ? 'Golden Set' : 'The ten statements'
+$('save').textContent = data.updatedAt ? 'All answers saved' : ''
+open(cur)
+void flush()
+</script>
+</html>

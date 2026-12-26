@@ -37,7 +37,7 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 ## 4. Concept Edge Synthesis & Edge Completeness
 - [x] Triaged
 - **Status:** Idea (next synthesis experiment)
-- **Summary:** Use **Concept Edges** (discovered from Wikipedia or created by the learner, always defined by the learner) as the primary synthesis mechanism across Concept Nodes. Today, edge descriptions only get a truthfulness **Note Judgment**; extract the expected relationship statements between two Concept Nodes so learner-authored **Concept Edge** descriptions can also run an **Understanding Check** for completeness. A Concept Edge covers only two Concept Nodes; [learning-system-path.md](plans/learning-system-path.md) lists the other forms of **Synthesis**.
+- **Summary:** Use **Concept Edges** (discovered from Wikipedia or created by the learner, always defined by the learner) as the primary synthesis mechanism across Concept Nodes. Today, an edge description is checked for the facts it rests on and for its link, against every **Bound Source** of its two Concept Nodes ([EVAL.md](../evals/synthesis/EVAL.md)), but not for completeness; extract the expected relationship statements between two Concept Nodes so learner-authored **Concept Edge** descriptions can also run an **Understanding Check** for completeness. A Concept Edge covers only two Concept Nodes; [learning-system-path.md](plans/learning-system-path.md) lists the other forms of **Synthesis**.
 
 ## 5. Textbook Diagnostic Questions (OpenStax)
 - [x] Triaged
@@ -111,7 +111,8 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 - **Depends on:** Items 10 and 11, which phase 1 partly addresses
 - **Why:** A Concept Node can have many **Bound Sources**, but the pipeline reads only the primary Wikipedia article in `nodes.article_title`. A bound PDF Source, Web Source or second article changes nothing the learner is checked against.
 - **Summary:**
-  - Make Source Claims, Note Judgment, Understanding Check, prerequisites, and Domains/Series read every Bound Source (`server/sourceClaims.ts`, `judge.ts`, `prerequisite.ts`, `domains.ts`, `challenge.ts`, `practice.ts`, `answer.ts`).
+  - Done for the **Synthesis** of a Concept Edge (`server/synthesisSources.ts`). A **Note** stays checked against only the Source it was written on.
+  - Make Source Claims, Understanding Check, prerequisites, and Domains/Series read every Bound Source (`server/sourceClaims.ts`, `judge.ts`, `prerequisite.ts`, `domains.ts`, `challenge.ts`, `practice.ts`, `answer.ts`).
   - Retire `nodes.article_title` and the primary. Until then `server/conceptSources.ts` is the only module that writes the column.
   - Each step that changes what a model reads needs its eval suite run first.
 

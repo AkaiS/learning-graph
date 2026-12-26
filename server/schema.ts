@@ -26,6 +26,8 @@ export type JudgedSource = {
   contentHash?: string
   parseHash?: string
   window?: 'whole' | 'section' | 'tools'
+  /** Why this Source was not read. Set only on a Source that belonged to the check and could not be loaded. */
+  unchecked?: string
 }
 type JudgedSources = Array<JudgedSource>
 

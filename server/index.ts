@@ -16,7 +16,6 @@ import { deleteNode } from './deleteNode.ts'
 import { deleteJudgments, JudgmentTargetGoneError, latestJudgment, nodeHasNotes, runJudge } from './entries.ts'
 import { addMember, createDomain, deleteDomain, listDomains, removeMember } from './domains.ts'
 import { checkNodeUnderstanding, invalidateNode, prefetchSourceClaims, refreshSourceClaims } from './sourceClaims.ts'
-import { loadSources } from './judge.ts'
 import { noteRoutes } from './noteRoutes.ts'
 import { labelPrerequisite, listPrerequisites, schedulePrerequisites, settleGraph } from './prerequisite.ts'
 import { practiceRoutes } from './practice.ts'
@@ -24,7 +23,9 @@ import { questionRoutes } from './questionRoutes.ts'
 import { allowedHostsFromEnv, loadCaptureToken, requestGuard } from './requestGuard.ts'
 import { articleOpens, edges, nodes } from './schema.ts'
 import { sourceRoutes } from './sourceRoutes.ts'
-import { nodeArticle, resolveNodeArticles } from './sources.ts'
+import { resolveNodeArticles } from './sources.ts'
+import { judgeSynthesis, synthesisContext } from './synthesisJudge.ts'
+import { synthesisSources } from './synthesisSources.ts'
 import { webSourceRoutes } from './webSourceRoutes.ts'
 import { getArticle, resolveRedirects, searchTitles, WikipediaRateLimitError } from './wikipedia.ts'
 
@@ -243,13 +244,9 @@ app.post('/edges/:id/judge', async (c) => {
   const target = db.select().from(nodes).where(eq(nodes.id, edge.targetId)).get()
   if (!source || !target) { return c.json({ error: 'Edge endpoint not found' }, 404) }
   try {
-    const titles = [await nodeArticle(source), await nodeArticle(target), edge.evidenceArticle]
-    const context = `The statement describes how "${source.term}" relates to "${target.term}" (an arrow from ${source.term} to ${target.term}).`
-    const sources = await loadSources(
-      titles.filter((t): t is string => !!t),
-      [edge.description, `${source.term} ${target.term}`],
-    )
-    return c.json(await runJudge('edge', edge.id, edge.description, context, sources))
+    const evidence = await synthesisSources(edge, source, target)
+    const judge = (statement: string, context: string) => judgeSynthesis(statement, context, evidence)
+    return c.json(await runJudge('edge', edge.id, edge.description, synthesisContext(source, target), evidence.sources, judge))
   } catch (error) {
     if (error instanceof JudgmentTargetGoneError) { return c.json({ error: error.message }, 404) }
     return c.json({ error: errorMessage(error) }, 502)

@@ -20,15 +20,17 @@ export function latestJudgment(kind: TargetKind, targetId: string): Judgment | n
     .where(and(eq(judgments.targetKind, kind), eq(judgments.targetId, targetId)))
     .orderBy(desc(judgments.createdAt))
     .get()
-  return row
-    ? {
-        id: row.id,
-        verdict: row.verdict,
-        sourcePassages: row.sourcePassages,
-        claim: row.claim,
-        createdAt: row.createdAt,
-      }
-    : null
+  if (!row) { return null }
+  const unchecked = row.sources.filter((s) => s.unchecked !== undefined).map((s) => s.title)
+  const judgment: Judgment = {
+    id: row.id,
+    verdict: row.verdict,
+    sourcePassages: row.sourcePassages,
+    claim: row.claim,
+    createdAt: row.createdAt,
+  }
+  if (unchecked.length > 0) { judgment.uncheckedSources = unchecked }
+  return judgment
 }
 
 export function deleteJudgments(kind: TargetKind, targetIds: Array<string>) {

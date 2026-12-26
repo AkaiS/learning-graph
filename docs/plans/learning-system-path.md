@@ -49,10 +49,11 @@ What the app does today:
 
 - Notes on Web Sources and PDF Sources belong to their Source. Notes written on a Wikipedia article store only the Concept Node, not the article.
 - A defined Concept Edge is a Synthesis of exactly two Concept Nodes. Nothing yet holds a Synthesis of three or more Concept Nodes, or of several Sources on one Concept Node.
+- A defined Concept Edge is checked against every Bound Source of its two Concept Nodes and its evidence article ([EVAL.md](../../evals/synthesis/EVAL.md)).
 
 Still open:
 
-- What a Synthesis is checked against, and how it reports Sources that disagree (`conflicting_sources`, Stage 2).
+- How the check of a Synthesis reports Sources that disagree (`conflicting_sources`, Stage 2). Today it gives `partially_correct` with the passages of both Sources.
 - When the app prompts for a Synthesis, and whether Sources and Notes are hidden while it is written (Stages 2 and 4).
 - Whether a Challenge that needs several Concept Nodes (Stage 3) should ask for a Synthesis.
 

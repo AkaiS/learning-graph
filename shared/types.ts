@@ -18,6 +18,8 @@ export const Judgment = z.object({
   sourcePassages: z.array(SourcePassage),
   claim: z.string(),
   createdAt: z.string(),
+  /** Titles of Sources that belonged to the check and could not be read. Left out when every Source was read. */
+  uncheckedSources: z.optional(z.array(z.string())),
 })
 export type Judgment = z.infer<typeof Judgment>
 
