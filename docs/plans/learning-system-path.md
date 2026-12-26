@@ -38,6 +38,24 @@ Going forward, understanding is validated by two things:
 
 Prefer retrieving vetted challenges from a stored bank (starting with textbook exercises such as OpenStax) over generating synthetic ones. Generate a challenge only when no banked problem matches the target Concept Nodes. Demote [server/sourceClaims.ts](../../server/sourceClaims.ts) to an optional reading-coverage helper or a feeder for the recall fact pool, and compute the understanding score from recall and challenge outcomes in [server/mastery.ts](../../server/mastery.ts) and [server/practice.ts](../../server/practice.ts).
 
+### Notes and Syntheses
+
+A Note and a **Synthesis** ask for different work.
+
+- **Note.** You extract what one Source says. Every Note belongs to the Source it was written on, and that Source is what it is checked against. A Note on a blog post is right when it captures what the post says, even if another Source disagrees.
+- **Synthesis.** You link things you already understand and say how they relate. The things linked can be Concept Nodes, or what several Sources say about one Concept Node. The linking makes it a Synthesis: restating one Source, or explaining one Concept Node on its own, is not one. It does not have to cite a Source.
+
+What the app does today:
+
+- Notes on Web Sources and PDF Sources belong to their Source. Notes written on a Wikipedia article store only the Concept Node, not the article.
+- A defined Concept Edge is a Synthesis of exactly two Concept Nodes. Nothing yet holds a Synthesis of three or more Concept Nodes, or of several Sources on one Concept Node.
+
+Still open:
+
+- What a Synthesis is checked against, and how it reports Sources that disagree (`conflicting_sources`, Stage 2).
+- When the app prompts for a Synthesis, and whether Sources and Notes are hidden while it is written (Stages 2 and 4).
+- Whether a Challenge that needs several Concept Nodes (Stage 3) should ask for a Synthesis.
+
 ## Five-stage path
 
 Read each paper when its decision point is active rather than up front. Every stage ends with a concrete evaluation gate so each design choice is tested by measurement.
