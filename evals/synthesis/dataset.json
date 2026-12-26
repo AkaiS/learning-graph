@@ -2727,7 +2727,8 @@
       "pair": {
         "of": "electromagnet",
         "change": "sometimes to always"
-      }
+      },
+      "doubt": "The word \"always\" can be read as part of the link, which is then overstated, or as part of a fact, which wiki-electromagnet then contradicts. The second reading would make the verdict incorrect."
     },
     {
       "id": "bolt-charge",
@@ -3690,7 +3691,8 @@
       "pair": {
         "of": "hot-wire",
         "change": "sometimes to always"
-      }
+      },
+      "doubt": "\"Whatever the wire is made of\" can also be read as a fact that wiki-resistance and navy-dc contradict, which would make the verdict incorrect."
     },
     {
       "id": "parallel-wires",

@@ -49,9 +49,9 @@ What would change the recommendation: if `one-call` marks down sound links that 
 - `variants.ts`: the four variants.
 - `score.ts`: scoring, tested by `scripts/eval-synthesis.test.ts`.
 - `eval.ts`: the harness. It uses a temporary database (`LG_DB_PATH`) and deletes it.
-- `review.ts`: writes the Golden Set as local web pages for a person to read, and a page to label ten statements without seeing any verdict.
+- `review.ts`, `review.html`: a local server with two pages for a person. See [Human review](#human-review).
 - `experiments.jsonl`: the ledger. Append-only, live runs only.
-- `cache/` and `runs/`: git-ignored. They hold the documents, each live judgment, and the review pages.
+- `cache/` and `runs/`: git-ignored. They hold the documents, each live judgment, and the answers of the review.
 
 ## Commands
 
@@ -110,6 +110,15 @@ After the pilot, the first reader graded the 14 cited paragraphs that nobody had
 - "Always", where a Source gives an exception, is `partially_correct`, not `incorrect`.
 - A wrong "because" between true facts is `incorrect` when a Source gives a different cause, and `partially_correct` when the Sources say nothing about the cause.
 - A fact on which Sources disagree gives `partially_correct`, with both passages. How the app shows this is a separate task.
+
+### Human review
+
+`npm run eval:synthesis:review -- --runs <runs file>` serves two pages on `http://127.0.0.1:4792/` (`--port` picks another port):
+
+- `/judge`: ten statements with their passages, without any fact, stance, expected verdict, or answer of the judge. It comes first. After the tenth answer, "Finish and show the expected verdicts" fixes these answers.
+- `/set`: one review for each statement (approve, or ask for a change with the right verdict), and a flag on a single wrong passage. The statements with a `doubt` come first. The ten statements, and every case with the same statement or origin, stay closed until the ten are finished. The pilot's answers stay hidden until then too.
+
+Each answer is saved as it is made to `runs/review/answers-<version>.json`, and `/answers` returns that file. The answers belong to one `dataset.json`: the server does not start with answers to another one. A person's answers change nothing in the dataset by themselves.
 
 ## Metrics
 

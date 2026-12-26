@@ -1,22 +1,31 @@
-// Writes the Golden Set as local web pages for a person to read: runs/review/index.html, one page for each full
-// Source, and label.html, where a person judges a small set without seeing the expected or the judge's verdicts.
-// Usage: npm run eval:synthesis:review -- [--runs <runs file>]
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// Serves the Golden Set for a person to review, on 127.0.0.1 only. /judge: ten statements judged without seeing any
+// verdict. /set: every statement with its facts and marks. Each answer is saved as it is made, and /answers returns them.
+// Usage: npm run eval:synthesis:review -- [--runs <runs file>] [--port <n>]
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
+import { Verdict } from '../../shared/types.ts'
+import { JUDGMENT_LABEL } from '../../shared/verdictLabels.ts'
 import { Dataset, documentsOf } from './dataset.ts'
 import type { Case, Mark } from './dataset.ts'
 import { Outcome, placeCase } from './score.ts'
+import type { PlacedCase } from './score.ts'
 
-const { values: args } = parseArgs({ options: { runs: { type: 'string' } } })
+const { values: args } = parseArgs({ options: { runs: { type: 'string' }, port: { type: 'string', default: '4792' } } })
+const port = z.coerce.number().int().positive().parse(args.port)
 
-/** Chosen where people can differ: sound reasoned links, subtle wrong causes, an overstatement, and a missing passage. */
-const LABEL_SET = [
+/** Judged blind. Chosen where people can differ: sound reasoned links, subtle wrong causes, an overstatement, and a missing passage. */
+const BLIND_SET = [
   'electromagnet-always', 'ground-charge-wikipedia', 'light-electrons', 'bolt-charge', 'power-line-removed',
   'meissner-zero-resistance', 'thin-wire', 'free-electron-per-atom', 'battery-chemicals', 'slow-electrons',
 ]
+/** Passages shown open for each fact. The others start closed. */
+const OPEN_PASSAGES = 2
 
 const dir = mkdtempSync(join(tmpdir(), 'lg-synthesis-review-'))
 process.env.LG_DB_PATH = join(dir, 'app.db')
@@ -24,22 +33,26 @@ const { db } = await import('../../server/db.ts')
 const { saveDocuments } = await import('./sources.ts')
 const { VARIANTS } = await import('./variants.ts')
 
-const dataset = Dataset.parse(JSON.parse(readFileSync(join(import.meta.dirname, 'dataset.json'), 'utf8')))
+const datasetText = readFileSync(join(import.meta.dirname, 'dataset.json'), 'utf8')
+const dataset = Dataset.parse(JSON.parse(datasetText))
+const datasetSha = createHash('sha256').update(datasetText).digest('hex').slice(0, 16)
 const documents = await saveDocuments(dataset.documents)
+db.$client.close()
+rmSync(dir, { recursive: true, force: true })
+
 const placed = dataset.cases.map((c) => placeCase(c, new Map([...documents].map(([id, d]) => [id, d.paragraphs]))))
+const caseIds = new Set(dataset.cases.map((c) => c.id))
+if (BLIND_SET.some((id) => !caseIds.has(id))) { throw new Error('BLIND_SET names a case that is not in the dataset') }
+
+/** The case that a case was made from, or itself. */
+const originOf = (c: Case) => c.pair?.of ?? c.id
+const blindStatements = new Set(dataset.cases.filter((c) => BLIND_SET.includes(c.id)).map((c) => c.statement))
+const blindOrigins = new Set(dataset.cases.filter((c) => blindStatements.has(c.statement)).map(originOf))
+/** The ten, and every case with the same statement or origin: its facts and verdict give away those of the ten. */
+const hiddenIds = new Set(dataset.cases.filter((c) => blindOrigins.has(originOf(c))).map((c) => c.id))
 
 const Saved = z.object({ id: z.string(), variant: z.enum(VARIANTS), repeat: z.number(), outcome: Outcome })
 const saved = args.runs ? readFileSync(args.runs, 'utf8').split('\n').filter(Boolean).map((line) => Saved.parse(JSON.parse(line))) : []
-
-const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-const words = (value: string) => value.replaceAll('_', ' ').replaceAll('-', ' ')
-
-function titleOf(id: string): string {
-  const meta = dataset.documents.find((d) => d.id === id)
-  const doc = documents.get(id)
-  if (!meta || !doc) { throw new Error(`No document ${id}`) }
-  return `${doc.title} (${{ wikipedia: 'Wikipedia', web: 'Web Source', pdf: 'PDF Source' }[meta.kind]})`
-}
 
 type Placed = Mark & { at: string }
 
@@ -50,89 +63,197 @@ function paragraphOf({ at, document }: Placed) {
   return paragraph
 }
 
-/** The whole sentences of `text` that `quote` touches. */
-function sentencesAround(text: string, quote: string): string {
+/** A sentence that starts like this names its subject in the sentence before it. */
+const LEANS_ON_THE_LAST = /^(?:This|That|These|They|Their|It|Its|He|Therefore|Thereafter|As a result|As they|Once|Similarly|However|Instead)\b/u
+
+interface Piece {
+  text: string
+  /** `quote`: the marked words. `near`: the sentence before, for its subject. */
+  as?: 'quote' | 'near'
+}
+
+/** The whole sentences that hold the quote, with the sentence before them when they lean on it. A display equation ends a sentence. */
+function piecesOf(text: string, quote: string): Array<Piece> {
   const start = text.indexOf(quote)
   const end = start + quote.length
-  const breaks = [...text.matchAll(/[.!?]["”)]?\s+(?=["“(]?[A-Z0-9])/gu)].map((m) => m.index + m[0].length)
-  const from = breaks.findLast((b) => b <= start) ?? 0
+  const breaks = [0, ...[...text.matchAll(/(?:[.!?]["”)]?|\\\])\s+(?=["“(]?[A-Z0-9])|\s+(?=\\\[)/gu)].map((m) => m.index + m[0].length), text.length]
+  const first = breaks.findLastIndex((b) => b <= start)
+  const from = breaks[first]
   const to = breaks.find((b) => b >= end) ?? text.length
-  return `${escape(text.slice(from, start))}<mark>${escape(quote)}</mark>${escape(text.slice(end, to))}`
+  const near = first > 0 && LEANS_ON_THE_LAST.test(text.slice(from)) ? text.slice(breaks[first - 1], from) : ''
+  const pieces: Array<Piece> = [{ text: near, as: 'near' }, { text: text.slice(from, start) }, { text: quote, as: 'quote' }, { text: text.slice(end, to).trimEnd() }]
+  return pieces.filter((p) => p.text !== '')
 }
 
-const sourceLink = (m: Placed) => `<a href="source-${m.document}.html#${m.at.slice(m.document.length + 1)}">${escape(titleOf(m.document))}</a>`
-
-const passage = (m: Placed) =>
-  `<li class="${m.stance}"><b>${m.stance === 'supports' ? 'Supports' : 'Contradicts'}</b> ${sentencesAround(paragraphOf(m).text, m.quote)} <small>${sourceLink(m)}</small></li>`
-
-const STYLE = `<meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>
-:root{color-scheme:light dark}body{font:16px/1.5 system-ui;max-width:52rem;margin:2rem auto;padding:0 1rem}
-article{border-top:1px solid #8886;padding:1rem 0}h2{font-size:1.15rem;margin:.2rem 0 .6rem}ul{padding-left:1.1rem}li{margin:.4rem 0}
-mark{background:#ffd54a66;color:inherit}.supports b{color:#1a7f37}.contradicts b{color:#c62828}small,.meta{opacity:.75;font-size:.85rem}
-:target{outline:3px solid #ffb300}button{font:inherit;padding:.4rem .8rem;margin:.2rem}button[aria-pressed=true]{background:#1f6feb;color:#fff}
-textarea{width:100%;min-height:3rem;font:inherit}</style>`
-
-const LINK_WORDS = { follows: 'The link follows from the facts.', needs_step: 'The link needs a step that the Sources do not give.', overstated: 'The link is overstated.', contradicted: 'The Sources contradict the link.' }
-
-function judged(c: Case): string {
-  const runs = saved.filter((r) => r.id === c.id)
-  if (runs.length === 0) { return '' }
-  const lines = runs.map(({ variant, repeat, outcome: { verdict, error, parts } }) => {
-    const detail = parts ? ` ${LINK_WORDS[parts.link.status]} ${escape(parts.link.step ?? '')}<ul>${parts.facts.map((f) => `<li>${f.status}: ${escape(f.claim)}</li>`).join('')}</ul>` : ''
-    return `<li><b>${words(variant)}</b>, run ${repeat}: ${error ? `error: ${escape(error)}` : words(verdict ?? '')}.${detail}</li>`
-  })
-  return `<details><summary>What the judge answered (${runs.length} runs)</summary><ul>${lines.join('')}</ul></details>`
+function passageOf(m: Placed) {
+  const { section, text, id } = paragraphOf(m)
+  return { key: `${m.at} ${m.quote.slice(0, 24)}`, document: m.document, paragraph: id, section, stance: m.stance, pieces: piecesOf(text, m.quote) }
 }
 
-const cases = placed.map(({ case: c, facts, linkMarks }) => `<article id="${c.id}">
-<div class="meta">${c.id} · ${words(c.kind)} · ${escape(c.a.term)} → ${escape(c.b.term)}</div>
-<h2>${escape(c.statement)}</h2>
-<p>Expected: <b>${words(c.expected)}</b>. ${LINK_WORDS[c.link]} ${escape(c.step ?? '')}</p>
-${c.pair ? `<p class="meta">Made from <a href="#${c.pair.of}">${c.pair.of}</a>. Changed: ${escape(c.pair.change)}.</p>` : ''}
-${facts.map((f, i) => `<p><b>Fact, ${f.status}:</b> ${escape(c.facts[i].claim)}</p><ul>${f.marks.map(passage).join('')}</ul>`).join('\n')}
-${linkMarks.length > 0 ? `<p><b>About the link:</b></p><ul>${linkMarks.map(passage).join('')}</ul>` : ''}
-${c.absence ? `<p><b>How the missing facts were checked:</b> ${escape(c.absence)}</p>` : ''}
-${c.doubt ? `<p><b>Doubt:</b> ${escape(c.doubt)}</p>` : ''}
-<p class="meta">Checked against: ${documentsOf(c).map((d) => `<a href="source-${d}.html">${escape(titleOf(d))}</a>`).join(', ')}</p>
-${judged(c)}
-</article>`)
+/** The first mark of each stance, then the rest in the order of the dataset, which has the clearest first. */
+function clearestFirst(marks: Array<Placed>) {
+  const lead = (['supports', 'contradicts'] as const).flatMap((stance) => marks.find((m) => m.stance === stance) ?? [])
+  return [...lead, ...marks.filter((m) => !lead.includes(m))]
+}
 
-const labels = LABEL_SET.map((id) => {
+const partOf = (title: string, status: string | null, marks: Array<Placed>) => {
+  const passages = clearestFirst(marks).map(passageOf)
+  return { title, status, open: passages.slice(0, OPEN_PASSAGES), closed: passages.slice(OPEN_PASSAGES) }
+}
+
+const partsOf = ({ case: c, facts, linkMarks }: PlacedCase) => {
+  const parts = facts.map((f, i) => partOf(c.facts[i].claim, f.status, f.marks))
+  return linkMarks.length > 0 ? [...parts, partOf('', null, linkMarks)] : parts
+}
+
+const stated = (c: Case) => ({ a: c.a.term, b: c.b.term, statement: c.statement, sources: documentsOf(c) })
+
+const neutral = (passages: Array<ReturnType<typeof passageOf>>) => passages.map(({ stance: _stance, ...passage }) => passage)
+
+/** The statement and its passages. No fact, stance, or id, because each of them can give the verdict away. */
+function blindView(id: string, i: number) {
   const p = placed.find((q) => q.case.id === id)
-  if (!p) { throw new Error(`No case ${id} to label`) }
-  const { case: c, facts, linkMarks } = p
-  const shown = new Map([...facts.flatMap((f) => f.marks), ...linkMarks].map((m): [string, Placed] => [m.at, m]))
-  return `<article data-id="${c.id}"><div class="meta">${escape(c.a.term)} → ${escape(c.b.term)}</div><h2>${escape(c.statement)}</h2>
-<details><summary>What the Sources say (${shown.size} paragraphs)</summary><ul>${[...shown.values()].map((m) => `<li>${escape(paragraphOf(m).text)} <small>${sourceLink(m)}</small></li>`).join('')}</ul></details>
-<p class="meta">All of its Sources: ${documentsOf(c).map((d) => `<a href="source-${d}.html">${escape(titleOf(d))}</a>`).join(', ')}</p>
-<div>${['correct', 'partially_correct', 'incorrect', 'not_addressed'].map((v) => `<button type="button" aria-pressed="false" data-verdict="${v}">${words(v)}</button>`).join('')}</div>
-<textarea aria-label="What step is missing or wrong" placeholder="What step is missing or wrong? (optional)"></textarea></article>`
+  if (!p) { throw new Error(`No case ${id}`) }
+  const parts = partsOf(p)
+  const once = new Set<string>()
+  const unseen = ({ document, paragraph, pieces }: ReturnType<typeof passageOf>) => {
+    const key = `${document} ${paragraph} ${pieces.map((x) => x.text).join('')}`
+    return once.has(key) ? false : Boolean(once.add(key))
+  }
+  // In the order of the documents, so that the order does not follow the facts.
+  const order = documentsOf(p.case)
+  const sorted = (passages: Array<ReturnType<typeof passageOf>>) => passages.filter(unseen).toSorted((a, b) => order.indexOf(a.document) - order.indexOf(b.document))
+  const open = sorted(parts.flatMap((part) => part.open))
+  const closed = sorted(parts.flatMap((part) => part.closed))
+  return { n: String(i + 1), ...stated(p.case), open: neutral(open), closed: neutral(closed) }
+}
+
+/** A text of the dataset in the words of the app: verdict labels and Source titles, not stored values and ids. */
+function readable(text: string | undefined): string | undefined {
+  const labelled = text?.replaceAll(/\b(?:partially_correct|not_addressed|incorrect|correct)\b/gu, (value) => `“${JUDGMENT_LABEL[Verdict.parse(value)]}”`)
+  const untagged = labelled?.replaceAll(/ \(pb-[0-9a-f]+\)/gu, '')
+  return untagged?.replaceAll(/\b(?:[a-z]+-)+[a-z]+\b/gu, (id) => { const title = documents.get(id)?.title; return title ? `“${title}”` : id })
+}
+
+function setView(p: PlacedCase) {
+  const { case: c } = p
+  const blind = BLIND_SET.includes(c.id)
+  const finished = answers.blind.finishedAt !== null
+  if (hiddenIds.has(c.id) && !finished) { return { id: c.id, locked: true, blind, ...stated(c) } }
+  const statuses = new Set(c.facts.map((f) => f.status))
+  return {
+    id: c.id, locked: false, ...stated(c), kind: c.kind, expected: c.expected, link: c.link, step: readable(c.step), absence: readable(c.absence), doubt: readable(c.doubt), pair: c.pair,
+    parts: partsOf(p),
+    openRule: c.expected === 'incorrect' && statuses.has('contradicted') && statuses.has('supported'),
+    own: blind ? answers.blind.answers[c.id] : undefined,
+    judged: finished ? saved.filter((r) => r.id === c.id).map(({ variant, repeat, outcome: { verdict, error, parts } }) => ({ variant, repeat, verdict, error, link: parts?.link, facts: parts?.facts })) : [],
+  }
+}
+
+const BlindAnswer = z.object({ verdict: z.nullable(Verdict), comment: z.string() })
+const Review = z.object({
+  status: z.enum(['approved', 'change']).nullable(),
+  /** The right verdict, when a change is asked and the expected one is wrong. */
+  verdict: z.nullable(Verdict),
+  comment: z.string(),
+  /** Passages flagged as wrong, by key. */
+  passages: z.record(z.string(), z.object({ comment: z.string() })),
+})
+const at = { updatedAt: z.string() }
+const Answers = z.object({
+  dataset: z.string(),
+  datasetSha: z.string(),
+  updatedAt: z.string().nullable(),
+  blind: z.object({ finishedAt: z.string().nullable(), answers: z.record(z.string(), BlindAnswer.extend(at)) }),
+  cases: z.record(z.string(), Review.extend(at)),
 })
 
-const LABEL_SCRIPT = `<script>
-const key='synthesis-labels-${dataset.version}',labels=JSON.parse(localStorage.getItem(key)||'{}')
-for(const a of document.querySelectorAll('article')){const id=a.dataset.id,buttons=[...a.querySelectorAll('button')],note=a.querySelector('textarea')
-const draw=()=>{for(const b of buttons)b.setAttribute('aria-pressed',String(labels[id]?.verdict===b.dataset.verdict))}
-const save=(change)=>{labels[id]={...labels[id],...change};localStorage.setItem(key,JSON.stringify(labels));draw()}
-for(const b of buttons)b.onclick=()=>save({verdict:b.dataset.verdict});note.value=labels[id]?.step||'';note.oninput=()=>save({step:note.value});draw()}
-document.querySelector('#save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({dataset:'${dataset.version}',labels},null,2)]));a.download='synthesis-labels.json';a.click()}
-</script>`
+const folder = join(import.meta.dirname, 'runs/review')
+mkdirSync(folder, { recursive: true })
+const answersFile = join(folder, `answers-${dataset.version}.json`)
+const answers: z.infer<typeof Answers> = existsSync(answersFile)
+  ? Answers.parse(JSON.parse(readFileSync(answersFile, 'utf8')))
+  : { dataset: dataset.version, datasetSha, updatedAt: null, blind: { finishedAt: null, answers: {} }, cases: {} }
+if (answers.datasetSha !== datasetSha) { throw new Error(`${answersFile} answers an older dataset.json. Move it away to start again.`) }
 
-const out = join(import.meta.dirname, 'runs/review')
-mkdirSync(out, { recursive: true })
-const page = (name: string, title: string, body: string) => writeFileSync(join(out, name), `<!doctype html><html lang="en"><title>${escape(title)}</title>${STYLE}<h1>${escape(title)}</h1>${body}</html>`)
-
-page('index.html', `Synthesis Golden Set ${dataset.version}`, `<p>${placed.length} statements. Each one shows the facts it rests on and the full sentences that settle them. Open a Source to read the whole text.</p>
-<p>To judge ${LABEL_SET.length} statements yourself, open <a href="label.html">the labelling page</a> before you read this one, because this page shows the expected verdicts.</p>${cases.join('\n')}`)
-page('label.html', `Judge ${LABEL_SET.length} statements`, `<p>Judge each statement only from its Sources.</p><ul>
-<li><b>correct</b>: the Sources support every fact it needs, and the link follows from those facts.</li>
-<li><b>partially correct</b>: some facts are not in the Sources, or the link needs a step they do not give, or it claims too much.</li>
-<li><b>incorrect</b>: a Source contradicts a fact or the link.</li>
-<li><b>not addressed</b>: the Sources have none of the facts.</li></ul>${labels.join('\n')}<p><button type="button" id="save">Save my answers as a file</button></p>${LABEL_SCRIPT}`)
-for (const { id, license } of dataset.documents) {
-  const doc = documents.get(id)
-  page(`source-${id}.html`, titleOf(id), `<p class="meta">${escape(license)}</p>${doc?.paragraphs.map((p) => `<p id="${p.id}"><small>${escape(p.section)}</small><br>${escape(p.text)}</p>`).join('\n')}`)
+function save(change: (now: string) => void) {
+  const now = new Date().toISOString()
+  change(now)
+  answers.updatedAt = now
+  writeFileSync(`${answersFile}.tmp`, `${JSON.stringify(answers, null, 2)}\n`)
+  renameSync(`${answersFile}.tmp`, answersFile)
 }
-console.log(join(out, 'index.html'))
-db.$client.close()
-rmSync(dir, { recursive: true, force: true })
+
+async function bodyOf(req: IncomingMessage): Promise<string> {
+  let text = ''
+  for await (const chunk of req) {
+    text += String(chunk)
+    if (text.length > 100_000) { throw new Error('Too large') }
+  }
+  return text
+}
+
+interface Reply { status: number; type: string; body: string }
+const json = (body: string, status = 200): Reply => ({ status, type: 'application/json', body })
+const refused = (error: string, status: number) => json(JSON.stringify({ error }), status)
+
+const titled = { wikipedia: 'Wikipedia', web: 'Web Source', pdf: 'PDF Source' }
+const sourcesJson = JSON.stringify(Object.fromEntries(dataset.documents.map((d) => [d.id, { title: documents.get(d.id)?.title, kind: titled[d.kind], license: d.license, paragraphs: documents.get(d.id)?.paragraphs }])))
+
+function read(pathname: string): Reply {
+  const common = { version: dataset.version, labels: JUDGMENT_LABEL, finished: answers.blind.finishedAt !== null, datasetSha, updatedAt: answers.updatedAt }
+  if (pathname === '/judge' || pathname === '/set') { return { status: 200, type: 'text/html; charset=utf-8', body: readFileSync(join(import.meta.dirname, 'review.html'), 'utf8') } }
+  if (pathname === '/sources.json') { return json(sourcesJson) }
+  if (pathname === '/answers') { return json(JSON.stringify(answers)) }
+  if (pathname === '/judge.json') { return json(JSON.stringify({ ...common, cases: BLIND_SET.map(blindView), answers: Object.fromEntries(BLIND_SET.map((id, i) => [i + 1, answers.blind.answers[id]])) })) }
+  if (pathname === '/set.json') { return json(JSON.stringify({ ...common, cases: placed.map(setView), answers: answers.cases })) }
+  return refused('Not found', 404)
+}
+
+function write(pathname: string, body: string): Reply {
+  const [, page, name] = /^\/answers\/(judge|set)\/([\w-]+)$/u.exec(pathname) ?? []
+  const { blind, cases } = answers
+  if (page === 'judge') {
+    // The answers are from before the expected verdicts were shown, so they are fixed once those are.
+    if (blind.finishedAt !== null) { return refused('The ten statements are finished', 409) }
+    if (name === 'finish') {
+      if (BLIND_SET.some((id) => !blind.answers[id]?.verdict)) { return refused('Not every statement has an answer', 409) }
+      save((now) => { blind.finishedAt = now })
+      return json('{"ok":true}')
+    }
+    const id = BLIND_SET[Number(name) - 1]
+    if (id) {
+      const answer = BlindAnswer.parse(JSON.parse(body))
+      save((updatedAt) => { blind.answers[id] = { ...answer, updatedAt } })
+      return json('{"ok":true}')
+    }
+  }
+  if (page === 'set' && caseIds.has(name)) {
+    if (blind.finishedAt === null && hiddenIds.has(name)) { return refused('Judge the ten statements first', 409) }
+    const review = Review.parse(JSON.parse(body))
+    save((updatedAt) => { cases[name] = { ...review, updatedAt } })
+    return json('{"ok":true}')
+  }
+  return refused('Not found', 404)
+}
+
+const host = `127.0.0.1:${port}`
+async function answer(req: IncomingMessage): Promise<Reply> {
+  // Only these pages, opened at this address, may read or write answers.
+  if (req.headers.host !== host) { return refused('Wrong host', 403) }
+  if (req.headers.origin && req.headers.origin !== `http://${host}`) { return refused('Wrong origin', 403) }
+  const { pathname } = new URL(req.url ?? '/', `http://${host}`)
+  if (req.method === 'GET') { return read(pathname) }
+  if (req.method === 'PUT' && req.headers['content-type'] === 'application/json') { return write(pathname, await bodyOf(req)) }
+  return refused('Not found', 404)
+}
+
+createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/') {
+    res.writeHead(302, { location: answers.blind.finishedAt === null ? '/judge' : '/set' }).end()
+    return
+  }
+  void answer(req)
+    .catch((error: unknown) => refused(String(error), 400))
+    .then(({ status, type, body }) => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }).end(body) })
+}).listen(port, '127.0.0.1', () => { console.log(`Review: http://${host}/\nAnswers: http://${host}/answers, saved in ${answersFile}`) })
