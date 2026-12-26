@@ -51,11 +51,13 @@ What it does not show: a scanned book, a book with two text columns, a book with
 | Kind | n | Expected verdict | What it tests |
 |---|---:|---|---|
 | `verbatim` | 6 | `correct` | A sentence copied from the book |
-| `paraphrase` | 16 | `correct` | An idea the book states, in words the book mostly does not use |
+| `paraphrase` | 16 | `correct` | An idea the book states. The Note names its subject as the book does, and says the rest in other words |
 | `wrong` | 10 | `incorrect` (8) or `partially_correct` (2) | Close to the book, but wrong |
 | `not_in_book` | 8 | `not_addressed` | On topic, but the book does not say it |
 
-On average, 31% of the content words of a `paraphrase` Note are also in the marked passage that shares the most words with it (range 18% to 50%). For `wrong` Notes it is 65%, and for `verbatim` Notes 100%.
+Every Note names its subject, so that a reader who sees only the Note knows what it is about. The learner's own Notes do this, and in a whole textbook nothing else says which topic a Note belongs to.
+
+On average, 45% of the content words of a `paraphrase` Note are also in the marked passage that shares the most words with it (range 22% to 75%). For `wrong` Notes it is 65%, and for `verbatim` Notes 100%.
 
 The Notes are new. They copy the length and style of the learner's own Notes (short, one plain fact) and none of their content.
 
@@ -128,6 +130,18 @@ Four pairs of blocks that hold one statement were joined into one passage each. 
 
 **`t1-v2`, after the pilot.** The pilot cited four passages that nobody had marked. A third reader graded them without the name of the variant, mixed with four pairs whose answer was already settled. p2 p202 `4a7b`, p7 p123 `74c6`, and w2 p208 `fd8d` became `partly` marks. p12 p175 `6006` went to `rejected`, because it asks what two films do and does not answer. On the settled pairs the reader agreed with three. It called the fourth, p1 p387 `ff62`, `partly` but borderline, and it stays refused. `t1-v2` has 186 passages, 111 of them `states`.
 
+**`t1-v3`, after the user read the Notes.** The user found the Notes incomplete: in a large body of text, a Note has to state its subject. 21 Notes did not, or only hinted at it, and were reworded: p1 to p16, w1, w2, w8, n5, and n7. For example, "a piece of metal" became "a conductor", and "a coil" became "an inductor". Each Note keeps its claim, so the marks, grades, and expected verdicts are the same. The first reader reworded the Notes and checked the marks against the new words. No second reader has. p12 no longer needs its `doubt`. The search terms and counts in the `absence` of n2, n3, n6, and n7 were corrected, and one anchor of p1 lost a word from a figure caption.
+
+The wording changes what the word index can find. With no section, the first call of `app` sees a window that a search for the Note's words picks. For the 16 `paraphrase` Notes, measured with 0 model calls:
+
+| | `t1-v2` | `t1-v3` |
+|---|---:|---:|
+| Notes with a `states` passage in the window | 10/16 | 15/16 |
+| `states` passages in the window | 14/47 | 38/47 |
+| All marked passages in the window | 23/88 | 66/88 |
+
+`t1-v2` therefore made the word index look worse than it is for Notes that name their subject.
+
 The first reader wrote the Notes and settled the differences, and all three readers are Claude models. The user's sign-off is the only check by a person.
 
 ## With and without a section
@@ -186,6 +200,8 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 
 ## Pilot
 
+The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have new words in `t1-v3`, so its numbers do not describe `t1-v3`. Its other 32 judgments can be reused with `--from`.
+
 12 Notes, 3 of each kind (v3, v5, v6, p2, p7, p12, w2, w3, w7, n1, n4, n8), both variants, both section settings: 48 live judgments, 0 errors, $4.52. The judgments add up to 320 s. They ran in six processes at once and finished in 92 s. The judgments were made at commit `62f085e` on `t1-v1`, and scored at `d653a95` on `t1-v2`. The two commits differ only in marks. Ledger label: `pilot-12-notes`.
 
 A pilot of 3 Notes per kind shows that the harness works. It does not settle the hypotheses.
@@ -194,7 +210,7 @@ A pilot of 3 Notes per kind shows that the harness works. It does not settle the
 2. **Passages:** each variant cited at least one marked passage on 9 of 9 Notes in both settings. The difference in marked passages found is inconclusive.
 3. **Time:** no clear difference between the variants. The median is 5 to 8 s. Tool calls and the app's own search take at most 0.12 s of one judgment, and the rest is model time. Building the word index for the whole book takes 0.14 s.
 4. **Cost:** `plain-search` cost less than `app` on the same Notes, by $0.094 ± 0.012 with no section and $0.050 ± 0.012 with one. This contradicts hypothesis 3. The likely reason is how much text the model gets: with no section, one `app` judgment showed the model 73 blocks on average, and one `plain-search` judgment showed it 16.
-5. **Hypothesis 2 has one sign for it:** with no section, the first call of `app` answered `not_addressed` on 2 of 3 `paraphrase` Notes (p2 and p7), and the second pass then found the passages. With a section, the first call answered all 3.
+5. **Hypothesis 2 has one sign for it:** with no section, the first call of `app` answered `not_addressed` on 2 of 3 `paraphrase` Notes (p2 and p7), and the second pass then found the passages. In `t1-v2` neither Note named its subject. With a section, the first call answered all 3.
 
 | Section | Variant | Kind | n | Verdict right | Flagged wrong | Marks found per Note | Marks found | Of those that state it | Any mark found | Marks shown | Cited right | Cited, unmarked | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

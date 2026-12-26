@@ -1,5 +1,5 @@
 {
- "version": "t1-v2",
+ "version": "t1-v3",
  "signedOff": false,
  "notes": [
   {
@@ -590,7 +590,7 @@
   {
    "id": "p1",
    "kind": "paraphrase",
-   "statement": "Moving a watch around quickly makes it run slow compared with an identical one kept still.",
+   "statement": "Time dilation makes a clock that is moved around quickly run slow compared with an identical one kept still.",
    "expected": "correct",
    "home": {
     "id": "pb-e7492ceae118",
@@ -698,7 +698,7 @@
       {
        "id": "pb-35dd1a3ecf47",
        "page": 385,
-       "anchor": "running clocks aboard commercial airliners"
+       "anchor": "clocks aboard commercial airliners"
       },
       {
        "id": "pb-f16b39e7f4af",
@@ -824,7 +824,7 @@
   {
    "id": "p2",
    "kind": "paraphrase",
-   "statement": "The power that lights a lamp crosses the space beside the cable rather than travelling inside the metal.",
+   "statement": "The energy in a circuit reaches a lamp through the space beside the wires, not inside the metal.",
    "expected": "correct",
    "home": {
     "id": "pb-745dfb12fcb8",
@@ -903,7 +903,7 @@
   {
    "id": "p3",
    "kind": "paraphrase",
-   "statement": "Almost all of an atom's weight is packed into a tiny centre.",
+   "statement": "The nucleus is a tiny centre that holds almost all of an atom's weight.",
    "expected": "correct",
    "home": {
     "id": "pb-2ff744f8bbbe",
@@ -938,7 +938,7 @@
   {
    "id": "p4",
    "kind": "paraphrase",
-   "statement": "Nobody has ever found a loose particle carrying only part of a proton's charge.",
+   "statement": "Electric charge is quantized: nobody has ever found a loose particle that carries only part of a proton's charge.",
    "expected": "correct",
    "home": {
     "id": "pb-f6aa1b6c2839",
@@ -996,7 +996,7 @@
   {
    "id": "p5",
    "kind": "paraphrase",
-   "statement": "Once things have settled, every spot on a piece of metal is at the same voltage.",
+   "statement": "A conductor is at the same voltage everywhere on it once its charges have settled.",
    "expected": "correct",
    "home": {
     "id": "pb-f8204c5f7a66",
@@ -1126,7 +1126,7 @@
   {
    "id": "p6",
    "kind": "paraphrase",
-   "statement": "Pointy ends of a metal object gather more electricity than its blunt parts.",
+   "statement": "Electric charge on a conductor gathers more at pointy ends than at blunt parts.",
    "expected": "correct",
    "home": {
     "id": "pb-2f36949b50dd",
@@ -1194,7 +1194,7 @@
   {
    "id": "p7",
    "kind": "paraphrase",
-   "statement": "Electricity running through a cable can swing a nearby magnetized needle.",
+   "statement": "An electric current in a wire can swing a nearby magnetized needle.",
    "expected": "correct",
    "home": {
     "id": "pb-f8aaf1bb63ec",
@@ -1273,7 +1273,7 @@
   {
    "id": "p8",
    "kind": "paraphrase",
-   "statement": "Over a whole AC cycle an ideal condenser uses up nothing: it hands back everything it took in.",
+   "statement": "An ideal capacitor uses up no energy over a whole AC cycle: it hands back everything it took in.",
    "expected": "correct",
    "home": {
     "id": "pb-c4ad68cd61a1",
@@ -1341,7 +1341,7 @@
   {
    "id": "p9",
    "kind": "paraphrase",
-   "statement": "A coil fights any abrupt jump in the flow of electricity through it.",
+   "statement": "An inductor fights any abrupt jump in the current through it.",
    "expected": "correct",
    "home": {
     "id": "pb-f0ff6e4e30be",
@@ -1447,7 +1447,7 @@
   {
    "id": "p10",
    "kind": "paraphrase",
-   "statement": "Opening a circuit that has a big coil in it makes a flash jump across the break.",
+   "statement": "A large inductor makes a flash jump across the break when its circuit is opened.",
    "expected": "correct",
    "home": {
     "id": "pb-bc590e10ef05",
@@ -1471,7 +1471,7 @@
   {
    "id": "p11",
    "kind": "paraphrase",
-   "statement": "Slicing a transformer's metal centre into thin sheets keeps it from wasting power as warmth.",
+   "statement": "A transformer's iron core is made of thin sheets so that it wastes less power as warmth.",
    "expected": "correct",
    "home": {
     "id": "pb-e50d00207811",
@@ -1495,7 +1495,7 @@
   {
    "id": "p12",
    "kind": "paraphrase",
-   "statement": "Stack two glare-blocking sunglass lenses at right angles and almost everything goes dark.",
+   "statement": "Two polarizing filters turned at right angles to each other block almost all light.",
    "expected": "correct",
    "home": {
     "id": "pb-8c56b1518138",
@@ -1526,7 +1526,6 @@
      ]
     }
    ],
-   "doubt": "The book talks about \"polarizing filters\" and never about sunglasses. The Note relies on the reader knowing that glare-blocking lenses are polarizing filters.",
    "rejected": [
     {
      "id": "pb-6006c536da17",
@@ -1538,7 +1537,7 @@
   {
    "id": "p13",
    "kind": "paraphrase",
-   "statement": "Sunshine needs no substance to ripple through on its way to us.",
+   "statement": "Light needs no substance to ripple through on its way from the sun to us.",
    "expected": "correct",
    "home": {
     "id": "pb-16b84b3a657b",
@@ -1655,7 +1654,7 @@
   {
    "id": "p14",
    "kind": "paraphrase",
-   "statement": "Switching on more appliances side by side lets electricity through the house more easily overall.",
+   "statement": "Connecting more appliances in parallel makes the total resistance of a circuit smaller.",
    "expected": "correct",
    "home": {
     "id": "pb-9a68ee0d8869",
@@ -1761,7 +1760,7 @@
   {
    "id": "p15",
    "kind": "paraphrase",
-   "statement": "Electricity is sent across the country at very high voltage because less gets wasted on the way.",
+   "statement": "Long-distance power lines run at very high voltage because less power gets wasted on the way.",
    "expected": "correct",
    "home": {
     "id": "pb-65ccb2a8f9c7",
@@ -1796,7 +1795,7 @@
   {
    "id": "p16",
    "kind": "paraphrase",
-   "statement": "Something other than electricity has to hold an atom's core together, since its positive particles push each other apart.",
+   "statement": "The nucleus must be held together by something other than electricity, since its positive particles push each other apart.",
    "expected": "correct",
    "home": {
     "id": "pb-7f9d03b2a651",
@@ -1820,7 +1819,7 @@
   {
    "id": "w1",
    "kind": "wrong",
-   "statement": "Field lines can cross each other where two fields overlap.",
+   "statement": "Electric field lines can cross each other where two fields overlap.",
    "expected": "incorrect",
    "home": {
     "id": "pb-7e484faa0292",
@@ -1866,7 +1865,7 @@
   {
    "id": "w2",
    "kind": "wrong",
-   "statement": "A light bulb uses up some of the current, so less comes out than went in.",
+   "statement": "Electric current is partly used up by a light bulb, so less comes out than went in.",
    "expected": "incorrect",
    "home": {
     "id": "pb-d660efb3ad79",
@@ -2369,7 +2368,7 @@
   {
    "id": "w8",
    "kind": "wrong",
-   "statement": "A speaker gets the most power when its impedance is far below the amplifier's.",
+   "statement": "Power transfer to a speaker is greatest when the speaker's impedance is far below the amplifier's.",
    "expected": "incorrect",
    "home": {
     "id": "pb-77f63c750022",
@@ -2582,7 +2581,7 @@
     "anchor": "When the current in an electric circuit is"
    },
    "passages": [],
-   "absence": "\"outlet|receptacle|wall socket|household\": 8 blocks, all about US supply (110 V, 60 Hz). \"Europe\" appears only as a map and in a problem about waves."
+   "absence": "\"outlet|receptacle|wall socket|household\": 8 blocks, about household circuits and appliances, with US values where there is one (110 V, 60 Hz). \"Europe\": 5 blocks (waves on a coast, a map, the Middle Ages, two photo credits). None is about electricity in Europe."
   },
   {
    "id": "n3",
@@ -2595,7 +2594,7 @@
     "anchor": "A battery is a device that maintains a"
    },
    "passages": [],
-   "absence": "\"zinc\" and \"Volta\" as a person: 0 blocks. \"first batter|battery (was )?invent\": 0 blocks."
+   "absence": "\"zinc\": 0 blocks. \"\\bvolta\\b\", which leaves out \"voltage\": 0 blocks. \"first batter|battery (was )?invent\": 0 blocks."
   },
   {
    "id": "n4",
@@ -2614,7 +2613,7 @@
   {
    "id": "n5",
    "kind": "not_in_book",
-   "statement": "Adding small traces of other elements to silicon is what makes a diode possible.",
+   "statement": "Doping silicon with small traces of other elements is what makes a diode possible.",
    "expected": "not_addressed",
    "home": {
     "id": "pb-4e7481132fa2",
@@ -2635,12 +2634,12 @@
     "anchor": "Static electricity experiments such as the one with"
    },
    "passages": [],
-   "absence": "\"winter|humid|dry \": 2 blocks, one about surfers and one about skin. Neither is about air or static shocks."
+   "absence": "\"winter|humid|\\bdry\\b\": 3 blocks, about waves on a coast and about dry skin (twice). None is about dry air or static shocks."
   },
   {
    "id": "n7",
    "kind": "not_in_book",
-   "statement": "Electric cars win back some energy when they brake by running their motor as a generator.",
+   "statement": "Regenerative braking wins back some energy in an electric car by running its motor as a generator.",
    "expected": "not_addressed",
    "home": {
     "id": "pb-2d1c73d80347",
@@ -2648,7 +2647,7 @@
     "anchor": "Figure c recaps the description of a generator"
    },
    "passages": [],
-   "absence": "\"brak(e|ing)\" and \"regenerat\": 0 blocks. \"generator|motor\": 14 blocks, none about recovering energy from a moving car."
+   "absence": "\"brak(e|ing)\": 0 blocks. \"regenerat\": 0 blocks. \"motors?\\b|generators?\\b\": 14 blocks, none about recovering energy from a moving car. p207 is about hybrid and electric cars, but only about their battery voltage."
   },
   {
    "id": "n8",
