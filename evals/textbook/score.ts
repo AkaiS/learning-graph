@@ -15,9 +15,11 @@ export type BlockRef = z.infer<typeof BlockRef>
 
 const Passage = z.object({
   stance: z.enum(['supports', 'contradicts']),
-  /** `states`: settles the Note on its own. `partly`: a material part, a special case, or a consequence. */
+  /** `states`: settles the whole Note. `partly`: settles some of the claims of a Note that makes several. */
   grade: z.enum(['states', 'partly']),
-  /** More than one block when the parser split one sentence. */
+  /** For `partly`: the claims it settles, as positions in `claims` of the Note, from 1. */
+  claims: z.array(z.number().int().positive()).min(1).optional(),
+  /** More than one block when the parser split a sentence, or when a neighbour names what the passage is about. */
   blocks: z.array(BlockRef).min(1),
 })
 type Passage = z.infer<typeof Passage>
@@ -29,7 +31,11 @@ const Note = z.object({
   expected: Verdict,
   /** The block the learner was reading. Its section is the one a run with a section is given. */
   home: z.object({ id: z.string(), page: z.number().int(), anchor: z.string() }),
+  /** The claims of a Note that makes several. A Note without this makes one. */
+  claims: z.array(z.string()).min(2).optional(),
   passages: z.array(Passage),
+  /** On the topic, but settles no claim: a special case, an example, a consequence. Not a mark, and citing it is neither right nor wrong. */
+  related: z.array(Passage.pick({ blocks: true })).default([]),
   /** Blocks a variant cited that a reader judged not to bear on the Note. */
   rejected: z.array(BlockRef).default([]),
   /** For a Note the book does not address: how that was checked. */
@@ -78,6 +84,7 @@ export interface PlacedNote {
   note: Note
   homeId: string
   passages: Array<{ grade: Passage['grade']; ids: Array<string> }>
+  related: Set<string>
   rejected: Set<string>
 }
 
@@ -86,6 +93,7 @@ export function placeNote(note: Note, finder: BlockFinder): PlacedNote {
     note,
     homeId: finder.find(note.home)[0],
     passages: note.passages.map((p) => ({ grade: p.grade, ids: p.blocks.flatMap(finder.find) })),
+    related: new Set(note.related.flatMap((p) => p.blocks).flatMap(finder.find)),
     rejected: new Set(note.rejected.flatMap(finder.find)),
   }
 }
@@ -111,18 +119,20 @@ export interface Score {
   stateFound: number
   /** Cited passages by what the marks say about them. All zero for `not_in_book`, where the closest passage is asked for. */
   citedRight: number
+  citedRelated: number
   citedWrong: number
   citedUnmarked: Array<string>
 }
 
 const holds = (ids: ReadonlySet<string>) => (p: { ids: Array<string> }) => p.ids.some((id) => ids.has(id))
 
-export function scoreOutcome({ note, passages, rejected }: PlacedNote, outcome: Outcome): Score {
+export function scoreOutcome({ note, passages, related, rejected }: PlacedNote, outcome: Outcome): Score {
   const cited = new Set(outcome.cited.map((c) => c.id))
   const shown = new Set(outcome.shown)
   const marked = new Set(passages.flatMap((p) => p.ids))
   const states = passages.filter((p) => p.grade === 'states')
   const graded = note.kind === 'not_in_book' ? [] : outcome.cited.map((c) => c.id)
+  const unmarked = graded.filter((id) => !marked.has(id))
   return {
     verdictRight: outcome.verdict === note.expected,
     flagged: outcome.verdict === 'incorrect' || outcome.verdict === 'partially_correct',
@@ -132,8 +142,9 @@ export function scoreOutcome({ note, passages, rejected }: PlacedNote, outcome: 
     stateMarks: states.length,
     stateFound: states.filter(holds(cited)).length,
     citedRight: graded.filter((id) => marked.has(id)).length,
-    citedWrong: graded.filter((id) => !marked.has(id) && rejected.has(id)).length,
-    citedUnmarked: graded.filter((id) => !marked.has(id) && !rejected.has(id)),
+    citedRelated: unmarked.filter((id) => related.has(id)).length,
+    citedWrong: unmarked.filter((id) => rejected.has(id)).length,
+    citedUnmarked: unmarked.filter((id) => !related.has(id) && !rejected.has(id)),
   }
 }
 

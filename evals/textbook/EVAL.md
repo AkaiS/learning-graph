@@ -57,19 +57,26 @@ What it does not show: a scanned book, a book with two text columns, a book with
 
 Every Note names its subject, so that a reader who sees only the Note knows what it is about. The learner's own Notes do this, and in a whole textbook nothing else says which topic a Note belongs to.
 
-On average, 44% of the content words of a `paraphrase` Note are also in the marked passage that shares the most words with it (range 22% to 75%). For `wrong` Notes it is 65%, and for `verbatim` Notes 100%.
+On average, 42% of the content words of a `paraphrase` Note are also in the marked passage that shares the most words with it (range 22% to 75%). For `wrong` Notes it is about 65%, and for `verbatim` Notes 100%.
 
 The Notes are new. They copy the length and style of the learner's own Notes (short, one plain fact) and none of their content.
 
 ### Marks
 
-A mark is one passage of the book that bears on the Note. Every such passage is marked, in every chapter.
+A mark is one passage of the book that settles the Note, or one of its claims. Every such passage is marked, in every chapter.
 
+- `claims`, on a Note: its claims, when it makes more than one. p3, p4, w3, and w4 do. A Note without `claims` makes one claim.
 - `stance`: `supports` or `contradicts`.
-- `grade`: `states` when the passage settles the Note on its own. `partly` when it gives a material part, a special case, or a direct consequence.
-- `blocks`: the block that holds it, or several when the parser split one sentence or when the passage needs both blocks (p15). Citing any one of them finds the passage.
+- `grade`: `states` when the passage settles the whole Note. `partly` when the Note makes several claims and the passage settles at least one, but not all. `claims` on the passage says which. A Note with one claim cannot have a `partly` passage.
+- `blocks`: the block that holds the passage, or several. A passage that does not say what it is about is joined with the block near it that does, if the two together settle the Note. A sentence that the parser split is joined too. Citing any one of the blocks finds the passage.
 - `home`: the block the learner was reading. For `not_in_book` it is the closest topic.
-- `rejected`: blocks that a variant cited or a reader proposed, and that were judged not to bear on the Note.
+
+Two lists hold blocks that are not marks:
+
+- `related`: a special case, an example, or a consequence. It is about the topic, but does not settle the Note or any claim in it. A variant does not have to find it. A citation of it counts neither as right nor as wrong, and has its own column.
+- `rejected`: a block that a variant cited or a reader proposed, and that does not help to decide. A citation of it counts as wrong.
+
+An example is `states` when it shows everything the Note says and gives the reason, because the reason holds for every case. An example without the reason is `related`. For a Note that says something "can" happen (p7), one example is enough. For a `wrong` Note, one counterexample is enough. "X, not Y" is one claim when Y only denies X, and so is "X because Y".
 
 A block id is a hash of the block's own text, so it needs no second hash. `anchor` is a quote of a few words. When a parser change gives a block a new id, the harness finds the mark by its anchor on the same page or one beside it, and says how many it found that way. When it finds none, the run stops.
 
@@ -82,6 +89,8 @@ A block id is a hash of the block's own text, so it needs no second hash. `ancho
 For `not_in_book`, `absence` records the search terms and what their hits were about.
 
 ### Differences between the readers
+
+The grades in this section up to `t1-v5` use the old meaning of `partly`: a material part, a special case, or a direct consequence. `t1-v6` graded every passage again.
 
 Both readers gave the same verdict on all 40 Notes. They differed on marks. 125 passages were marked by both. A block is named here by its page and the first four characters after `pb-`.
 
@@ -169,7 +178,7 @@ The middle column shows that the whole difference between `t1-v3` and `t1-v4` co
 
 Three close cases stay `states`: w8 p341 `eb08` says "load" and "transmission line", but also says that a load impedance that is too small lowers the power. w9 p158 `e167` is a heading, and its section title names the plane wave. p10 p326 `bc59` says "RL circuit" and "inductive circuit".
 
-`t1-v5` has 211 passages, 92 of them `states`. The Notes, expected verdicts, and `rejected` blocks are the same. No second reader has checked these 8 changes. The same measurement with 0 model calls, for the 16 `paraphrase` Notes with no section:
+`t1-v5` has 211 passages, 92 of them `states`. The Notes, expected verdicts, and `rejected` blocks are the same. No second reader checked these 8 changes, and `t1-v6` replaces them. The same measurement with 0 model calls, for the 16 `paraphrase` Notes with no section:
 
 | | `t1-v4` | `t1-v5` |
 |---|---:|---:|
@@ -179,11 +188,43 @@ Three close cases stay `states`: w8 p341 `eb08` says "load" and "transmission li
 
 The words of the Notes and the search are the same, so the whole difference comes from the marks.
 
+**`t1-v6`, after the user corrected the meaning of `partly`.** `partly` is for a Note that makes several claims of which the passage settles only some. It is not for a passage that does not say what it is about. The definitions under [Marks](#marks) replace the old ones, and every passage was graded again.
+
+| | `t1-v4` | `t1-v5` | `t1-v6` |
+|---|---:|---:|---:|
+| `states` | 99 | 92 | 104 |
+| `partly` | 113 | 119 | 5 |
+| `related` | – | – | 107 |
+| `rejected` | 19 | 19 | 3 |
+
+- **96 blocks went from `partly` to `related`**, and 22 from `partly` to `states`, most of them joined with a block near them. 5 stay `partly`: p3 `1dfa`; p4 `9c4c`, `6fc9`, `591d`; w3 `fd8d`.
+- **The 7 passages that `t1-v5` lowered:** 6 are `states` again, joined with the text that names their subject. w6 p215 `ebc9` is only about pipes and is `related`.
+- **16 of the 19 `rejected` blocks moved:** 14 to `related`, and 2 (p5 p199 `4e74`, p7 p373 `9ad1`) into a joined `states` passage.
+- **23 passages have more than one block.** 6 of these blocks were in no list before. They name the subject of the block near them, or give the reason for what it says.
+
+Every Note other than `not_in_book` has at least one `states` passage. The Notes and expected verdicts are the same.
+
+A new second reader (`claude-opus-5-6`, effort `medium`) graded 230 passages with only the new definitions and the book, without the first reader's grades or the expected verdicts. It gave the expected verdict on all 32 Notes and the same grade on 205 of 230 passages. Of the 25 differences, the reader's grade was taken for 15. 13 went up to `states`, because the example gives its reason or the joined text settles the Note: p5 `0d8e`, `771c`, `7d91`, `4e74`; p6 `fd3e`, `3fcd`; v6 `771c`, `2f36`; p14 `9a68` with `8128`, `4b51`, `0fe9`, `444e`; w6 `444e`. p9 `4cad` and w2 `b8be` became `related`. The first reader's grade was kept for 10:
+
+- `related`: w9 `d5b8`, p1 `b002`, p14 `ac1d`, where the reader said `states`. p2 `890b` and `285c`, where the reader counted two claims and said `partly`.
+- `states`: v2 `f5b3`, where the reader said `related`. w4 `925b`, joined with `2ff7`, where the reader said `partly` for the claim about Thomson.
+- `rejected`: p5 `e480`, which only defines a conductor, and p12 `6006` and p14 `673c`, which ask a question and do not answer it. The reader said `related`.
+
+The same measurement with 0 model calls, for the 16 `paraphrase` Notes with no section:
+
+| | `t1-v5` | `t1-v6` |
+|---|---:|---:|
+| Notes with a `states` passage in the window | 15/16 | 15/16 |
+| `states` passages in the window | 29/34 (85%) | 35/43 (81%) |
+| All marked passages in the window | 77/108 (71%) | 39/47 (83%) |
+
+The search did not change, so the whole difference comes from the marks. The one Note without a passage in the window is p7.
+
 The first reader wrote the Notes and settled the differences, and every reader is a Claude model. No second reader has seen the new words that p2 and p10 got in `t1-v4`. The user's sign-off is the only check by a person.
 
 ### Sentences the parser split
 
-In 30 of the 212 passages of `t1-v4`, the sentence that carries the point is in separate pieces in the parsed text. The same is true of 5 of the 19 `rejected` blocks. The same 30 are among the 211 passages of `t1-v5`: 12 are `states` and 18 are `partly`. The parser (`pdfjs` 1.2.0) cuts a sentence in these places:
+In 17 of the 109 marked passages of `t1-v6`, the sentence that carries the point is in separate pieces in the parsed text. The same is true of 13 of the 107 `related` passages and 1 of the 3 `rejected` blocks. The parser (`pdfjs` 1.2.0) cuts a sentence in these places:
 
 - **At a page end or a column end.** w10 p375 `f2b8`: "Diamagnetic materials … are repelled" and "from regions of strong magnetic field" are in different blocks.
 - **Around an equation on its own line.** v2 p266 `1f53` starts with "which is the equation of continuity". Some of these equations are also missing from the parsed text or damaged. w8 p341 `edf0` lost its exponents.
@@ -225,10 +266,10 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 
 - **Verdict right**: the verdict equals the expected one.
 - **Flagged wrong**: the verdict is `incorrect` or `partially_correct`. On `wrong` Notes this is the share where the learner is told that something is wrong. On the other kinds it is a false alarm.
-- **Marks found per Note**: the share of a Note's marked passages that the answer cites, averaged over Notes. The judge prompt asks for 1 to 3 passages, so a Note with 10 marks can reach 0.30 at most. **Marks found** gives the raw counts, and **Of those that state it** counts `states` marks only.
+- **Marks found per Note**: the share of a Note's marked passages that the answer cites, averaged over Notes. The judge prompt asks for 1 to 3 passages, so a Note with 10 marks can reach 0.30 at most. **Marks found** gives the raw counts, and **Of those that state it** counts `states` marks only. `related` passages are in none of these counts.
 - **Any mark found**: the share of Notes where at least one cited passage is marked.
 - **Marks shown**: the share of marked passages whose text was in a prompt or a tool result. It separates what the search reached from what the judge chose to cite.
-- **Cited right**: the share of cited passages that are marked. `not_in_book` is left out, because the prompt asks for the closest passage there. **Cited, unmarked** counts cited passages that no reader has judged yet. They count against **Cited right** until they are judged.
+- **Cited right**: the share of cited passages that are marked. `not_in_book` is left out, because the prompt asks for the closest passage there. **Cited, related** counts cited passages in `related`. They are in neither part of the **Cited right** fraction. **Cited, unmarked** counts cited passages that no reader has judged yet. They count against **Cited right** until they are judged.
 - **Total s**: wall-clock time of one judgment. **Search s** is the time a tool call was open, plus the app's own work outside its model calls. **Model s** is the rest, with the start of the Claude Code process in it. Tool time is measured from the message that asks for a tool to the message that holds its result, so it includes the trip through the SDK and is an upper bound.
 - **Agent calls**: calls to `askAgentWithUsage`. **Turns** and **Tool calls** are inside them.
 - **Paired difference**: the mean difference over the same Notes, ± its paired standard error. A difference inside 2 standard errors is inconclusive.
@@ -236,7 +277,7 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 ## Rules
 
 1. State a hypothesis and a label before a live run.
-2. After a live run, every unmarked citation goes to a reader without the name of the variant that cited it. The reader's answer becomes a mark or a `rejected` entry, the dataset gets a new version, and every variant is scored again on it with `--from`.
+2. After a live run, every unmarked citation goes to a reader without the name of the variant that cited it. The reader's answer becomes a mark, a `related` entry, or a `rejected` entry, the dataset gets a new version, and every variant is scored again on it with `--from`.
 3. Never compare rows from two dataset versions.
 4. Report the tables that `eval.ts` prints, with n, in this file and in the PR.
 5. `--mock` checks the harness. Its verdicts are right whenever a marked block is within reach, so they say nothing about the model. The harness refuses `--mock --log`.
@@ -247,7 +288,7 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 
 ## Pilot
 
-The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have had new words since then, so its numbers do not describe `t1-v5`. Its other 32 judgments can be reused with `--from`.
+The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have had new words since then, so its numbers do not describe `t1-v6`. Its other 32 judgments are scored again on `t1-v6` in [The pilot on `t1-v6`](#the-pilot-on-t1-v6).
 
 12 Notes, 3 of each kind (v3, v5, v6, p2, p7, p12, w2, w3, w7, n1, n4, n8), both variants, both section settings: 48 live judgments, 0 errors, $4.52. The judgments add up to 320 s. They ran in six processes at once and finished in 92 s. The judgments were made at commit `62f085e` on `t1-v1`, and scored at `d653a95` on `t1-v2`. The two commits differ only in marks. Ledger label: `pilot-12-notes`.
 

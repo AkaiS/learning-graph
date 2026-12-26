@@ -180,6 +180,7 @@ function summarize(rows: Array<Row>) {
     anyFound: marked.filter((r) => r.score.found > 0).length,
     markedNotes: marked.length,
     citedRight: total((s) => s.citedRight),
+    citedRelated: total((s) => s.citedRelated),
     citedWrong: total((s) => s.citedWrong),
     citedUnmarked: total((s) => s.citedUnmarked.length),
     wallMs: times((r) => r.run.wallMs),
@@ -275,10 +276,10 @@ function printReport(r: ReturnType<typeof report>, rows: Array<Row>) {
   console.log(`Textbook ${r.dataset}${r.signedOff ? '' : ' (not signed off)'}, ${r.mode}, ${r.model}, commit ${r.commit}`)
   console.log(`Book: ${pages} pages, ${blocks} blocks, parser ${parser} ${parserVersion}, parsed in ${(parseMs / 1000).toFixed(2)} s, indexed in ${(indexMs / 1000).toFixed(2)} s\n`)
   console.log(table(
-    ['Section', 'Variant', 'Kind', 'n', 'Verdict right', 'Flagged wrong', 'Marks found per Note', 'Marks found', 'Of those that state it', 'Any mark found', 'Marks shown', 'Cited right', 'Cited, unmarked', 'Errors'],
+    ['Section', 'Variant', 'Kind', 'n', 'Verdict right', 'Flagged wrong', 'Marks found per Note', 'Marks found', 'Of those that state it', 'Any mark found', 'Marks shown', 'Cited right', 'Cited, related', 'Cited, unmarked', 'Errors'],
     r.groups.map((g) => [
       g.section, g.variant, g.kind, g.n, of(g.verdictRight, g.n), of(g.flagged, g.n), g.foundPerNote?.toFixed(2) ?? '–', of(g.found, g.marks), of(g.stateFound, g.stateMarks),
-      of(g.anyFound, g.markedNotes), of(g.shown, g.marks), of(g.citedRight, g.citedRight + g.citedWrong + g.citedUnmarked), g.citedUnmarked, g.errors,
+      of(g.anyFound, g.markedNotes), of(g.shown, g.marks), of(g.citedRight, g.citedRight + g.citedWrong + g.citedUnmarked), g.citedRelated, g.citedUnmarked, g.errors,
     ]),
   ))
   console.log()
@@ -307,7 +308,8 @@ function printReport(r: ReturnType<typeof report>, rows: Array<Row>) {
 if (finder.moved.length > 0) { console.error(`${finder.moved.length} marks were found by their quote, because this parse gave their blocks new ids.`) }
 
 if (args['check-marks']) {
-  console.log(`${dataset.version}: ${placed.length} Notes, ${sum(placed.map((p) => p.passages.length))} marked passages, all found in this parse (${finder.moved.length} by quote).`)
+  const related = sum(placed.map((p) => p.note.related.length))
+  console.log(`${dataset.version}: ${placed.length} Notes, ${sum(placed.map((p) => p.passages.length))} marked and ${related} related passages, all found in this parse (${finder.moved.length} by quote).`)
 } else {
   const wanted = choices(args.notes, placed.map((p) => p.note.id))
   const limit = args.limit ? Number(args.limit) : Number.POSITIVE_INFINITY

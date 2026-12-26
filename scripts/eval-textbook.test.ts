@@ -11,7 +11,7 @@ const { BUDGET_USED, TOOL_BUDGET_CALLS, TOOL_RESULT_CHARS } = await import('../s
 const { createBookTools, writeBookFile } = await import('../evals/textbook/bookFile.ts')
 
 const ref = (id: string, page = 1, anchor = id) => ({ id, page, anchor })
-const blocks = ['pb-a', 'pb-b', 'pb-c', 'pb-d', 'pb-e'].map((id) => ({ id, page: 1, text: `text of ${id}` }))
+const blocks = ['pb-a', 'pb-b', 'pb-c', 'pb-d', 'pb-e', 'pb-f'].map((id) => ({ id, page: 1, text: `text of ${id}` }))
 
 const note = (over: Partial<Note> = {}): Note => ({
   id: 'x1',
@@ -19,10 +19,12 @@ const note = (over: Partial<Note> = {}): Note => ({
   statement: 's',
   expected: 'correct',
   home: ref('pb-a'),
+  claims: ['first', 'second'],
   passages: [
     { stance: 'supports', grade: 'states', blocks: [ref('pb-a'), ref('pb-b')] },
-    { stance: 'supports', grade: 'partly', blocks: [ref('pb-c')] },
+    { stance: 'supports', grade: 'partly', claims: [1], blocks: [ref('pb-c')] },
   ],
+  related: [{ blocks: [ref('pb-f'), ref('pb-c')] }],
   rejected: [ref('pb-d')],
   ...over,
 })
@@ -44,6 +46,12 @@ await test('a passage split over two blocks is found once by either block', () =
 await test('a cited block is right, wrong, or not yet judged', () => {
   const score = scoreOutcome(placeNote(note(), blockFinder(blocks)), outcome('correct', ['pb-c', 'pb-d', 'pb-e']))
   assert.deepEqual([score.citedRight, score.citedWrong, score.citedUnmarked], [1, 1, ['pb-e']])
+})
+
+await test('a cited related block is neither right nor wrong, and a block that is also a mark stays a mark', () => {
+  const score = scoreOutcome(placeNote(note(), blockFinder(blocks)), outcome('correct', ['pb-c', 'pb-f'], ['pb-f']))
+  assert.deepEqual([score.citedRight, score.citedRelated, score.citedWrong, score.citedUnmarked], [1, 1, 0, []])
+  assert.deepEqual([score.marks, score.found, score.shown], [2, 1, 0])
 })
 
 await test('a Note the book does not address has no marks to find and its closest passage is not graded', () => {
@@ -155,7 +163,21 @@ await test('every Note in the dataset has the marks its kind needs, under its ow
     assert.equal(n.absence !== undefined, absent, n.id)
     assert.equal(n.expected === 'not_addressed', absent, n.id)
     assert.equal(n.expected === 'incorrect' || n.expected === 'partially_correct', n.kind === 'wrong', n.id)
-    const words = n.passages.flatMap((p) => p.blocks).concat(n.rejected).map((b) => b.anchor.split(/\s+/u).length)
+    const words = [...n.passages, ...n.related].flatMap((p) => p.blocks).concat(n.rejected).map((b) => b.anchor.split(/\s+/u).length)
     assert.ok(Math.max(0, ...words) <= 12, `${n.id}: an anchor is a short quote, not a copy of the passage`)
+  }
+})
+
+await test('a passage is `partly` only when its Note makes several claims, and the marks of a Note settle all of them', () => {
+  const { notes } = Dataset.parse(JSON.parse(readFileSync(join(import.meta.dirname, '../evals/textbook/dataset.json'), 'utf8')))
+  for (const n of notes.filter((x) => x.kind !== 'not_in_book')) {
+    const every = (n.claims ?? [n.statement]).map((_, i) => i + 1)
+    for (const p of n.passages) {
+      assert.equal(p.claims !== undefined, p.grade === 'partly', n.id)
+      const settled = p.claims ?? every
+      assert.ok(settled.every((c) => every.includes(c)), `${n.id}: a mark names a claim the Note does not make`)
+      assert.ok(p.grade === 'states' || new Set(settled).size < every.length, `${n.id}: a mark that settles every claim is \`states\``)
+    }
+    assert.deepEqual([...new Set(n.passages.flatMap((p) => p.claims ?? every))].toSorted((a, b) => a - b), every, `${n.id}: no mark settles one of its claims`)
   }
 })
