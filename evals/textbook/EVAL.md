@@ -162,7 +162,7 @@ The other 3 of the 25 differences were a fault in the reader's file. The indexer
 
 The middle column shows that the whole difference between `t1-v3` and `t1-v4` comes from the marks. The two rewordings changed no count, and the search did not change. So the higher share of `states` passages does not mean that the search got better.
 
-The first reader wrote the Notes and settled the differences, and all three readers are Claude models. The user's sign-off is the only check by a person.
+The first reader wrote the Notes and settled the differences, and every reader is a Claude model. No second reader has seen the `t1-v4` words of p2 and p10. The user's sign-off is the only check by a person.
 
 ## With and without a section
 
