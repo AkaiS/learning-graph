@@ -1,5 +1,5 @@
 // App mark and name. The name shows only when its container (marked @container) is at least
-// 34rem wide; below that, only the mark shows.
+// 40rem wide; below that, only the mark shows.
 export function AppBrand() {
   return (
     <span className="flex shrink-0 items-center gap-2 pr-1.5 pl-0.5" title="Learning Graph">
@@ -11,7 +11,7 @@ export function AppBrand() {
           <circle cx="9.5" cy="14.5" r="2.7" className="fill-sky-400" />
         </svg>
       </span>
-      <span className="hidden text-[15px] leading-none font-semibold tracking-tight whitespace-nowrap @[34rem]:inline">
+      <span className="hidden text-[15px] leading-none font-semibold tracking-tight whitespace-nowrap @[40rem]:inline">
         Learning <span className="text-muted-foreground">Graph</span>
       </span>
     </span>

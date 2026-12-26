@@ -69,7 +69,7 @@ export function SavedPage({
             <PencilIcon /> Edit details
           </Button>
         )}
-        {open && <VerifiedToggle verified={verified} phone={false} />}
+        {open && <VerifiedToggle verified={verified} phone={false} className="h-8" />}
       </div>
       {open && live && live.found < live.total && (
         <p className="text-xs text-muted-foreground">

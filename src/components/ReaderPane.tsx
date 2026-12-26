@@ -2,13 +2,19 @@ import { Loader2Icon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import type { Domain, GraphNode } from '@/api'
 import { QuickNoteComposer, WhisperPill } from '@/components/QuickNoteComposer'
-import { AddedToast, SavedToast } from '@/components/SourceToast'
+import { AddedToast } from '@/components/SourceToast'
 import { ArticleMeta } from '@/components/reader-pane/ArticleMeta'
+import { ArticleOptionsMenu } from '@/components/reader-pane/ArticleOptionsMenu'
+import { ConceptField } from '@/components/reader-pane/ConceptField'
+import { SaveBookmark } from '@/components/reader-pane/SaveBookmark'
+import { SaveButton } from '@/components/reader-pane/SaveButton'
 import { ReaderToolbar } from '@/components/reader-pane/ReaderToolbar'
+import { useConceptField } from '@/components/reader-pane/useConceptField'
 import { useQuickNote } from '@/components/reader-pane/useQuickNote'
 import { useReaderArticle } from '@/components/reader-pane/useReaderArticle'
-import { useSaveSource } from '@/components/reader-pane/useSaveSource'
+import { isKnown, useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
+import type { ConceptFieldView } from '@/hooks/usePhoneReaderOverlays'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
 import { useWebSourceRef } from '@/hooks/useWebSourceRef'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
@@ -26,13 +32,15 @@ export interface MobileReaderConfig {
   active: boolean
   composerOpen: boolean
   onComposerOpenChange: (open: boolean) => void
+  conceptField: ConceptFieldView
+  onConceptFieldChange: (view: ConceptFieldView) => void
   selectedNode: GraphNode | null
   onSelectDomain: (id: string | null) => void
   onNotesChanged: () => void
   onViewNodePanel: (nodeId: string) => void
   onCreateNodeForNote: (articleTitle: string) => Promise<GraphNode | null>
   graphError: string | null
-  // The domain drawer's action slot: the Save source/Note pill renders there.
+  // The domain drawer's action slot: the Note pill renders there.
   actionSlot: HTMLElement | null
 }
 
@@ -40,7 +48,6 @@ interface Props {
   source: ReaderSource | null
   navKind: NavKind
   scrollTarget: ReaderScrollTarget | null
-  nodes: Array<GraphNode>
   activeDomainId: string | null
   domains: Array<Domain>
   onMoveToDomain: (nodeId: string, from: string | null, to: string | null) => void
@@ -60,15 +67,14 @@ interface Props {
   mobile?: MobileReaderConfig
   // The app brand, shown before the search field (mark only when the row is narrow).
   brand?: React.ReactNode
-  // Extra controls at the end of the desktop search row.
-  topBarExtra?: React.ReactNode
+  // The app menu at the end of the desktop search row.
+  menu?: React.ReactNode
 }
 
 export function ReaderPane({
   source,
   navKind,
   scrollTarget,
-  nodes,
   activeDomainId,
   domains,
   onMoveToDomain,
@@ -87,7 +93,7 @@ export function ReaderPane({
   phone,
   mobile,
   brand,
-  topBarExtra,
+  menu,
 }: Props) {
   const {
     scrollRef,
@@ -100,7 +106,7 @@ export function ReaderPane({
     refreshNote,
     refresh,
     saving,
-    save,
+    save: savePage,
     openArticle,
     handleContentClick,
   } = useReaderArticle({ source, navKind, scrollTarget, onNavigateArticle, onCanonicalArticle, onPreviewSaved, phone })
@@ -129,47 +135,37 @@ export function ReaderPane({
     handleSaveSourceNote,
   } = useQuickNote(mobile, composerOpen, activeDomainId, noteSource, onPreviewSaved)
   const articleTitle = article && !noteSource ? article.title : null
-  const {
-    savedSource,
-    toast,
-    toastSource,
-    setToast,
-    saving: savingSource,
-    saveSource,
-    showSaved,
-    makeConcept,
-  } = useSaveSource({ title: articleTitle, activeDomainId, onSaved: clearQuickStatus })
-  const toastShown = phone ? !!mobile?.active && !composerOpen : true
-
-  const articleNode = article && !noteSource
-    ? (nodes.find((n) => n.articleTitle === article.title) ??
-      nodes.find((n) => savedSource?.nodeIds.includes(n.id)) ??
-      nodes.find((n) => !n.articleTitle && n.term.trim().toLowerCase() === article.title.toLowerCase()))
-    : undefined
+  const save = useSaveSource(articleTitle)
+  const { destination, toast, setToast } = save
+  const showInGraph = phone && mobile ? mobile.onViewNodePanel : onSelectNode
+  const conceptField = useConceptField(mobile)
+  const conceptFieldOpen = conceptField.view !== 'closed'
+  const savePanel = { save, domains, activeDomainId, onShowInGraph: showInGraph }
+  const optionsMenu = article && source && (
+    <ArticleOptionsMenu
+      article={article}
+      source={source}
+      phone={phone}
+      verified={verified}
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+    />
+  )
 
   return (
     <div className="flex h-full flex-col">
       <ReaderToolbar
-        article={article}
-        source={source}
-        articleNode={articleNode}
-        loadingTitle={loadingTitle}
+        title={loadingTitle ?? article?.title ?? ''}
+        loading={loading}
         phone={phone && !!mobile}
         brand={brand}
-        topBarExtra={topBarExtra}
-        saved={!!savedSource}
-        saving={savingSource}
-        verified={verified}
-        notesOpen={sourceNotesOpen}
-        onToggleNotes={onToggleSourceNotes}
+        saveControl={phone && mobile ? <SaveBookmark save={save} domains={domains} onOpenField={conceptField.showConcepts} /> : <SaveButton {...savePanel} />}
+        menu={menu}
+        notes={article && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
         onOpenArticle={openArticle}
         onPreviewUrl={onPreviewUrl}
         onOpenWebSource={onOpenWebSource}
         onOpenSourcesList={onOpenSourcesList}
-        onSelectNode={onSelectNode}
-        onSaveSource={() => {
-          if (savedSource) { showSaved(savedSource) } else if (articleTitle) { void saveSource(articleTitle) }
-        }}
       />
       {phone && mobile?.graphError && (
         <p className="border-b bg-destructive/10 px-3 py-1 text-xs text-destructive">{mobile.graphError}</p>
@@ -180,7 +176,7 @@ export function ReaderPane({
         <div
           ref={scrollRef}
           data-reading-web-source={article?.webSourceId}
-          className="relative flex-1 overflow-y-auto"
+          className={cn('relative flex-1', conceptFieldOpen ? 'overflow-hidden' : 'overflow-y-auto')}
           {...proseTapHandlers}
         >
           {error && <p className="p-4 text-sm text-destructive">{error}</p>}
@@ -204,22 +200,27 @@ export function ReaderPane({
           )}
           {article && !loadingTitle && (
             <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
-              <h1 className="mb-1">{savedRef?.title ?? article.title}</h1>
-              {source && (
-                <ArticleMeta
-                  article={article}
-                  source={source}
-                  phone={phone && !!mobile}
-                  verified={verified}
-                  refreshing={refreshing}
-                  refreshNote={refreshNote}
-                  onRefresh={() => void refresh()}
-                  saving={saving}
-                  onSave={() => void save()}
-                  notesOpen={sourceNotesOpen}
-                  onToggleNotes={onToggleSourceNotes}
-                />
-              )}
+              <div className="mb-4 flex flex-col gap-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <h1 className="mb-0 min-w-0 flex-1 wrap-anywhere">{savedRef?.title ?? article.title}</h1>
+                  {!phone && optionsMenu}
+                </div>
+                {phone && <ConceptField {...savePanel} field={conceptField} scrollRef={scrollRef} menu={optionsMenu} />}
+                {source && (
+                  <ArticleMeta
+                    article={article}
+                    source={source}
+                    phone={phone}
+                    verified={verified}
+                    refreshing={refreshing}
+                    refreshNote={refreshNote}
+                    saving={saving}
+                    onSave={() => void savePage()}
+                    notes={phone && noteSource ? { open: sourceNotesOpen, onToggle: onToggleSourceNotes } : null}
+                    menu={phone && noteSource && optionsMenu}
+                  />
+                )}
+              </div>
               <div ref={contentRef} onClick={handleContentClick} dangerouslySetInnerHTML={{ __html: html }} />
             </article>
           )}
@@ -227,30 +228,11 @@ export function ReaderPane({
 
         {phone && mobile?.active && article && !loadingTitle && !composerOpen && mobile.actionSlot &&
           createPortal(
-            <WhisperPill
-              hasDraft={quickDraft.trim().length > 0}
-              saved={!!savedSource || !!noteSource}
-              onClick={() => {
-                if (articleTitle && !savedSource && !quickDraft.trim()) {
-                  void saveSource(articleTitle)
-                  return
-                }
-                openComposer()
-              }}
-            />,
+            <WhisperPill hasDraft={quickDraft.trim().length > 0} onClick={openComposer} />,
             mobile.actionSlot,
           )}
 
-        {toastSource && toastShown && (
-          <SavedToast
-            key={toastSource.id}
-            source={toastSource}
-            onNewConcept={() => makeConcept(toastSource)}
-            onDone={() => setToast(null)}
-          />
-        )}
-
-        {toast?.kind === 'added' && toastShown && (
+        {!phone && toast && (
           <AddedToast
             added={toast}
             domains={domains}
@@ -264,13 +246,13 @@ export function ReaderPane({
             }}
             onView={() => {
               setToast(null)
-              if (phone && mobile) { mobile.onViewNodePanel(toast.nodeId) } else { onSelectNode(toast.nodeId) }
+              showInGraph(toast.nodeId)
             }}
             onDone={() => setToast(null)}
           />
         )}
 
-        {phone && mobile?.active && quickStatus && !toast && !composerOpen && (
+        {phone && mobile?.active && quickStatus && !composerOpen && !conceptFieldOpen && (
           <div
             role="status"
             aria-live="polite"
@@ -297,7 +279,8 @@ export function ReaderPane({
       {phone && mobile && composerOpen && article && (
         <QuickNoteComposer
           articleTitle={article.title}
-          articleNode={articleNode}
+          articleNode={save.articleNode}
+          unknownNode={isKnown(destination) ? null : destination}
           selectedNode={mobile.selectedNode}
           draft={quickDraft}
           onDraftChange={setQuickDraft}
@@ -308,6 +291,7 @@ export function ReaderPane({
           onSaveToSource={noteSource ? handleSaveSourceNote : undefined}
         />
       )}
+      {phone && <div ref={conceptField.setBarSlot} className="relative z-20 shrink-0" />}
     </div>
   )
 }

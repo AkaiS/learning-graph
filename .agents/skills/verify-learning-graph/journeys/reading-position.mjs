@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { buildPdf } from '../../../../server/testPdf.ts'
 import { graph } from '../scripts/graph.mjs'
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { ARTICLE_TITLE, sqliteRows, startFixture, stubNoteJudge } from '../scripts/webFixture.mjs'
 
 const TITLE = 'Qzxv Field Manual'
@@ -124,7 +124,7 @@ try {
   await g.waitNode({ term: TERM })
 
   step('upload a long PDF with a text layer')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload PDF' }).click()])
   await chooser.setFiles(pdfPath)
   await page.waitForURL((url) => url.searchParams.has('src'), { timeout: 30000 })

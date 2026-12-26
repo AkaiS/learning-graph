@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { sqliteRows, stubNoteJudge } from '../scripts/webFixture.mjs'
 
 const TITLE = 'Gauss Law Verification Notes'
@@ -78,7 +78,7 @@ try {
   }
 
   step('open Sources and upload sample.pdf')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor()
   await upload(pdfPath)
 
@@ -86,8 +86,11 @@ try {
   await page.locator('article h1').filter({ hasText: TITLE }).waitFor({ timeout: 15000 })
   await s.capture('pdf-reader-open')
 
-  step('check ArticleMeta, KaTeX math rendering, and Open original PDF endpoint')
-  await page.getByText(/PDF · 2 pages · OCR/).waitFor()
+  step('check the ⋯ menu, KaTeX math rendering, and Open original PDF endpoint')
+  const openOriginal = await articleOption(page, 'Open original')
+  await openOriginal.getByText(/PDF · 2 pages · OCR/).waitFor()
+  const href = await openOriginal.getAttribute('href')
+  await page.keyboard.press('Escape')
   const mathCheck = await page.evaluate(() => ({
     katexCount: document.querySelectorAll('article .katex').length,
     katexErrors: document.querySelectorAll('article .katex-error').length,
@@ -102,8 +105,6 @@ try {
   expect(sources.length === 1 && sources[0].title === TITLE && sources[0].captureMethod === 'pdf_upload', `one PDF source saved (got ${JSON.stringify(sources)})`)
   const sourceId = sources[0].id
 
-  const openOriginal = page.getByRole('link', { name: 'Open original' })
-  const href = await openOriginal.getAttribute('href')
   expect(href === `/api/web-sources/${sourceId}/pdf`, `Open original href matches PDF route (got ${href})`)
   const pdfResp = await fetch(`${run.WEB_URL}${href}`)
   expect(pdfResp.status === 200, `GET ${href} returned ${pdfResp.status}`)
@@ -127,7 +128,7 @@ try {
   await s.capture('pdf-note-judged')
 
   step('a file that is not a PDF is refused, and the same PDF again opens the saved one')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await upload({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('plain text') })
   await page.getByText('The file is not a PDF').waitFor()
   await s.capture('refused')
@@ -137,7 +138,7 @@ try {
   expect((await s.api('/web-sources')).length === 1, 'the second upload adds no row')
 
   step('return to Sources, confirm PDF row, and delete with raw-file cleanup')
-  await page.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(page, 'Sources')
   await page.getByText('PDF · 2 pages').waitFor()
   await s.capture('sources-list')
   page.once('dialog', (dialog) => dialog.accept())
@@ -173,7 +174,8 @@ try {
     await phoneUpload(pdfPath)
     await phone.waitForURL((url) => url.searchParams.has('src'), { timeout: 15000 })
     await phone.locator('article h1').filter({ hasText: TITLE }).waitFor({ timeout: 15000 })
-    await phone.getByText(/PDF · 2 pages · OCR/).waitFor()
+    await (await articleOption(phone, 'Open original')).getByText(/PDF · 2 pages · OCR/).waitFor()
+    await phone.keyboard.press('Escape')
     const phoneSources = await s.api('/web-sources')
     expect(
       phoneSources.length === 1 && phoneSources[0].id === new URL(phone.url()).searchParams.get('src'),

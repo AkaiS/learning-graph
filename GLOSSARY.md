@@ -72,6 +72,10 @@ _Avoid_: Grounding span, passage, quote, snippet, citation, excerpt
 An append-only statement the learner writes while reading to capture what they understand in their own words; may span one or multiple ideas. Its text never changes, but its links to Concept Nodes (zero or more) can. A Note written on a Web Source belongs to that Web Source; any other Note must link to at least one Concept Node.
 _Avoid_: Explanation, answer, entry, comment
 
+**Synthesis**:
+A statement the learner writes that links two or more things they understand and says how they relate: several Concept Nodes, or what several Sources say about one Concept Node. It comes from the learner's own understanding, so it does not have to cite a Source. A defined Concept Edge is a Synthesis of two Concept Nodes; the other forms are planned.
+_Avoid_: Summary, note, explanation, connection
+
 **Web Source**:
 A non-Wikipedia web page the learner saved to read and write Notes on, stored once per normalized URL as a sanitized copy whose paragraphs are numbered so Source Passages keep pointing at the same text. Notes on a Web Source are judged only against that Web Source.
 _Avoid_: Bookmark, link, clipping, external article

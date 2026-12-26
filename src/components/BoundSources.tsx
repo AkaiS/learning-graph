@@ -47,7 +47,7 @@ export function BoundSources({ node, phone = false }: { node: GraphNode; phone?:
                 variant="ghost"
                 size={phone ? 'icon' : 'icon-xs'}
                 className={cn('shrink-0 text-muted-foreground', phone && 'size-11')}
-                onClick={() => setConcepts(s, s.nodeIds.filter((id) => id !== node.id))}
+                onClick={() => void setConcepts(s, s.nodeIds.filter((id) => id !== node.id))}
                 aria-label={`Unbind ${s.title}`}
                 title="Unbind this source"
               >

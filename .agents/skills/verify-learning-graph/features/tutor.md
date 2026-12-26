@@ -14,13 +14,13 @@ A desktop page that shows one worked experiment (Thévenin equivalents, Experime
 
 ## How to get to it (user POV)
 
-- Desktop: click `Tutor` at the right of the reader's top bar, beside `Practice`.
+- Desktop: click `Menu` at the right of the reader's top bar, then `Tutor`.
 
 ## Driving it with Playwright
 
 Journey: `journeys/tutor.mjs` (1440×900), on a fresh run. It calls neither Claude nor Wikipedia.
 
-- **Open.** `getByRole('button', { name: 'Tutor', exact: true })`, then wait for `getByRole('heading', { name: 'Short the terminals', level: 1 })`. `history.length` grows by 1.
+- **Open.** `openMenuItem(page, 'Tutor')` from `scripts/lib.mjs`, then wait for `getByRole('heading', { name: 'Short the terminals', level: 1 })`. `history.length` grows by 1.
 - **Chat.** The reply box is `getByRole('textbox', { name: 'Reply' })` and the conversation is `getByRole('region', { name: 'Tutor chat' })`.
 - **Reference.** The open sidebar is `getByRole('complementary', { name: 'Reference' })`; the collapsed one is `getByRole('navigation', { name: 'Reference rail' })`.
 - **Leave.** The header buttons are in `getByRole('navigation', { name: 'Primary' })`.

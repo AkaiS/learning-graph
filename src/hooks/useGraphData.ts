@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { Domain, GraphEdge, GraphNode, Judgment, Practice, Prerequisite, Source } from '@/api'
+import type { LoadStatus } from '@/lib/loadStatus'
 import { emitNotesChanged } from '@/lib/notesSignal'
 import { emitSourcesChanged } from '@/lib/sourcesSignal'
 import { errorMessage } from '../../shared/errorMessage'
@@ -18,7 +19,7 @@ export function useGraphData() {
   const [nodes, setNodes] = useState<Array<GraphNode>>([])
   const [edges, setEdges] = useState<Array<GraphEdge>>([])
   const [domains, setDomains] = useState<Array<Domain>>([])
-  const [loaded, setLoaded] = useState(false)
+  const [status, setStatus] = useState<LoadStatus>('loading')
   const [practice, setPractice] = useState<Practice | null>(null)
   const [prerequisites, setPrerequisites] = useState<Array<Prerequisite>>([])
   const [checkingUnderstandingNodes, setCheckingUnderstandingNodes] = useState<Set<string>>(() => new Set())
@@ -67,19 +68,30 @@ export function useGraphData() {
     return result.nodes
   }, [])
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+    try {
       const g = await api.getGraph()
       setNodes(g.nodes)
       setEdges(g.edges)
       setDomains(g.domains)
-      setLoaded(true)
+      setStatus('loaded')
       if (hasNewArticle(g.nodes, await syncEdges())) { void suggestPrerequisites() }
       refreshPractice()
       setPrerequisites(await api.listPrerequisites())
+      setError(null)
+    } catch (error_) {
+      // The steps after the graph itself can fail too, and leave it loaded.
+      setStatus((s) => (s === 'loaded' ? s : 'failed'))
+      setError(errorMessage(error_))
     }
-    load().then(() => setError(null), (error_: unknown) => setError(errorMessage(error_)))
   }, [syncEdges, suggestPrerequisites, refreshPractice])
+
+  useEffect(() => { void load() }, [load])
+
+  function reload() {
+    setStatus('loading')
+    void load()
+  }
 
   async function followNewArticles() {
     emitSourcesChanged()
@@ -126,26 +138,27 @@ export function useGraphData() {
     return run(async () => showCreatedNode(await api.createConceptFromSource(source.id, domainId), domainId, onCreated))
   }
 
-  function setSourceConcepts(source: Source, nodeIds: Array<string>) {
+  async function setSourceConcepts(source: Source, nodeIds: Array<string>): Promise<void> {
     const added = nodeIds.filter((id) => !source.nodeIds.includes(id))
     const removed = source.nodeIds.filter((id) => !nodeIds.includes(id))
-    void run(async () => {
-      const updated = await Promise.all([
+    const updated = await run(() =>
+      Promise.all([
         ...added.map((id) => api.bindSource(id, source.id)),
         ...removed.map((id) => api.unbindSource(id, source.id)),
-      ])
-      emitSourcesChanged()
-      const oldArticles = new Map(nodes.map((n) => [n.id, n.articleTitle]))
-      const relinked = updated.filter((n) => n.articleTitle !== (oldArticles.get(n.id) ?? null))
-      for (const node of relinked) {
-        understandingChecksInFlight.current.get(node.id)?.abort()
-        replaceNode(node)
-      }
-      if (relinked.length > 0) {
-        refreshPractice()
-        await followNewArticles()
-      }
-    })
+      ]),
+    )
+    if (!updated) { return }
+    emitSourcesChanged()
+    const oldArticles = new Map(nodes.map((n) => [n.id, n.articleTitle]))
+    const relinked = updated.filter((n) => n.articleTitle !== (oldArticles.get(n.id) ?? null))
+    for (const node of relinked) {
+      understandingChecksInFlight.current.get(node.id)?.abort()
+      replaceNode(node)
+    }
+    if (relinked.length > 0) {
+      refreshPractice()
+      void run(followNewArticles)
+    }
   }
 
   function replaceNode(updated: GraphNode) {
@@ -170,9 +183,9 @@ export function useGraphData() {
     void run(() => Promise.all(positions.map((p) => api.updateNode(p.id, { x: p.x, y: p.y }))))
   }
 
-  function deleteNodes(ids: Array<string>, onDeleted: () => void) {
+  async function deleteNodes(ids: Array<string>, onDeleted: () => void): Promise<void> {
     for (const id of ids) { understandingChecksInFlight.current.get(id)?.abort() }
-    void run(async () => {
+    await run(async () => {
       await Promise.all(ids.map((id) => api.deleteNode(id)))
       setNodes((ns) => ns.filter((n) => !ids.includes(n.id)))
       setEdges((es) => es.filter((e) => !ids.includes(e.sourceId) && !ids.includes(e.targetId)))
@@ -317,7 +330,8 @@ export function useGraphData() {
   }
 
   return {
-    loaded,
+    status,
+    reload,
     nodes,
     edges,
     domains,

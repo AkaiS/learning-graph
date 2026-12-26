@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 
 // Desktop Tutor workspace: entry and history, the experiment controls, a sent message and its
 // preview reply, the reference sidebar (formulas, articles, lock, rail), and what a reload keeps.
@@ -8,7 +8,6 @@ const { page, step } = s
 let ok = false
 
 const param = (name) => new URL(page.url()).searchParams.get(name)
-const tutorButton = page.getByRole('button', { name: 'Tutor', exact: true })
 const primary = page.getByRole('navigation', { name: 'Primary' })
 const experiment = page.getByLabel('Experiment', { exact: true })
 const chat = page.getByRole('region', { name: 'Tutor chat' })
@@ -21,10 +20,10 @@ try {
   const before = await s.api('/graph')
   await page.goto(run.WEB_URL)
 
-  step('Tutor in the reader top bar opens the workspace and pushes a history entry')
-  await tutorButton.waitFor()
+  step('Tutor in the reader Menu opens the workspace and pushes a history entry')
+  await page.getByRole('button', { name: 'Menu', exact: true }).waitFor()
   const entries = await page.evaluate(() => history.length)
-  await tutorButton.click()
+  await openMenuItem(page, 'Tutor')
   await page.getByRole('heading', { name: 'Short the terminals', level: 1 }).waitFor()
   expect(param('mode') === 'tutor', 'the URL has mode=tutor')
   expect(await page.evaluate(() => history.length) === entries + 1, 'opening the tutor pushed one entry')

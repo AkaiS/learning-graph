@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useState } from 'react'
 import { api } from '@/api'
 import type { GraphNode } from '@/api'
 import { createLatest } from '@/lib/latest'
+import type { LoadStatus } from '@/lib/loadStatus'
 import { freeSpotNear } from '../../shared/graphPlacement'
 
 /**
@@ -11,14 +12,23 @@ import { freeSpotNear } from '../../shared/graphPlacement'
  */
 export interface ConceptCatalog {
   nodes: Array<GraphNode>
+  /** Until this is 'loaded', a concept missing from `nodes` can still exist. */
+  graphStatus: LoadStatus
+  reloadGraph: () => void
   activeDomainMemberIds: ReadonlySet<string>
-  createConcept: (term: string) => Promise<GraphNode | null>
+  /** The new Concept Node joins the active Domain unless `domainId` names another, or none (null). */
+  createConcept: (term: string, domainId?: string | null) => Promise<GraphNode | null>
+  /** Deletes a Concept Node with its Notes and edges, without asking. */
+  deleteConcept: (id: string) => Promise<void>
 }
 
 export const ConceptCatalogContext = createContext<ConceptCatalog>({
   nodes: [],
+  graphStatus: 'loading',
+  reloadGraph: () => {},
   activeDomainMemberIds: new Set(),
   createConcept: () => Promise.resolve(null),
+  deleteConcept: () => Promise.resolve(),
 })
 
 export function useConceptCatalog(): ConceptCatalog {
@@ -46,16 +56,29 @@ export function orderConcepts(catalog: Pick<ConceptCatalog, 'nodes' | 'activeDom
  */
 export function useStandaloneConceptCatalog(reloadKey: number): ConceptCatalog {
   const [nodes, setNodes] = useState<Array<GraphNode>>([])
+  const [graphStatus, setGraphStatus] = useState<LoadStatus>('loading')
+  const [reloads, setReloads] = useState(0)
   const [noDomain] = useState<ReadonlySet<string>>(() => new Set())
 
   useEffect(() => {
     const latest = createLatest()
-    void latest.start(api.getGraph(), { done: (graph) => setNodes(graph.nodes), failed: () => {} })
+    void latest.start(api.getGraph(), {
+      done: (graph) => {
+        setNodes(graph.nodes)
+        setGraphStatus('loaded')
+      },
+      failed: () => setGraphStatus('failed'),
+    })
     return () => latest.cancel()
-  }, [reloadKey])
+  }, [reloadKey, reloads])
 
   return {
     nodes,
+    graphStatus,
+    reloadGraph: () => {
+      setGraphStatus('loading')
+      setReloads((n) => n + 1)
+    },
     activeDomainMemberIds: noDomain,
     createConcept: async (term: string) => {
       const center = nodes.length
@@ -65,6 +88,10 @@ export function useStandaloneConceptCatalog(reloadKey: number): ConceptCatalog {
       const node = await api.createNode(term, spot.x, spot.y, null, null, false)
       setNodes((ns) => [...ns, node])
       return node
+    },
+    deleteConcept: async (id: string) => {
+      await api.deleteNode(id)
+      setNodes((ns) => ns.filter((n) => n.id !== id))
     },
   }
 }

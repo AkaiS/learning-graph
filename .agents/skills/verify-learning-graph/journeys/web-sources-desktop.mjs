@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 import { ARTICLE_TITLE, QUOTES, startFixture, stubNoteJudge } from '../scripts/webFixture.mjs'
 
@@ -102,15 +102,16 @@ try {
   expect(paint.ranges >= 1 && paint.blocks >= 1, `verified highlight is painted (${JSON.stringify(paint)})`)
   await s.capture('verified-painted')
 
-  step('toggle Verified off and on')
+  step('turn the verified sections off with the pill, and on again in the ⋯ menu')
   const toggle = page.getByRole('button', { name: 'Verified · 1' })
-  expect((await toggle.getAttribute('aria-pressed')) === 'true', 'Verified starts on')
   await toggle.click()
   await page.waitForFunction(() => !CSS.highlights.has('lg-verified'))
   paint = await verifiedPaint()
-  expect(paint.ranges === 0 && paint.blocks === 0 && (await toggle.getAttribute('aria-pressed')) === 'false', `Verified off clears (${JSON.stringify(paint)})`)
+  expect(paint.ranges === 0 && paint.blocks === 0, `Verified off clears (${JSON.stringify(paint)})`)
+  await toggle.waitFor({ state: 'detached' })
+  const show = await articleOption(page, 'Show verified sections')
   await s.capture('verified-off')
-  await toggle.click()
+  await show.click()
   await page.waitForFunction(() => (CSS.highlights.get('lg-verified')?.size ?? 0) > 0)
   paint = await verifiedPaint()
   expect(paint.ranges >= 1 && paint.blocks >= 1, `Verified on restores (${JSON.stringify(paint)})`)

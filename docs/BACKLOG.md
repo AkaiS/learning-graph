@@ -37,7 +37,7 @@ Lightweight index of open learning-design threads and planned work. Detailed des
 ## 4. Concept Edge Synthesis & Edge Completeness
 - [x] Triaged
 - **Status:** Idea (next synthesis experiment)
-- **Summary:** Use **Concept Edges** (discovered from Wikipedia or created by the learner, always defined by the learner) as the primary synthesis mechanism across Concept Nodes. Today, edge descriptions only get a truthfulness **Note Judgment**; extract the expected relationship statements between two Concept Nodes so learner-authored **Concept Edge** descriptions can also run an **Understanding Check** for completeness.
+- **Summary:** Use **Concept Edges** (discovered from Wikipedia or created by the learner, always defined by the learner) as the primary synthesis mechanism across Concept Nodes. Today, edge descriptions only get a truthfulness **Note Judgment**; extract the expected relationship statements between two Concept Nodes so learner-authored **Concept Edge** descriptions can also run an **Understanding Check** for completeness. A Concept Edge covers only two Concept Nodes; [learning-system-path.md](plans/learning-system-path.md) lists the other forms of **Synthesis**.
 
 ## 5. Textbook Diagnostic Questions (OpenStax)
 - [x] Triaged

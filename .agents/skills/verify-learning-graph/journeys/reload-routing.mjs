@@ -2,7 +2,7 @@
 // mobile = articles too; screen and tab changes use replaceState), and resilience to soft refresh (page.reload) across both desktop
 // and phone viewports (scroll position, selection, tabs, quick-note draft, node draft).
 // Usage: node .agents/skills/verify-learning-graph/journeys/reload-routing.mjs RUN_DIR
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 const ARTICLE = "Ohm's law"
@@ -76,7 +76,7 @@ const run = loadRun(process.argv[2])
     const noteBox = page.getByPlaceholder(`Write what you understand about ${NODE_A} in your own words…`)
     await noteBox.waitFor()
     await noteBox.fill(DESKTOP_DRAFT)
-    await page.getByRole('button', { name: /^Practice/ }).click()
+    await openMenuItem(page, 'Practice')
     const practice = page.getByRole('dialog')
     const tab = () => new URL(page.url()).searchParams.get('tab')
     await practice.waitFor()
@@ -84,7 +84,7 @@ const run = loadRun(process.argv[2])
     await page.keyboard.press('Escape')
     await practice.waitFor({ state: 'hidden' })
     expect(tab() === null, `Escape clears tab=practice (${page.url()})`)
-    await page.getByRole('button', { name: /^Practice/ }).click()
+    await openMenuItem(page, 'Practice')
     await practice.waitFor()
     expect(new URL(page.url()).searchParams.get('node') === nodeA.id, `URL records node=${nodeA.id} (${page.url()})`)
 
@@ -166,9 +166,9 @@ if (!process.exitCode) {
     const h1 = page.locator('article h1')
     await h1.filter({ hasText: ARTICLE }).waitFor({ timeout: 15000 })
 
-    step('mobile: Save source (the pill then reads Add note); scroll down, open the quick-note composer, type a draft')
-    await page.getByRole('button', { name: 'Save source' }).tap()
-    await page.getByRole('button', { name: 'Add note' }).waitFor()
+    step('mobile: save with the bookmark; scroll down, open the quick-note composer, type a draft')
+    await page.getByRole('button', { name: 'Save to Sources', exact: true }).tap()
+    await page.getByRole('button', { name: 'Saved to Sources', exact: true }).waitFor()
     await page.evaluate(() => {
       const scroller = document.querySelector('article')?.closest('.overflow-y-auto')
       if (scroller) { scroller.scrollTop = 520 }

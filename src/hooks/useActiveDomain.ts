@@ -8,14 +8,14 @@ import { loadStoredDomain, saveStoredDomain } from '@/lib/persistence'
  * inside it. Choosing a Domain stores it and asks the graph to tidy.
  */
 export function useActiveDomain(graph: ReturnType<typeof useGraphData>) {
-  const { loaded, nodes, edges, domains, practice } = graph
+  const { status, nodes, edges, domains, practice } = graph
   const [activeDomainId, setActiveDomainId] = useState<string | null>(loadStoredDomain)
   const [tidyRequest, setTidyRequest] = useState<number | null>(null)
 
   // Once, when the domains load: with no stored Domain, or one that is gone, show the first.
   // Set while rendering, so "All nodes" is never drawn first. Not stored: the user did not choose it.
   const [restored, setRestored] = useState(false)
-  if (loaded && !restored) {
+  if (status === 'loaded' && !restored) {
     setRestored(true)
     if (!domains.some((d) => d.id === activeDomainId)) { setActiveDomainId(domains[0]?.id ?? null) }
   }

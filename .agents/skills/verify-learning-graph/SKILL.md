@@ -104,12 +104,14 @@ Do not create state through `POST /api/...` and then claim that a UI journey wor
 
 - **Wikipedia.** Wikipedia search, article fetch and redirect resolution are real requests to `en.wikipedia.org`. Adding any node runs `POST /api/edges/suggest`, which searches Wikipedia for every node that has no article and was not created with `autoResolveWikipedia: false`.
 - **Claude Agent SDK (the user's subscription).** These actions start Claude calls:
-  - creating or linking a node with an `articleTitle` (`prefetchSourceClaims`), which includes `New concept` on a Wikipedia Source and binding one to a concept that has no article. `Save source` alone starts no Claude call
+  - creating or linking a node with an `articleTitle` (`prefetchSourceClaims`), which includes `New concept` on a Wikipedia Source and binding one to a concept that has no article. Saving to Sources alone starts no Claude call
   - saving a Note (`prefetchGapCheck` + automatic `judge`), saving an Edge description (automatic `judge`), or saving a Question (automatic `answer`) on a node that has or matches a Wikipedia article
   - saving a Note through `POST /api/nodes/:id/notes` on a node with an article starts a background understanding check (`prefetchUnderstandingCheck`)
   - `Check`, `Check understanding`, `Answer` / `Re-answer`, and Practice grading
 
   The Web Source journeys route `POST /api/notes/*/judge` to `stubNoteJudge` in `scripts/webFixture.mjs`, which writes a `correct` `judgments` row instead of calling Claude.
+
+  To run a journey that only starts prefetches without using the subscription, launch with `ANTHROPIC_BASE_URL=http://127.0.0.1:9 $S/scripts/launch.sh <RUN_ID>`. The Claude process then retries an address nothing listens on, and no Source Claims are stored. Do not use it for a journey that waits for a Claude answer.
 
   Use concept terms with no Wikipedia match (the journeys use terms that start with `Qzxv`). With such a term, the node keeps `articleTitle: null` and no Claude call starts (automatic `judge`/`answer` calls return HTTP `502` with no source article). Run a journey that calls Claude only when the task is about that feature.
 
@@ -131,12 +133,14 @@ ls "$RUN_DIR/evidence"
 | `scripts/doctor.sh RUN_DIR` | read-only | yes |
 | `scripts/stop.sh RUN_DIR` | | yes |
 | `scripts/ci.sh` | runs the journeys that CI runs on every PR, each on its own instance; no model calls | yes |
-| `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition) | yes |
+| `scripts/lib.mjs` | imported by journeys: `session()` gives `capture`, `api` (read back) and `arrange` (an API precondition); `openMenuItem` and `waitForPracticeCount` for the desktop `Menu`; `articleOption(page, name)` opens the reader's `Article options` menu and returns an item | yes |
 | `scripts/graph.mjs` | imported by journeys: `graph(page)` (including `settle()`), `touch(page)` | yes |
 | `journeys/concept-notes.mjs RUN_DIR` | | yes |
 | `journeys/concept-sheet.mjs RUN_DIR` | touch viewport; arranges a node through the API | yes |
 | `journeys/edges.mjs RUN_DIR` | | yes |
-| `journeys/reader.mjs RUN_DIR` | | yes |
+| `journeys/reader.mjs RUN_DIR` | one Claude prefetch | yes |
+| `journeys/sources.mjs RUN_DIR` | desktop, then touch viewport; four or more Claude prefetches | yes |
+| `journeys/save-destination.mjs RUN_DIR` | desktop, then touch viewport; arranges Domains and 400 nodes through the API; launch with `ANTHROPIC_BASE_URL=http://127.0.0.1:9` | yes |
 | `journeys/reader-races.mjs RUN_DIR` | stubs article responses to control when each arrives; arranges nodes through the API | yes |
 | `journeys/nodepanel-ai-persistence.mjs RUN_DIR` | intercepts AI routes | yes |
 | `journeys/domains.mjs RUN_DIR` | arranges domains through the API | yes |

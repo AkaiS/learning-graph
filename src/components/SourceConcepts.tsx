@@ -46,7 +46,7 @@ export function SourceConcepts({
       <div className={cn('flex items-start gap-1.5', className)}>
         <ConceptCombobox
           value={source.nodeIds}
-          onChange={(nodeIds) => setConcepts(source, nodeIds)}
+          onChange={(nodeIds) => void setConcepts(source, nodeIds)}
           emptyLabel="Bind to concept…"
           className="flex-1"
         />

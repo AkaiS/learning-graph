@@ -8,6 +8,7 @@ export interface VerifiedState {
   toggle: () => void
 }
 
+/** Paints and clears the verified sections. Nothing when there are none. */
 export function VerifiedToggle({ verified, phone, className }: { verified: VerifiedState; phone: boolean; className?: string }) {
   if (verified.count === 0) { return null }
   return (
@@ -22,11 +23,11 @@ export function VerifiedToggle({ verified, phone, className }: { verified: Verif
       }
       className={cn(
         'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium',
-        phone ? 'min-h-11 px-3' : 'h-8',
-        className,
+        phone ? 'min-h-11 px-3' : 'h-6',
         verified.on
           ? 'border-green-600/40 bg-green-100 text-green-900 dark:border-green-400/40 dark:bg-green-950 dark:text-green-200'
           : 'text-muted-foreground hover:bg-muted',
+        className,
       )}
     >
       <ShieldCheckIcon className="size-3.5" />

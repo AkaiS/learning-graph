@@ -35,12 +35,12 @@ A reload restores the article (or the last one from `lg:lastArticle` when the UR
 
 Journey: `journeys/reload-routing.mjs`, a desktop pass (1440×900) and a phone pass (412×915, touch).
 
-- Desktop: read `new URL(page.url()).searchParams` and check `hash === ''`. Open an article, scroll it, follow an internal link, select a node, write a draft in the node panel composer (`Write what you understand about <term> in your own words…`), and open `Practice` (it sets `tab=practice`; Escape closes the popover and clears `tab=`). With the popover open again, Back restores the first article's scroll, keeps `node=` and closes the popover; Forward reopens it; reload keeps the second article, the open popover, the node and the draft.
-- Phone: check `location.hash` and the `[data-phone-screen]` slot without `inert`. The reader pill reads `Save source` until the article is a Source; the journey taps it, and the pill then reads `Add note`, which opens the quick-note composer (placeholder `Write what you understand about <name> in your own words…`, close with `Hide note composer`). A reload keeps the composer open with its draft. A tapped node opens the `ConceptSheet`; `Ask a question` shows the Questions draft. The URL then carries `write=questions` (`write=notes` for a note), so a reload brings the sheet back on the question composer with the kept draft; `Back to concept` returns to the overview and removes `write=`.
+- Desktop: read `new URL(page.url()).searchParams` and check `hash === ''`. Open an article, scroll it, follow an internal link, select a node, write a draft in the node panel composer (`Write what you understand about <term> in your own words…`), and open `Practice` from the `Menu` (it sets `tab=practice`; Escape closes the popover and clears `tab=`). With the popover open again, Back restores the first article's scroll, keeps `node=` and closes the popover; Forward reopens it; reload keeps the second article, the open popover, the node and the draft.
+- Phone: check `location.hash` and the `[data-phone-screen]` slot without `inert`. The journey saves the article with the bookmark `Save to Sources` in the top bar. The reader pill `Add note` opens the quick-note composer (placeholder `Write what you understand about <name> in your own words…`, close with `Hide note composer`). A reload keeps the composer open with its draft. A tapped node opens the `ConceptSheet`; `Ask a question` shows the Questions draft. The URL then carries `write=questions` (`write=notes` for a note), so a reload brings the sheet back on the question composer with the kept draft; `Back to concept` returns to the overview and removes `write=`.
 - Use `page.reload()`, `page.goBack()` and `page.goForward()`.
 
 ## Gotchas
 
 - The reader scroller is the `article` element's `.overflow-y-auto` ancestor; the journey reaches it with that class.
 - The first article load replaces the entry, so Back from the first article leaves the app.
-- Opening a real article fetches Wikipedia. `Save source` starts no Claude call.
+- Opening a real article fetches Wikipedia. `Save to Sources` starts no Claude call.

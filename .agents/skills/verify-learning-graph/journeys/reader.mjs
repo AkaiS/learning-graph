@@ -1,4 +1,4 @@
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { articleOption, expect, loadRun, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 const QUERY = "Ohm's law"
@@ -26,25 +26,36 @@ try {
   const h1 = page.locator('article h1')
   await h1.filter({ hasText: QUERY }).waitFor({ timeout: 15000 })
   expect((await emptyMsg.count()) === 0, 'empty-state message is gone once article loads')
-  await page.getByText(/Saved copy ·/).waitFor()
   await s.capture('article-open')
+
+  step('the ⋯ menu beside the title says when the article was fetched and links to Wikipedia')
+  const onWikipedia = await articleOption(page, 'Open on Wikipedia')
+  expect((await onWikipedia.getAttribute('href')).startsWith('https://en.wikipedia.org/wiki/Ohm'), 'the link opens the article on Wikipedia')
+  await page.getByRole('menuitem', { name: /^Refresh ?Fetched today/ }).waitFor()
+  expect((await page.getByText('verified sections').count()) === 0, 'no verified item without verified sections')
+  await s.capture('article-menu')
+  await page.keyboard.press('Escape')
 
   const cached = await s.api(`/articles/${encodeURIComponent(QUERY)}`)
   expect(cached.title === QUERY && typeof cached.html === 'string' && cached.html.length > 0, 'GET /api/articles returns cached article')
 
-  step('In graph: pan the node out of view, then the reader button selects it and centres the graph on it')
+  step('save to the node of the same name, pan it out of view, then Show in graph selects it and centres the graph on it')
+  await page.getByRole('button', { name: `Save to ${QUERY}`, exact: true }).click()
+  const savedButton = page.getByRole('button', { name: `Saved to ${QUERY}`, exact: true })
+  await savedButton.waitFor()
   await g.waitNode(ohm.id)
   const pane = await g.paneBox()
   for (let i = 0; i < 2; i++) { await g.dragPan(-pane.width * 0.45, -pane.height * 0.3) }
   const away = await g.nodeBox(ohm.id)
-  expect(away.cx < pane.x || away.cy < pane.y, 'the node is out of view before In graph')
-  await page.getByRole('button', { name: 'In graph', exact: true }).click()
+  expect(away.cx < pane.x || away.cy < pane.y, 'the node is out of view before Show in graph')
+  await savedButton.click()
+  await page.getByRole('button', { name: `Show in graph: ${QUERY}`, exact: true }).click()
   await page.getByRole('heading', { name: QUERY, level: 2 }).waitFor()
   await page.waitForTimeout(700)
   const shown = await g.nodeBox(ohm.id)
   step(`node centre (${Math.round(shown.cx)}, ${Math.round(shown.cy)}), pane centre (${Math.round(pane.cx)}, ${Math.round(pane.cy)})`)
-  expect(Math.abs(shown.cx - pane.cx) <= 12 && Math.abs(shown.cy - pane.cy) <= 12, 'In graph centres the node in the graph pane')
-  await s.capture('in-graph')
+  expect(Math.abs(shown.cx - pane.cx) <= 12 && Math.abs(shown.cy - pane.cy) <= 12, 'Show in graph centres the node in the graph pane')
+  await s.capture('show-in-graph')
 
   step('click an image: its Wikipedia file page opens in a new tab and the reader keeps the article')
   // Abort the new tab's request: the journey checks the address, not Wikipedia's page.
@@ -92,7 +103,7 @@ try {
   await s.capture('after-forward')
 
   step('click Refresh to check latest revision from Wikipedia')
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  await (await articleOption(page, 'Refresh')).click()
   await page.getByText(/Already the latest revision|Updated to the latest revision/).waitFor({ timeout: 15000 })
   await s.capture('after-refresh')
 

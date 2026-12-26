@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { expect, loadRun, session } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 import { graph } from '../scripts/graph.mjs'
 
 const TERM = 'Photosynthesis'
@@ -18,9 +18,7 @@ const card = (id) =>
   JSON.parse(execFileSync('sqlite3', ['-json', dbPath, `select * from mastery where target_id = '${id}'`], { encoding: 'utf8' }) || '[]')[0]
 
 async function answerRecall(answer, label) {
-  // The Practice button toggles its popover, so click it only when the popover is closed.
-  const trigger = page.getByRole('button', { name: /^Practice/ })
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') { await trigger.click() }
+  if (!(await page.getByRole('dialog', { name: 'Practice' }).isVisible())) { await openMenuItem(page, 'Practice') }
   await page.getByText(/^Ready for a challenge/).waitFor()
   await page.getByRole('button', { name: new RegExp(`${TERM}\\s*Recall challenge`) }).click()
   await page.getByPlaceholder('Your answer, from memory').waitFor({ timeout: 30_000 })
