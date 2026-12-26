@@ -124,9 +124,11 @@ Refused, and kept in `rejected`:
 
 The first reader's grade, `states`, was kept for 7: v3 p316 `e55a` ("series configurations give addition"); p1 p184 `1d1c` (time dilation measured at 10 m/s); p4 p57 `9c4c` and p58 `6fc9` (charge comes only in multiples of e); p14 p212 `4f4c` ("a single resistor with a smaller resistance value"); w3 p201 `0356` (a breaker is switched back, a fuse is replaced); w10 p375 `f2b8` (the first half of a sentence that the parser split).
 
-Four pairs of blocks that hold one statement were joined into one passage each. The result is 183 passages, 111 of them `states`.
+Four pairs of blocks that hold one statement were joined into one passage each. The result, `t1-v1`, is 183 passages, 111 of them `states`.
 
-The first reader wrote the Notes and settled the differences, and both readers are Claude models. The user's sign-off is the only check by a person.
+**`t1-v2`, after the pilot.** The pilot cited four passages that nobody had marked. A third reader graded them without the name of the variant, mixed with four pairs whose answer was already settled. p2 p202 `4a7b`, p7 p123 `74c6`, and w2 p208 `fd8d` became `partly` marks. p12 p175 `6006` went to `rejected`, because it asks what two films do and does not answer. On the settled pairs the reader agreed with three. It called the fourth, p1 p387 `ff62`, `partly` but borderline, and it stays refused. `t1-v2` has 186 passages, 111 of them `states`.
+
+The first reader wrote the Notes and settled the differences, and all three readers are Claude models. The user's sign-off is the only check by a person.
 
 ## With and without a section
 

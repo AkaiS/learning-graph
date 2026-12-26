@@ -1,5 +1,5 @@
 {
- "version": "t1-v1",
+ "version": "t1-v2",
  "signedOff": false,
  "notes": [
   {
@@ -867,6 +867,17 @@
     },
     {
      "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-4a7bd94ae012",
+       "page": 202,
+       "anchor": "A little energy also flows into the wires"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
      "grade": "states",
      "blocks": [
       {
@@ -1207,6 +1218,17 @@
      "grade": "partly",
      "blocks": [
       {
+       "id": "pb-74c6e73c3b14",
+       "page": 123,
+       "anchor": "when charges flow through a wire, the magnetic field"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
        "id": "pb-03d8c0f08a0d",
        "page": 193,
        "anchor": "coiled-wire magnet whose force twists an iron needle"
@@ -1504,7 +1526,14 @@
      ]
     }
    ],
-   "doubt": "The book talks about \"polarizing filters\" and never about sunglasses. The Note relies on the reader knowing that glare-blocking lenses are polarizing filters."
+   "doubt": "The book talks about \"polarizing filters\" and never about sunglasses. The Note relies on the reader knowing that glare-blocking lenses are polarizing filters.",
+   "rejected": [
+    {
+     "id": "pb-6006c536da17",
+     "page": 175,
+     "anchor": "What will happen as you change the angle"
+    }
+   ]
   },
   {
    "id": "p13",
@@ -1886,6 +1915,17 @@
        "id": "pb-d660efb3ad79",
        "page": 194,
        "anchor": "the same current reading on either side"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-fd8d6d06d597",
+       "page": 208,
+       "anchor": "all of them are reunited when they reach"
       }
      ]
     },
