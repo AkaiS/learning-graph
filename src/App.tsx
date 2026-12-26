@@ -56,7 +56,7 @@ type PhoneEdgeAction =
 
 function Workspace() {
   const phone = usePhoneLayout()
-  const { route, navKind, navigate, stepHistory } = useAppRouter(phone)
+  const { route, navKind, navigate, historyIndex, stepHistory } = useAppRouter(phone)
   const screen: PhoneScreen = phone ? route.screen : 'reader'
   const { selectedId, selectedEdgeId, bottomTab, graphView, article: readerTitle, challenge: challengeRef } = route
   const readerSource = readerSourceOf(route)
@@ -86,7 +86,7 @@ function Workspace() {
     useActiveDomain(graph)
 
   const { challengeOpen, setChallengeOpen, activeChallenge, openChallenge, closeChallenge, handleChallengeGraded } =
-    useChallenge({ phone, route, nodes, edges, navigate, stepHistory })
+    useChallenge({ phone, route, nodes, edges, navigate, historyIndex, stepHistory })
   const { composerOpen, setComposerOpen, conceptField, setConceptField } = usePhoneReaderOverlays({
     screen,
     readerShown: phone && screen === 'reader' && !challengeOpen,

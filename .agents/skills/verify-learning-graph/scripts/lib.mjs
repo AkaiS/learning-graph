@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 
 const repo = path.resolve(import.meta.dirname, '../../../..')
 const require = createRequire(path.join(repo, '.verify-runs/.tools/package.json'))
-const { chromium } = require('playwright-core')
+export const { chromium } = require('playwright-core')
 
 export function loadRun(runDir) {
   if (!runDir) { throw new Error('usage: node <journey>.mjs RUN_DIR') }

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Learning Graph",
+  "version": "0.1.0",
+  "description": "Take notes on the page you are reading and check them in Learning Graph.",
+  "action": { "default_title": "Open Learning Graph" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "options_page": "options.html",
+  "permissions": ["sidePanel", "activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; frame-src http://127.0.0.1:5173 http://localhost:5173 https://*.ts.net"
+  },
+  "minimum_chrome_version": "116"
+}

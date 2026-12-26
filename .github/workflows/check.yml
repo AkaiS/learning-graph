@@ -1,0 +1,54 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  # Replies in random order, and the browser journeys that call no model.
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:sync
+      - run: .agents/skills/verify-learning-graph/scripts/setup-browser.sh
+        if: ${{ !cancelled() }}
+      - run: .agents/skills/verify-learning-graph/scripts/ci.sh
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: journey-evidence
+          path: .verify-runs/ci-*/evidence
+          include-hidden-files: true
+          if-no-files-found: ignore

@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { errorMessage } from '../shared/errorMessage.ts'
-import { PdfParserChoice } from '../shared/types.ts'
+import { CoursePlace, PdfParserChoice } from '../shared/types.ts'
 import { noteJoinedNode, noteLeftNode, toNoteEntries, toNoteEntry } from './entries.ts'
 import { capturePdfSource, cleanupOrphanPdf, getPdfFile } from './pdfSources.ts'
 import { NoArticleError } from './webCapture.ts'
@@ -16,6 +16,7 @@ import {
   lookupWebSource,
   matchingArticles,
   previewWebSource,
+  setCoursePlace,
   verifiedPassages,
   WebSourceConflictError,
   WebSourceInputError,
@@ -36,37 +37,48 @@ function failure(c: Context, error: unknown) {
   return c.json({ error: errorMessage(error) }, 502)
 }
 
-async function urlOf(c: Context): Promise<string> {
-  const { url } = await c.req.json<{ url?: unknown }>()
-  if (typeof url !== 'string' || !url.trim()) { throw new WebSourceInputError('url is required') }
-  return url
+const MAX_PAGE_BYTES = 12 * 1024 * 1024
+
+function urlOf(body: { url?: unknown }): string {
+  if (typeof body.url !== 'string' || !body.url.trim()) { throw new WebSourceInputError('url is required') }
+  return body.url
+}
+
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined)
+
+function coursePlaceOf(body: { coursePlace?: unknown }): CoursePlace | undefined {
+  if (body.coursePlace === undefined || body.coursePlace === null) { return undefined }
+  const place = CoursePlace.safeParse(body.coursePlace)
+  if (!place.success) { throw new WebSourceInputError('coursePlace is not a valid Course Place') }
+  return place.data
 }
 
 webSourceRoutes.post('/web-sources/lookup', async (c) => {
   try {
-    return c.json({ source: lookupWebSource(await urlOf(c)) })
+    return c.json({ source: lookupWebSource(urlOf(await c.req.json<{ url?: unknown }>())) })
   } catch (error) {
     return failure(c, error)
   }
 })
 
-webSourceRoutes.post('/web-sources/preview', async (c) => {
+webSourceRoutes.post('/web-sources/preview', bodyLimit({ maxSize: MAX_PAGE_BYTES }), async (c) => {
   try {
-    return c.json(await previewWebSource(await urlOf(c)))
+    const body = await c.req.json<{ url?: unknown; html?: unknown; title?: unknown }>()
+    return c.json(await previewWebSource({ url: urlOf(body), html: textOf(body.html), title: textOf(body.title) }))
   } catch (error) {
     return failure(c, error)
   }
 })
 
-webSourceRoutes.post('/web-sources', bodyLimit({ maxSize: 12 * 1024 * 1024 }), async (c) => {
-  const body = await c.req.json<{ url?: unknown; html?: unknown; title?: unknown; previewId?: unknown }>()
-  if (typeof body.url !== 'string' || !body.url.trim()) { return c.json({ error: 'url is required' }, 400) }
+webSourceRoutes.post('/web-sources', bodyLimit({ maxSize: MAX_PAGE_BYTES }), async (c) => {
   try {
+    const body = await c.req.json<{ url?: unknown; html?: unknown; title?: unknown; previewId?: unknown; coursePlace?: unknown }>()
     const result = await captureWebSource({
-      url: body.url,
-      html: typeof body.html === 'string' && body.html ? body.html : undefined,
-      title: typeof body.title === 'string' ? body.title : undefined,
-      previewId: typeof body.previewId === 'string' ? body.previewId : undefined,
+      url: urlOf(body),
+      html: textOf(body.html),
+      title: textOf(body.title),
+      previewId: textOf(body.previewId),
+      coursePlace: coursePlaceOf(body),
     })
     return c.json(result, result.created ? 201 : 200)
   } catch (error) {
@@ -101,7 +113,7 @@ webSourceRoutes.post('/web-sources/pdf', bodyLimit({ maxSize: 50 * 1024 * 1024 }
 })
 
 webSourceRoutes.post('/web-sources/capture-note', async (c) => {
-  const body = await c.req.json<{ url?: unknown; previewId?: unknown; text?: unknown; nodeIds?: unknown; domainId?: unknown }>()
+  const body = await c.req.json<{ url?: unknown; previewId?: unknown; text?: unknown; nodeIds?: unknown; domainId?: unknown; coursePlace?: unknown }>()
   if (typeof body.url !== 'string' || !body.url.trim()) { return c.json({ error: 'url is required' }, 400) }
   if (typeof body.text !== 'string' || !body.text.trim()) { return c.json({ error: 'text is required' }, 400) }
   const nodeIds = body.nodeIds ?? []
@@ -111,7 +123,8 @@ webSourceRoutes.post('/web-sources/capture-note', async (c) => {
   try {
     const { source, note } = await captureWebSourceNote({
       url: body.url,
-      previewId: typeof body.previewId === 'string' ? body.previewId : undefined,
+      previewId: textOf(body.previewId),
+      coursePlace: coursePlaceOf(body),
       text: body.text,
       nodeIds,
     })
@@ -146,6 +159,16 @@ webSourceRoutes.get('/web-sources/:id/pdf', async (c) => {
       'Cache-Control': 'private, max-age=3600',
     },
   })
+})
+
+webSourceRoutes.put('/web-sources/:id/course-place', async (c) => {
+  try {
+    const coursePlace = coursePlaceOf(await c.req.json<{ coursePlace?: unknown }>())
+    if (!coursePlace) { throw new WebSourceInputError('coursePlace is required') }
+    return c.json(setCoursePlace(c.req.param('id'), coursePlace))
+  } catch (error) {
+    return failure(c, error)
+  }
 })
 
 webSourceRoutes.get('/web-sources/:id/notes', (c) => c.json(toNoteEntries(webSourceNotes(c.req.param('id')))))

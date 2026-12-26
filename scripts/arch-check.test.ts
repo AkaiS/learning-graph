@@ -26,6 +26,23 @@ void test('flags hard boundary violations without allowing ratcheting', () => {
   assert.equal(result.hardViolations.length, 4)
 })
 
+void test('keeps extension/ apart: it imports only extension/ and shared/, and the app never imports it', () => {
+  const files = [
+    analyzeSource(ROOT, 'extension/src/sidepanel.ts', `import { connectHost } from './hostBridge.ts'\nimport { parseAppMessage } from '../../shared/embedBridge.ts'\nexport const a = [connectHost, parseAppMessage]`),
+    analyzeSource(ROOT, 'extension/src/bad.ts', `import { api } from '../../src/api.ts'\nexport const b = api`),
+    analyzeSource(ROOT, 'src/bad.ts', `import { connectHost } from '../extension/src/hostBridge.ts'\nexport const c = connectHost`),
+    analyzeSource(ROOT, 'server/bad.ts', `import { connectHost } from '../extension/src/hostBridge.ts'\nexport const d = connectHost`),
+    analyzeSource(ROOT, 'shared/bad.ts', `import { connectHost } from '../extension/src/hostBridge.ts'\nexport const e = connectHost`),
+  ]
+  const violations = evaluateFitness(files)
+  assert.deepEqual(
+    violations.filter((v) => v.rule === 'extension-boundary').map((v) => v.file).sort(),
+    ['extension/src/bad.ts', 'server/bad.ts', 'src/bad.ts'],
+  )
+  assert.ok(violations.some((v) => v.rule === 'shared-is-leaf' && v.file === 'shared/bad.ts'))
+  assert.ok(violations.every((v) => v.hard))
+})
+
 void test('catches God components by stateful hook entanglement while allowing long pure views', () => {
   const pureViewLines = Array.from({ length: 250 }, (_, i) => `  <div key={${i}}>row {${i}}</div>`).join('\n')
   const pureView = analyzeSource(
@@ -227,4 +244,22 @@ void test('flags imports into server/sourceIndex/ outside server/sourceIndex.ts 
     entries: Object.fromEntries(violations.map((v) => [v.key, 1])),
   })
   assert.equal(result.hardViolations.length, 2)
+})
+
+void test('flags hand-written guards against late async results as hard violations', () => {
+  const guards = [
+    'export function f() { let cancelled = false; return () => { cancelled = true } }',
+    'export function f() { let seq = 0; const mine = ++seq; return mine }',
+    'export function f() { if (fetchSeqRef.current !== mine) { return } }',
+    'export function f() { return ++enterSeq.current }',
+  ]
+  const violations = evaluateFitness(guards.map((code, i) => analyzeSource(ROOT, `src/hooks/use${i}.ts`, code)))
+  assert.deepEqual(violations.map((v) => v.rule), Array(4).fill('no-hand-written-stale-guard'))
+  assert.ok(violations.every((v) => v.hard))
+
+  const allowed = [
+    analyzeSource(ROOT, 'src/hooks/useOk.ts', 'export function f() { const latest = createLatest(); return () => latest.cancel() }'),
+    analyzeSource(ROOT, 'server/worker.ts', 'export function f() { let cancelled = false; return () => { cancelled = true } }'),
+  ]
+  assert.deepEqual(evaluateFitness(allowed), [])
 })

@@ -47,6 +47,5 @@ The same journey then checks the rest of the active-Domain behavior: the node, e
 - Each fixture run needs a fresh database: the journey creates fixed terms, and `POST /api/domains` refuses a node that is already a Domain's center.
 - The dialog stays open after `Show`, `Make “…” a domain` and `Remove`. On desktop and the phone Graph and Practice screens, removing the last Domain takes the switcher away and the dialog with it; in the phone drawer the dialog stays and reads `No domains yet.`
 - On phone the top bar panel and the `Domains` dialog are both `role="dialog"` named `Domains`; tell them apart by the dialog's description.
-- Each page load sends `POST /api/edges/suggest`, and its response replaces every node in the page. If it arrives after a Tidy, the graph draws the old positions until the next reload, although the tidied ones are stored. The journey loads with `waitUntil: 'networkidle'` so that it does not race that response.
 - `Remove` opens a `window.confirm`; accept it with a `dialog` handler.
 - `Tidy` is disabled when fewer than 2 nodes are shown.

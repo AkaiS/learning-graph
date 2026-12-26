@@ -6,9 +6,11 @@ export type HardRuleId =
   | 'shared-is-leaf'
   | 'client-server-boundary'
   | 'lib-is-pure'
+  | 'extension-boundary'
   | 'no-unsafe-hash-selector'
   | 'no-direct-body-class-mutation'
   | 'no-source-index-internals'
+  | 'no-hand-written-stale-guard'
 
 export type RatchetRuleId =
   | 'component-hook-entanglement'
@@ -97,7 +99,7 @@ export function evaluateFitness(
 
       if (!imp.resolved) { continue }
 
-      if (file.path.startsWith('shared/') && (imp.resolved.startsWith('src/') || imp.resolved.startsWith('server/'))) {
+      if (file.path.startsWith('shared/') && /^(src|server|extension)\//.test(imp.resolved)) {
         violations.push({
           rule: 'shared-is-leaf',
           hard: true,
@@ -124,6 +126,24 @@ export function evaluateFitness(
           file: file.path,
           key: `client-server-boundary:${file.path}->${imp.resolved}`,
           detail: `Server code must not import client module ${imp.resolved}`,
+        })
+      }
+
+      // The extension ships on its own: it shares only shared/ with the app, and the app never loads it.
+      const fromExtension = file.path.startsWith('extension/')
+      if (
+        fromExtension
+          ? !imp.resolved.startsWith('extension/') && !imp.resolved.startsWith('shared/')
+          : (file.path.startsWith('src/') || file.path.startsWith('server/')) && imp.resolved.startsWith('extension/')
+      ) {
+        violations.push({
+          rule: 'extension-boundary',
+          hard: true,
+          file: file.path,
+          key: `extension-boundary:${file.path}->${imp.resolved}`,
+          detail: fromExtension
+            ? `extension/ may import only extension/ and shared/, but imports ${imp.resolved}`
+            : `App code must not import extension module ${imp.resolved}`,
         })
       }
 
@@ -187,6 +207,16 @@ export function evaluateFitness(
         file: file.path,
         key: `no-direct-body-class-mutation:${file.path}`,
         detail: `${file.bodyClassMutations} document.body.classList mutation(s) outside src/hooks/: use a shared hook (e.g. useDrag) that removes the class on unmount`,
+      })
+    }
+
+    if (file.path.startsWith('src/') && file.staleGuards > 0) {
+      violations.push({
+        rule: 'no-hand-written-stale-guard',
+        hard: true,
+        file: file.path,
+        key: `no-hand-written-stale-guard:${file.path}`,
+        detail: `${file.staleGuards} hand-written guard(s) against late async results: use createLatest() from src/lib/latest.ts, which covers success and failure`,
       })
     }
 

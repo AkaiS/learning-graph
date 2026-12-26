@@ -27,9 +27,8 @@ try {
   for (const n of [alpha[1], beta[0], beta[1]]) { await s.arrange('POST', `/nodes/${n.id}/notes`, { text: `A note about ${n.term}` }) }
 
   const switcher = page.getByRole('button', { name: /^Domain: / })
-  // A load's POST /api/edges/suggest response replaces every node, so it must arrive before a step tidies.
   const load = async () => {
-    await page.goto(run.WEB_URL, { waitUntil: 'networkidle' })
+    await page.goto(run.WEB_URL)
     await switcher.waitFor()
   }
   const storedDomain = () => page.evaluate(() => localStorage.getItem('learning-graph.domain'))

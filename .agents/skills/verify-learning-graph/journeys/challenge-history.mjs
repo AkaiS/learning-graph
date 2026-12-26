@@ -1,11 +1,13 @@
 // Journey: opening, closing, leaving, reloading and grading a challenge, with the URL and history
-// position after each. Phone pushes an entry on open; desktop never does. Challenge requests are
-// stubbed in the browser, so no Claude call starts.
+// position after each. Phone pushes an entry on open; desktop never does. Challenge,
+// search and article requests are stubbed in the browser, so no Claude call starts.
 // Usage: node .agents/skills/verify-learning-graph/journeys/challenge-history.mjs RUN_DIR
 import { expect, loadRun, openMenuItem, session } from '../scripts/lib.mjs'
 
 const NODE_A = 'Qzxv challenge alpha'
 const NODE_B = 'Qzxv challenge beta'
+const ARTICLE_A = 'Qzxv article one'
+const ARTICLE_B = 'Qzxv article two'
 const HIDDEN = 'The reader is hidden while you answer a challenge.'
 const PROMPT = 'Stubbed prompt: what is it?'
 
@@ -34,6 +36,19 @@ async function stubChallenges(page) {
   return starts
 }
 
+async function stubArticles(page) {
+  await page.route('**/api/search?*', (route) => route.fulfill({ json: [{ title: ARTICLE_B, description: null }] }))
+  await page.route('**/api/articles/*', (route) => {
+    const title = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1))
+    return route.fulfill({
+      json: {
+        title, html: `<p>${title} text</p>`, canonicalUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`,
+        revision: 1, fetchedAt: new Date().toISOString(),
+      },
+    })
+  })
+}
+
 function driver(page) {
   const answerBox = page.getByPlaceholder('Your answer, from memory')
   return {
@@ -51,6 +66,7 @@ function driver(page) {
           length: window.navigation.entries().length,
           tab: params.get('tab'),
           challenge: params.get('challenge'),
+          article: params.get('article'),
           hash: location.hash,
         }
       }),
@@ -207,6 +223,40 @@ await journey('challenge-history-phone', PHONE, async (s, d, starts) => {
   await d.back.tap()
   await d.list.waitFor()
   expectAt(await d.at(), { ...list, index: linked.index, length: linked.length }, 'close edge link')
+
+  step('7. open an article from the search box while a challenge is open; closing removes the challenge and keeps the article')
+  await stubArticles(page)
+  await page.goto(`${run.WEB_URL}/?article=${encodeURIComponent(ARTICLE_A)}&tab=practice#panel`)
+  await d.item.tap()
+  await d.opened()
+  const beforeArticle = await d.at()
+  const search = page.getByPlaceholder('Search Wikipedia or paste a link').filter({ visible: true })
+  await search.tap()
+  await search.fill(ARTICLE_B)
+  await page.getByRole('option', { name: ARTICLE_B }).tap()
+  await page.waitForFunction(() => location.hash === '#read')
+  const article = { article: ARTICLE_B, index: beforeArticle.index + 1, length: beforeArticle.length + 1 }
+  expectAt(await d.at(), { ...article, challenge: nodeRef }, 'article opened during the challenge')
+  await expectReader(true)
+  await showPractice()
+  await d.opened()
+  await d.back.tap()
+  await page.waitForTimeout(300)
+  await s.capture('closed-after-article')
+  expectAt(await d.at(), { ...list, ...article }, 'close after opening an article')
+  await d.list.waitFor()
+  await expectReader(false)
+
+  step('8. Back returns to the entry with the challenge, still hidden; closing there does not step to another challenge')
+  await page.goBack()
+  await d.opened()
+  expectAt(await d.at(), { ...open, article: ARTICLE_A, index: beforeArticle.index }, 'Back to the challenge')
+  await expectReader(true)
+  await showPractice()
+  await d.back.tap()
+  await d.list.waitFor()
+  expectAt(await d.at(), { ...list, article: ARTICLE_A }, 'close after Back')
+  await expectReader(false)
   await s.api('/practice')
 })
 

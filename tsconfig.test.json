@@ -2,8 +2,8 @@
   "extends": "./tsconfig.app.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node", "chrome"]
   },
-  "include": ["src"],
+  "include": ["src/**/*.tsx", "extension/src/*.test.ts"],
   "exclude": []
 }

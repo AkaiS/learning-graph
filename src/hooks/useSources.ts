@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/api'
 import type { Source } from '@/api'
+import { createLatest } from '@/lib/latest'
 import type { LoadStatus } from '@/lib/loadStatus'
 import { subscribeSourcesChanged } from '@/lib/sourcesSignal'
 import { errorMessage } from '../../shared/errorMessage'
@@ -20,19 +21,14 @@ export function useSources(nodeId?: string) {
   const lastLoad = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
-    let seq = 0
+    const latest = createLatest()
     const update = (change: (list: SourceList) => SourceList) =>
       setLoaded((prev) => ({ nodeId, list: change(prev.nodeId === nodeId ? prev.list : NOT_LOADED) }))
     const load = () => {
-      const mine = ++seq
-      lastLoad.current = api.listSources(nodeId).then(
-        (sources) => {
-          if (mine === seq) { update(() => ({ status: 'loaded', sources, error: null })) }
-        },
-        (error_: unknown) => {
-          if (mine === seq) { update((list) => ({ ...list, status: 'failed', error: errorMessage(error_) })) }
-        },
-      )
+      lastLoad.current = latest.start(api.listSources(nodeId), {
+        done: (sources) => update(() => ({ status: 'loaded', sources, error: null })),
+        failed: (error_) => update((list) => ({ ...list, status: 'failed', error: errorMessage(error_) })),
+      })
     }
     load()
     const unsubscribe = subscribeSourcesChanged(() => {
@@ -40,7 +36,7 @@ export function useSources(nodeId?: string) {
       load()
     })
     return () => {
-      seq++
+      latest.cancel()
       unsubscribe()
     }
   }, [nodeId])

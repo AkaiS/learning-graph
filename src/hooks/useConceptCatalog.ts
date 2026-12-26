@@ -1,6 +1,9 @@
-import { createContext, use } from 'react'
+import { createContext, use, useEffect, useState } from 'react'
+import { api } from '@/api'
 import type { GraphNode } from '@/api'
+import { createLatest } from '@/lib/latest'
 import type { LoadStatus } from '@/lib/loadStatus'
+import { freeSpotNear } from '../../shared/graphPlacement'
 
 /**
  * What ConceptCombobox needs from the graph: every Concept Node, the active Domain's
@@ -45,4 +48,50 @@ export function orderConcepts(catalog: Pick<ConceptCatalog, 'nodes' | 'activeDom
   const others = rest.filter((n) => !catalog.activeDomainMemberIds.has(n.id)).sort(byTerm)
   const exact = !!needle && catalog.nodes.some((n) => n.term.trim().toLowerCase() === needle)
   return { nodes: [...linkedNodes, ...inDomain, ...others], canCreate: !!needle && !exact }
+}
+
+/**
+ * A ConceptCatalog for a root that has no graph state of its own (the browser side panel):
+ * every Concept Node, reloaded when `reloadKey` changes, with no active Domain.
+ */
+export function useStandaloneConceptCatalog(reloadKey: number): ConceptCatalog {
+  const [nodes, setNodes] = useState<Array<GraphNode>>([])
+  const [graphStatus, setGraphStatus] = useState<LoadStatus>('loading')
+  const [reloads, setReloads] = useState(0)
+  const [noDomain] = useState<ReadonlySet<string>>(() => new Set())
+
+  useEffect(() => {
+    const latest = createLatest()
+    void latest.start(api.getGraph(), {
+      done: (graph) => {
+        setNodes(graph.nodes)
+        setGraphStatus('loaded')
+      },
+      failed: () => setGraphStatus('failed'),
+    })
+    return () => latest.cancel()
+  }, [reloadKey, reloads])
+
+  return {
+    nodes,
+    graphStatus,
+    reloadGraph: () => {
+      setGraphStatus('loading')
+      setReloads((n) => n + 1)
+    },
+    activeDomainMemberIds: noDomain,
+    createConcept: async (term: string) => {
+      const center = nodes.length
+        ? { x: nodes.reduce((sum, n) => sum + n.x, 0) / nodes.length, y: nodes.reduce((sum, n) => sum + n.y, 0) / nodes.length }
+        : { x: 0, y: 0 }
+      const spot = freeSpotNear(center, nodes)
+      const node = await api.createNode(term, spot.x, spot.y, null, null, false)
+      setNodes((ns) => [...ns, node])
+      return node
+    },
+    deleteConcept: async (id: string) => {
+      await api.deleteNode(id)
+      setNodes((ns) => ns.filter((n) => n.id !== id))
+    },
+  }
 }

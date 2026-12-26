@@ -16,6 +16,7 @@ import { isKnown, useSaveSource } from '@/components/reader-pane/useSaveSource'
 import { useVerifiedHighlights } from '@/components/reader-pane/useVerifiedHighlights'
 import type { ConceptFieldView } from '@/hooks/usePhoneReaderOverlays'
 import { noteSourceOf } from '@/hooks/useSourceNotes'
+import { useWebSourceRef } from '@/hooks/useWebSourceRef'
 import type { HistoryMode, NavKind, ReaderSource } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -120,6 +121,7 @@ export function ReaderPane({
   const loading = loadingTitle !== null
   const composerOpen = !!mobile?.composerOpen && !!article
   const noteSource = noteSourceOf(source)
+  const savedRef = useWebSourceRef(source?.kind === 'web' ? source.id : null)
   const {
     quickDraft,
     setQuickDraft,
@@ -200,7 +202,7 @@ export function ReaderPane({
             <article className={cn('reader-article prose prose-neutral mx-auto max-w-[72ch] px-6 py-4 dark:prose-invert', phone && 'pb-16')}>
               <div className="mb-4 flex flex-col gap-1.5">
                 <div className="flex items-start justify-between gap-2">
-                  <h1 className="mb-0 min-w-0 flex-1 wrap-anywhere">{article.title}</h1>
+                  <h1 className="mb-0 min-w-0 flex-1 wrap-anywhere">{savedRef?.title ?? article.title}</h1>
                   {!phone && optionsMenu}
                 </div>
                 {phone && <ConceptField {...savePanel} field={conceptField} scrollRef={scrollRef} menu={optionsMenu} />}

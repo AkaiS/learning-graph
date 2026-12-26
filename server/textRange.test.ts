@@ -18,6 +18,11 @@ await test('findTextRange finds a quote across inline elements and collapsed whi
   assert.equal(range.startContainer.parentElement, doc.getElementById('lgp-1'))
 })
 
+await test('findTextRange finds the shown text, not the same words in script data', () => {
+  const { doc, find } = setup('<script>const text = "Knees bend first."</script><p>Knees bend first.</p>')
+  assert.equal(find('Knees bend first.')?.startContainer.parentElement, doc.querySelector('p'))
+})
+
 await test('findTextRange skips citation markers', () => {
   const { find } = setup('<p>Current flows<sup class="reference">[1]</sup> through the wire.</p>')
   assert.equal(find('Current flows through the wire.')?.toString(), 'Current flows[1] through the wire.')
