@@ -67,6 +67,15 @@ if (files.length === 0) {
 }
 
 const manifest = loadManifest(join(dir, 'manifest.json'))
+const goldenSet = Object.keys(manifest.papers)
+const missing = goldenSet.filter((file) => !files.includes(file))
+if (missing.length > 0) {
+  console.error(`Partial run: ${missing.length} of ${goldenSet.length} papers in ${manifest.version} are missing: ${missing.join(', ')}`)
+  if (values.log) {
+    console.error('Not logged, because its score would not compare with a full run. Download the missing papers, or drop --log.')
+    process.exit(1)
+  }
+}
 const parsers: Array<PdfParser> = [
   createPdfjsParser(),
   ...(sidecarUrl ? [createHttpSidecarParser({ baseUrl: sidecarUrl, timeoutMs: 30 * 60_000 })] : []),

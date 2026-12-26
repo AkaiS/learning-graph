@@ -8,7 +8,7 @@ Run it before and after any change to `server/pdf/`, to the MinerU version, or t
 
 `fixtures/manifest.json` is the Golden Set. The current version is `pdf-v1`: 32 verbatim quotes from 10 arXiv papers, signed off on 2026-12-25. Four papers have two columns. Never edit a version in place: raise `version` and run the baseline again.
 
-Git ignores `fixtures/*.pdf`. Each file name starts with its arXiv id, so download the paper from arXiv and save it under the name in the manifest. Each logged run records the SHA-256 of every PDF it read.
+Git ignores `fixtures/*.pdf`. Each file name starts with its arXiv id, so download the paper from arXiv and save it under the name in the manifest. Each logged run records the SHA-256 of every PDF it read. A run with papers missing lists them, and `--log` refuses it.
 
 The set covers prose only. No quote comes from a table or a display equation, so the score says nothing about either (`docs/BACKLOG.md` item 15).
 
