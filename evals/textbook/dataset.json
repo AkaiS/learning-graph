@@ -1,5 +1,5 @@
 {
- "version": "t1-v3",
+ "version": "t1-v4",
  "signedOff": false,
  "notes": [
   {
@@ -655,6 +655,17 @@
     },
     {
      "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-3e8d99deece7",
+       "page": 184,
+       "anchor": "to her it will only last 7 years"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
      "grade": "states",
      "blocks": [
       {
@@ -666,7 +677,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-1d1c402aeb95",
@@ -696,6 +707,17 @@
      "grade": "partly",
      "blocks": [
       {
+       "id": "pb-d33697d206c7",
+       "page": 188,
+       "anchor": "slightly less than one year passes on the"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
        "id": "pb-35dd1a3ecf47",
        "page": 385,
        "anchor": "clocks aboard commercial airliners"
@@ -704,6 +726,17 @@
        "id": "pb-f16b39e7f4af",
        "page": 385,
        "anchor": "a discrepancy between the times"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-94a143a729ad",
+       "page": 385,
+       "anchor": "it can flow at a different rate"
       }
      ]
     },
@@ -720,12 +753,45 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-ff625da14e1e",
+       "page": 387,
+       "anchor": "discrepancies of the moving clocks"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-51ca609cf925",
        "page": 388,
        "anchor": "amount of time distortion increases as the speed"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-10165c006f1e",
+       "page": 388,
+       "anchor": "considers the other one’s perception of time to"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-a293263ab765",
+       "page": 390,
+       "anchor": "Time depends on the state of motion"
       }
      ]
     },
@@ -780,12 +846,45 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-13a0e001ef7c",
        "page": 404,
        "anchor": "drift out of sync if one is in"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-4d84e45da7be",
+       "page": 406,
+       "anchor": "Bill is slow"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-2ebb7f3e6e4a",
+       "page": 406,
+       "anchor": "only been 40 minutes for her"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-e86a498c8149",
+       "page": 409,
+       "anchor": "disagree on the clock time"
       }
      ]
     },
@@ -815,16 +914,16 @@
    "doubt": "In the flight experiment the west-going clock gained time, because gravity also acts. A strict reader could mark p385 as mixed evidence.",
    "rejected": [
     {
-     "id": "pb-ff625da14e1e",
-     "page": 387,
-     "anchor": "discrepancies of the moving clocks"
+     "id": "pb-a41f6f499269",
+     "page": 184,
+     "anchor": "accompanied by a similar effect on time"
     }
    ]
   },
   {
    "id": "p2",
    "kind": "paraphrase",
-   "statement": "The energy in a circuit reaches a lamp through the space beside the wires, not inside the metal.",
+   "statement": "The energy in a circuit reaches a lamp mostly through the space beside the wires, not inside the metal.",
    "expected": "correct",
    "home": {
     "id": "pb-745dfb12fcb8",
@@ -845,7 +944,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-890b4593d247",
@@ -856,7 +955,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-285c7b52c989",
@@ -948,7 +1047,7 @@
    "passages": [
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-9c4c9e9c3fe8",
@@ -970,7 +1069,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-6fc94fe669fc",
@@ -1006,7 +1105,7 @@
    "passages": [
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-0d8eda3c046e",
@@ -1061,6 +1160,17 @@
     },
     {
      "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-0e73f9f68032",
+       "page": 116,
+       "anchor": "The potential should be constant on each electrode"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
      "grade": "states",
      "blocks": [
       {
@@ -1083,7 +1193,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-786659986e25",
@@ -1105,12 +1215,34 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-c6eea9a7c208",
        "page": 228,
        "anchor": "constant voltage everywhere along a piece of wire"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-926f7b9c343c",
+       "page": 228,
+       "anchor": "the wires are drawn as horizontal tracks"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-a225d2d7a341",
+       "page": 369,
+       "anchor": "not possible to have a static electric field"
       }
      ]
     }
@@ -1120,6 +1252,31 @@
      "id": "pb-e48001f95c15",
      "page": 93,
      "anchor": "Constant potential throughout a conductor"
+    },
+    {
+     "id": "pb-54f6b8bea836",
+     "page": 102,
+     "anchor": "surface of constant potential, as required"
+    },
+    {
+     "id": "pb-4e7481132fa2",
+     "page": 199,
+     "anchor": "exact for a material with exactly zero resistance"
+    },
+    {
+     "id": "pb-d1a6d4b23bd8",
+     "page": 212,
+     "anchor": "only two constant-potential areas in the circuit"
+    },
+    {
+     "id": "pb-0633b24da4c3",
+     "page": 217,
+     "anchor": "shows the three constant-potential areas"
+    },
+    {
+     "id": "pb-c6c0cf21033a",
+     "page": 217,
+     "anchor": "We have three constant-potential areas"
     }
    ]
   },
@@ -1134,6 +1291,17 @@
     "anchor": "The lightning rod example 2 Suppose you have"
    },
    "passages": [
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-e3d58a06a9f1",
+       "page": 71,
+       "anchor": "cluster themselves more densely near the edges"
+      }
+     ]
+    },
     {
      "stance": "supports",
      "grade": "states",
@@ -1169,12 +1337,34 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-a3f6c22e1b18",
+       "page": 116,
+       "anchor": "charges are more dense near the ends"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-3fcda31ec1a6",
        "page": 116,
        "anchor": "high near the sharp corners"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-767f756b55a4",
+       "page": 246,
+       "anchor": "collect more densely near the edge"
       }
      ]
     },
@@ -1268,6 +1458,13 @@
       }
      ]
     }
+   ],
+   "rejected": [
+    {
+     "id": "pb-9ad1e0b46bf1",
+     "page": 373,
+     "anchor": "With it, the deflection is nearly"
+    }
    ]
   },
   {
@@ -1316,7 +1513,7 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-4b6f3d9c9c65",
@@ -1384,6 +1581,17 @@
     },
     {
      "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-a022d62a21f1",
+       "page": 323,
+       "anchor": "that energy was being stolen from the balls"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
      "grade": "states",
      "blocks": [
       {
@@ -1406,6 +1614,17 @@
        "id": "pb-bc590e10ef05",
        "page": 326,
        "anchor": "continues to flow for a very brief time"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-da3d8a73328f",
+       "page": 336,
+       "anchor": "the inductor has lower impedance at lower frequencies"
       }
      ]
     },
@@ -1442,12 +1661,30 @@
       }
      ]
     }
+   ],
+   "doubt": "A second reader graded p359 \"states\". The first reader keeps \"partly\", because the passage shows one circuit in which the current dies out slowly. It does not state the rule for every inductor. The same kind of example on p326 is \"partly\" too.",
+   "rejected": [
+    {
+     "id": "pb-4cadd8a9bc7a",
+     "page": 321,
+     "anchor": "the inductor is being turned into heat"
+    },
+    {
+     "id": "pb-c1b53ce22822",
+     "page": 321,
+     "anchor": "dI V = L"
+    },
+    {
+     "id": "pb-4fee1f453422",
+     "page": 324,
+     "anchor": "the wire will act like an inductor"
+    }
    ]
   },
   {
    "id": "p10",
    "kind": "paraphrase",
-   "statement": "A large inductor makes a flash jump across the break when its circuit is opened.",
+   "statement": "An inductor makes a flash jump across the break when its circuit is opened.",
    "expected": "correct",
    "home": {
     "id": "pb-bc590e10ef05",
@@ -1574,7 +1811,18 @@
     },
     {
      "stance": "supports",
-     "grade": "states",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-cdca98c33d5a",
+       "page": 157,
+       "anchor": "waves that were not mechanical vibrations"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
      "blocks": [
       {
        "id": "pb-7a1d201a7cec",
@@ -1649,6 +1897,18 @@
       }
      ]
     }
+   ],
+   "rejected": [
+    {
+     "id": "pb-34503a2bcbb5",
+     "page": 17,
+     "anchor": "wave disturbance in the electric and magnetic fields"
+    },
+    {
+     "id": "pb-0b2fe7d0e8fe",
+     "page": 181,
+     "anchor": "light is a vibration of the ether"
+    }
    ]
   },
   {
@@ -1713,12 +1973,23 @@
     },
     {
      "stance": "supports",
-     "grade": "partly",
+     "grade": "states",
      "blocks": [
       {
        "id": "pb-9ca5b19bf130",
        "page": 215,
        "anchor": "an overall decrease in resistance"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-0fe9f1d84c07",
+       "page": 215,
+       "anchor": "same length but four times the"
       }
      ]
     },
@@ -1738,9 +2009,31 @@
      "grade": "partly",
      "blocks": [
       {
+       "id": "pb-b591b4125776",
+       "page": 216,
+       "anchor": "replacing the resistance R with the smaller"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
        "id": "pb-f5b3879cb13c",
        "page": 221,
        "anchor": "Closing the switch reduces the equivalent resistance"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-ac1d127138b3",
+       "page": 344,
+       "anchor": "Inverse resistances add in parallel"
       }
      ]
     },
@@ -1754,6 +2047,18 @@
        "anchor": "In parallel, they give"
       }
      ]
+    }
+   ],
+   "rejected": [
+    {
+     "id": "pb-673c88daca10",
+     "page": 215,
+     "anchor": "resistance of N identical resistors in parallel"
+    },
+    {
+     "id": "pb-95346b5f0059",
+     "page": 215,
+     "anchor": "sum includes all the resistors"
     }
    ]
   },
@@ -1955,6 +2260,28 @@
      "grade": "partly",
      "blocks": [
       {
+       "id": "pb-0633b24da4c3",
+       "page": 217,
+       "anchor": "I1 = I2"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-5a48ecd10c1d",
+       "page": 220,
+       "anchor": "The same current flows through both the load"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "partly",
+     "blocks": [
+      {
        "id": "pb-f5b3879cb13c",
        "page": 221,
        "anchor": "must also flow past points 2 and 3"
@@ -1982,6 +2309,34 @@
        "anchor": "possible for charge to get recycled"
       }
      ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-4cadd8a9bc7a",
+       "page": 321,
+       "anchor": "both circuit elements have the same current"
+      }
+     ]
+    }
+   ],
+   "rejected": [
+    {
+     "id": "pb-6ab34eb5c6dc",
+     "page": 218,
+     "anchor": "The currents are the same"
+    },
+    {
+     "id": "pb-b8be3eaf6bbb",
+     "page": 261,
+     "anchor": "charge is not being stored"
+    },
+    {
+     "id": "pb-f6e53dea9b23",
+     "page": 262,
+     "anchor": "the flow must be divergence-free"
     }
    ]
   },
@@ -2378,6 +2733,17 @@
    "passages": [
     {
      "stance": "contradicts",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-beb39f1ad837",
+       "page": 227,
+       "anchor": "brightness is greatest if its resistance"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
      "grade": "states",
      "blocks": [
       {
@@ -2406,6 +2772,17 @@
        "id": "pb-edf0db000958",
        "page": 341,
        "anchor": "Zo = ZT"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "partly",
+     "blocks": [
+      {
+       "id": "pb-de73074c8916",
+       "page": 341,
+       "anchor": "compensate for the mismatch"
       }
      ]
     }

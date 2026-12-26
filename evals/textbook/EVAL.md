@@ -57,7 +57,7 @@ What it does not show: a scanned book, a book with two text columns, a book with
 
 Every Note names its subject, so that a reader who sees only the Note knows what it is about. The learner's own Notes do this, and in a whole textbook nothing else says which topic a Note belongs to.
 
-On average, 45% of the content words of a `paraphrase` Note are also in the marked passage that shares the most words with it (range 22% to 75%). For `wrong` Notes it is 65%, and for `verbatim` Notes 100%.
+On average, 44% of the content words of a `paraphrase` Note are also in the marked passage that shares the most words with it (range 22% to 75%). For `wrong` Notes it is 65%, and for `verbatim` Notes 100%.
 
 The Notes are new. They copy the length and style of the learner's own Notes (short, one plain fact) and none of their content.
 
@@ -69,7 +69,7 @@ A mark is one passage of the book that bears on the Note. Every such passage is 
 - `grade`: `states` when the passage settles the Note on its own. `partly` when it gives a material part, a special case, or a direct consequence.
 - `blocks`: the block that holds it, or several when the parser split one sentence. Citing any one of them finds the passage.
 - `home`: the block the learner was reading. For `not_in_book` it is the closest topic.
-- `rejected`: blocks that a variant cited and a reader judged not to bear on the Note.
+- `rejected`: blocks that a variant cited or a reader proposed, and that were judged not to bear on the Note.
 
 A block id is a hash of the block's own text, so it needs no second hash. `anchor` is a quote of a few words. When a parser change gives a block a new id, the harness finds the mark by its anchor on the same page or one beside it, and says how many it found that way. When it finds none, the run stops.
 
@@ -110,7 +110,7 @@ Both readers gave the same verdict on all 40 Notes. They differed on marks. 125 
 
 Refused, and kept in `rejected`:
 
-- p1, p387 `ff62`: the numbers describe what would happen "if this had been the only effect", and the paragraph does not say that a moving clock runs slow.
+- p1, p387 `ff62`: the numbers describe what would happen "if this had been the only effect", and the paragraph does not say that a moving clock runs slow. `t1-v4` marks it `partly`.
 - p5, p93 `e480`: it says what a conductor is, not that its voltage is the same everywhere.
 
 **Marked only by the first reader: 3. All kept.**
@@ -130,7 +130,7 @@ Four pairs of blocks that hold one statement were joined into one passage each. 
 
 **`t1-v2`, after the pilot.** The pilot cited four passages that nobody had marked. A third reader graded them without the name of the variant, mixed with four pairs whose answer was already settled. p2 p202 `4a7b`, p7 p123 `74c6`, and w2 p208 `fd8d` became `partly` marks. p12 p175 `6006` went to `rejected`, because it asks what two films do and does not answer. On the settled pairs the reader agreed with three. It called the fourth, p1 p387 `ff62`, `partly` but borderline, and it stays refused. `t1-v2` has 186 passages, 111 of them `states`.
 
-**`t1-v3`, after the user read the Notes.** The user found the Notes incomplete: in a large body of text, a Note has to state its subject. 21 Notes did not, or only hinted at it, and were reworded: p1 to p16, w1, w2, w8, n5, and n7. For example, "a piece of metal" became "a conductor", and "a coil" became "an inductor". Each Note keeps its claim, so the marks, grades, and expected verdicts are the same. The first reader reworded the Notes and checked the marks against the new words. No second reader has. p12 no longer needs its `doubt`. The search terms and counts in the `absence` of n2, n3, n6, and n7 were corrected, and one anchor of p1 lost a word from a figure caption.
+**`t1-v3`, after the user read the Notes.** The user found the Notes incomplete: in a large body of text, a Note has to state its subject. 21 Notes did not, or only hinted at it, and were reworded: p1 to p16, w1, w2, w8, n5, and n7. For example, "a piece of metal" became "a conductor", and "a coil" became "an inductor". Each Note keeps its claim, so the marks, grades, and expected verdicts are the same. The first reader reworded the Notes and checked the marks against the new words. A second reader did so for `t1-v4`. p12 no longer needs its `doubt`. The search terms and counts in the `absence` of n2, n3, n6, and n7 were corrected, and one anchor of p1 lost a word from a figure caption.
 
 The wording changes what the word index can find. With no section, the first call of `app` sees a window that a search for the Note's words picks. For the 16 `paraphrase` Notes, measured with 0 model calls:
 
@@ -141,6 +141,26 @@ The wording changes what the word index can find. With no section, the first cal
 | All marked passages in the window | 23/88 | 66/88 |
 
 `t1-v2` therefore made the word index look worse than it is for Notes that name their subject.
+
+**`t1-v4`, after a second reader read the 21 reworded Notes.** The reader (`claude-opus-5-6`, effort `medium`) saw the new words, the 107 marked and rejected passages of these Notes without their grades, and the book. It gave the expected verdict on all 21 Notes and agreed on 82 of the 107 passages. The first reader settled the differences:
+
+- **Two Notes reworded.** p2 now says "mostly through the space beside the wires", because the book says that a little energy enters the wires as heat. p10 now says "An inductor", not "A large inductor", because the passage is about any inductor in a broken circuit.
+- **15 grades changed.** 13 went from `states` to `partly`, because the block gives one example or one part: p1 `1d1c`, `51ca`, `13a0`; p2 `890b`, `285c`; p4 `9c4c`, `6fc9`; p5 `0d8e`, `7866`, `c6ee`; p6 `3fcd`; p8 `4b6f`; p13 `7a1d`. p14 `9ca5` went up to `states`. p1 `ff62` went from `rejected` to `partly`.
+- **7 grades kept.** `states`: w2 `40d0`, `76bb`, `786c`, `6cec`; p5 `2f36`; p13 `c3e0`. `partly`: p2 `4a7b`.
+- **25 passages added**, all `partly`: 8 for p1, 3 each for p5, p6, p14, and w2, 2 each for p9 and w8, 1 for p13.
+- **17 passages refused** and put in `rejected`: 5 for p5, 3 each for p9 and w2, 2 each for p13 and p14, 1 each for p1 and p7.
+
+The other 3 of the 25 differences were a fault in the reader's file. The indexer cuts a block of more than about 4,000 characters into pieces that share one id, and the file showed only the last piece. The book has two such blocks, p359 `e990` and p373 `e50d`. For p7 and p11 the reader found the right text in the book and agreed with the mark. For p9 `e990` a new reader read the whole block, mixed with three passages whose grade was settled, and graded it `states`. It stays `partly`, because it shows one circuit, like p326 `bc59`. The `doubt` of p9 says so. No reading before `t1-v3` had this fault.
+
+`t1-v4` has 212 passages, 99 of them `states`. The same measurement with 0 model calls, for the 16 `paraphrase` Notes with no section:
+
+| | `t1-v3` | `t1-v3` words, `t1-v4` marks | `t1-v4` |
+|---|---:|---:|---:|
+| Notes with a `states` passage in the window | 15/16 | 15/16 | 15/16 |
+| `states` passages in the window | 38/47 (81%) | 30/35 (86%) | 30/35 (86%) |
+| All marked passages in the window | 66/88 (75%) | 78/109 (72%) | 78/109 (72%) |
+
+The middle column shows that the whole difference between `t1-v3` and `t1-v4` comes from the marks. The two rewordings changed no count, and the search did not change. So the higher share of `states` passages does not mean that the search got better.
 
 The first reader wrote the Notes and settled the differences, and all three readers are Claude models. The user's sign-off is the only check by a person.
 
@@ -200,7 +220,7 @@ Every rate shows its counts. Percentiles are nearest-rank, so a p95 over fewer t
 
 ## Pilot
 
-The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have new words in `t1-v3`, so its numbers do not describe `t1-v3`. Its other 32 judgments can be reused with `--from`.
+The pilot ran on `t1-v2`. Four of its 12 Notes (p2, p7, p12, w2) have had new words since then, so its numbers do not describe `t1-v4`. Its other 32 judgments can be reused with `--from`.
 
 12 Notes, 3 of each kind (v3, v5, v6, p2, p7, p12, w2, w3, w7, n1, n4, n8), both variants, both section settings: 48 live judgments, 0 errors, $4.52. The judgments add up to 320 s. They ran in six processes at once and finished in 92 s. The judgments were made at commit `62f085e` on `t1-v1`, and scored at `d653a95` on `t1-v2`. The two commits differ only in marks. Ledger label: `pilot-12-notes`.
 
