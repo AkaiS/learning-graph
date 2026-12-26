@@ -123,7 +123,7 @@ try {
   await composer.fill(NOTE)
   await composer.press('Enter')
   await page.getByText(NOTE).waitFor()
-  await page.getByText('Correct').first().waitFor()
+  await page.getByText('Substantiated', { exact: true }).first().waitFor()
   expect(judge.calls === 1, `judge stub answered once (got ${judge.calls})`)
   await s.capture('pdf-note-judged')
 

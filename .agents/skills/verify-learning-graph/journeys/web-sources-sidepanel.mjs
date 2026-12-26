@@ -102,7 +102,7 @@ try {
   await panel.getByPlaceholder('Write what you understood from this page…').fill(NOTE)
   await panel.getByRole('button', { name: 'Save', exact: true }).click()
   await panel.getByRole('button', { name: 'Open in Learning Graph' }).waitFor()
-  await panel.getByText('Correct', { exact: true }).waitFor()
+  await panel.getByText('Substantiated', { exact: true }).waitFor()
   same(expired, 2, 'capture-note calls: one refused with 409, one stored')
   let sources = await api('/web-sources')
   same(sources.map(({ title, captureMethod, coursePlace, noteCount }) => ({ title, captureMethod, coursePlace, noteCount })), [{
@@ -141,7 +141,7 @@ try {
     color: getComputedStyle(range.startContainer.parentElement, '::highlight(lg-verified)').backgroundColor,
   })))
   const toggle = panel.getByRole('button', { name: 'Verified · 1' })
-  same([await toggle.getAttribute('aria-pressed'), await toggle.getAttribute('title')], ['false', 'Show the sections your correct notes cite'], 'the toggle before painting')
+  same([await toggle.getAttribute('aria-pressed'), await toggle.getAttribute('title')], ['false', 'Show the sections your substantiated notes cite'], 'the toggle before painting')
   const beforePaint = await tab.evaluate(() => document.querySelector('.q1').outerHTML)
   await toggle.click()
   await tab.waitForFunction(() => CSS.highlights.get('lg-verified')?.size === 1)

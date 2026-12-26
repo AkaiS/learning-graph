@@ -157,6 +157,7 @@ ls "$RUN_DIR/evidence"
 | `journeys/graph-phone.mjs RUN_DIR` | touch viewport; CDP multi-touch | yes |
 | `journeys/tutor.mjs RUN_DIR` | no Claude, no Wikipedia | yes |
 | `scripts/webFixture.mjs` | imported by journeys: `startFixture(run)`, `stubNoteJudge(context, run, step)`, `storeJudgment(run, judgment)`, `sqliteRows` | yes |
+| `journeys/verdict-wording.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; desktop, then 390 and 360 px touch viewports; arranges Notes and an edge through the API and their Judgments with `sqlite3`; judge and Challenge answer stubbed | yes |
 | `journeys/web-sources-desktop.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; judge stubbed | yes |
 | `journeys/web-sources-regressions.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; arranges nodes, a Domain and an edge through the API; judge stubbed; fails on any console error | yes |
 | `journeys/web-sources-phone.mjs RUN_DIR` | needs `LG_ALLOW_LOCAL_FETCH=1`; touch viewport; judge stubbed | yes |

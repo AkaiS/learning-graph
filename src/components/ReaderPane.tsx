@@ -256,7 +256,7 @@ export function ReaderPane({
           <div
             role="status"
             aria-live="polite"
-            className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-6.5rem)] items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
+            className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
           >
             <span className="truncate">{quickStatus.text}</span>
             {quickStatus.nodeId && (

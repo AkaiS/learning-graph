@@ -16,7 +16,7 @@ import {
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { EntryKind, GraphNode, NodeEntry, SourcePassage } from '@/api'
-import { VERDICTS } from '@/components/Judgment'
+import { VERDICT_CLASS } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { MathText } from '@/components/MathText'
 import { NoteLinks } from '@/components/NoteLinks'
@@ -24,6 +24,7 @@ import type { useNodeEntries } from '@/hooks/useNodeEntries'
 import { Button } from '@/components/ui/button'
 import { Composer } from '@/components/concept-sheet/Composer'
 import { cn } from '@/lib/utils'
+import { JUDGMENT_LABEL } from '../../../shared/verdictLabels'
 
 interface Item {
   kind: EntryKind
@@ -61,8 +62,8 @@ function statusOf(item: Item, busy: Set<string>): Status {
   if (kind === 'notes') {
     if (busy.has(entry.id)) { return { label: 'Checking…', className: 'bg-muted text-muted-foreground' } }
     if (!entry.judgment) { return { label: 'Not checked', className: 'bg-muted text-muted-foreground' } }
-    const v = VERDICTS[entry.judgment.verdict]
-    return { label: v.label, className: v.className }
+    const { verdict } = entry.judgment
+    return { label: JUDGMENT_LABEL[verdict], className: VERDICT_CLASS[verdict] }
   }
   if (busy.has(entry.id)) { return { label: 'Answering…', className: 'bg-muted text-muted-foreground' } }
   if (!entry.answer) { return { label: 'No answer yet', className: 'bg-muted text-muted-foreground' } }

@@ -12,6 +12,7 @@ import type {
   Verdict,
 } from '../shared/types.ts'
 import { errorMessage } from '../shared/errorMessage.ts'
+import { JUDGMENT_LABEL } from '../shared/verdictLabels.ts'
 import { isAbortError } from './agentLimiter.ts'
 import { displayTitle } from './articleLinks.ts'
 import { gradeAnswer, writeChallenge } from './challenge.ts'
@@ -123,7 +124,7 @@ function buildPractice(now = new Date()): Practice {
     if (offer('edge', e.id, title, isCorrect(`edge:${e.id}`))) { continue }
     const verdict = verdicts.get(`edge:${e.id}`)?.verdict
     const detail = verdict
-      ? `Your definition is ${verdict === 'not_addressed' ? 'not covered by the sources' : verdict.replace('_', ' ')}`
+      ? `Your definition is ${JUDGMENT_LABEL[verdict].toLowerCase()}`
       : 'Your definition hasn’t been checked yet'
     revise.push({ kind: 'revise_edge', targetKind: 'edge', targetId: e.id, title, detail, mode: null })
   }

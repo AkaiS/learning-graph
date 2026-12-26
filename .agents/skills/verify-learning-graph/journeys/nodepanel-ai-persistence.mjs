@@ -110,7 +110,7 @@ try {
   await page.getByRole('tab', { name: /^Notes/ }).click()
   await page.getByPlaceholder(`Write what you understand about ${TERM} in your own words…`).fill(NOTE)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.getByText('Correct', { exact: true }).waitFor()
+  await page.getByText('Substantiated', { exact: true }).waitFor()
 
   step('1. Start "Check understanding" and unmount NodePanel by deselecting')
   gapGate = deferred()
@@ -157,7 +157,7 @@ try {
   )
 
   judgeGate.resolve()
-  await page.getByText('Partially correct', { exact: true }).waitFor({ timeout: 5000 })
+  await page.getByText('Partially substantiated', { exact: true }).waitFor({ timeout: 5000 })
   await s.capture('note-check-resolved-in-panel')
 
   step('4. Save a question with held answer call, unmount and remount NodePanel')

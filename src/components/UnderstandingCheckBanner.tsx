@@ -1,6 +1,6 @@
 import { BookOpenIcon, CheckCircle2Icon, LightbulbIcon, Loader2Icon, XIcon } from 'lucide-react'
 import type { UnderstandingCheck } from '@/api'
-import { VERDICTS } from '@/components/Judgment'
+import { VERDICT_CLASS } from '@/components/Judgment'
 import type { PassageTarget } from '@/components/Judgment'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -27,7 +27,7 @@ export function UnderstoodButton({
         className={cn(
           'flex items-center gap-1 rounded-md',
           phone ? 'min-h-11 w-full gap-1.5 py-1 pr-1 pl-3 text-sm' : 'py-0.5 pr-0.5 pl-1.5 text-xs',
-          VERDICTS.correct.className,
+          VERDICT_CLASS.correct,
         )}
         title={`Marked understood ${new Date(understoodAt).toLocaleDateString()}. Practice tests your understanding.`}
       >
