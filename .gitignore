@@ -30,6 +30,8 @@ data/
 # Eval caches and run artifacts
 evals/source-claims/cache/
 evals/source-claims/runs/
+evals/textbook/cache/
+evals/textbook/runs/
 
 # Secrets: environment files, Logfire write-token credentials, keys
 .env

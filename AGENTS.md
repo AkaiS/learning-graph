@@ -22,3 +22,4 @@
   - `evals/question-answering/EVAL.md` — answers to Questions about a PDF Source.
   - `evals/retrieval/EVAL.md` — source block search (0 LLM calls).
   - `evals/pdf-parsing/EVAL.md` — PDF text extraction and the MinerU gate (0 LLM calls).
+  - `evals/textbook/EVAL.md` — finding a Note's passages in a whole textbook, with the word index and without.

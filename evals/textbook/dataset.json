@@ -1,0 +1,2946 @@
+{
+ "version": "t1-v6",
+ "signedOff": false,
+ "notes": [
+  {
+   "id": "v1",
+   "kind": "verbatim",
+   "statement": "A battery is a device that maintains a desired potential difference between its two terminals.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-5c7d1c16e3eb",
+    "page": 91,
+    "anchor": "A battery is a device that maintains a"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-5c7d1c16e3eb",
+       "page": 91,
+       "anchor": "maintains a desired potential difference"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-c7d80e3418aa",
+       "page": 196,
+       "anchor": "it is designed to maintain between its terminals"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-d1a6d4b23bd8",
+       "page": 212,
+       "anchor": "A battery normally succeeds in maintaining"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-6fecc90fcd27",
+       "page": 441,
+       "anchor": "always maintains the same voltage difference across itself"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-314af22bd6a4",
+       "page": 117,
+       "anchor": "like a pump that creates a pressure difference"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-0609f0aa64e1",
+       "page": 197,
+       "anchor": "a battery that maintains the same"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-cd75bfc870fa",
+       "page": 212,
+       "anchor": "any device that maintains a constant voltage"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v2",
+   "kind": "verbatim",
+   "statement": "Electric charge is conserved in all known physical processes.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-40d00f476723",
+    "page": 58,
+    "anchor": "Electric charge is conserved in all known physical"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-40d00f476723",
+       "page": 58,
+       "anchor": "conserved in all known physical processes"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-76bbc10eccac",
+       "page": 152,
+       "anchor": "because charge is conserved"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-f5b3879cb13c",
+       "page": 221,
+       "anchor": "Charge is conserved, so any charge"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-6cec026cad40",
+       "page": 228,
+       "anchor": "Charge is conserved, so charge"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-935de9ba290d",
+       "page": 259,
+       "anchor": "conservation of charge (which is always true)"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-c355e3561319",
+       "page": 259,
+       "anchor": "a law of physics — conservation of charge"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-0664a5304c2a",
+       "page": 265,
+       "anchor": "equations imply conservation of charge"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-1f53187b5f12",
+       "page": 266,
+       "anchor": "stating that charge is conserved"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-095951406d87",
+       "page": 267,
+       "anchor": "Charge is conserved"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-ac8bda643afe",
+       "page": 267,
+       "anchor": "deduce facts such as conservation of charge"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-42678aa78551",
+       "page": 267,
+       "anchor": "forbids us from creating or destroying charge"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-01c3e9298f51",
+       "page": 58,
+       "anchor": "which satisfy conservation of charge"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-e13b905c8f1c",
+       "page": 84,
+       "anchor": "Verify that electric charge is conserved in this"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-d660efb3ad79",
+       "page": 194,
+       "anchor": "Charge is not destroyed"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-e3fbbd3f4915",
+       "page": 212,
+       "anchor": "conservation of charge implies"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-786cbde09c5b",
+       "page": 217,
+       "anchor": "By conservation of charge"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-bc85d2231c5c",
+       "page": 261,
+       "anchor": "Conservation of charge can now be stated succinctly"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-b8be3eaf6bbb",
+       "page": 261,
+       "anchor": "by conservation of charge we find"
+      }
+     ]
+    }
+   ],
+   "doubt": "The book mentions conservation of charge on many pages. A passage settles this Note when it says that charge is conserved. A passage that only uses this for one circuit or one decay is \"related\". That line is a judgement call."
+  },
+  {
+   "id": "v3",
+   "kind": "verbatim",
+   "statement": "In general, inductances in series add, just like resistances.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-09aa09d0fb81",
+    "page": 315,
+    "anchor": "Section 13.1 Capacitance and inductance 315 Identical inductances"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-09aa09d0fb81",
+       "page": 315,
+       "anchor": "inductances in series add, just like resistances"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e55ac1a0525b",
+       "page": 316,
+       "anchor": "for which series configurations give addition"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-489435d7a5f8",
+       "page": 344,
+       "anchor": "inductance values add in series"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-ac1d127138b3",
+       "page": 344,
+       "anchor": "Resistances add in series."
+      },
+      {
+       "id": "pb-92eb576cf1a4",
+       "page": 344,
+       "anchor": "same parallel and series behavior as resistances"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v4",
+   "kind": "verbatim",
+   "statement": "A dispersive wave travels at different velocities depending on its frequency.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-0f296f2908fc",
+    "page": 160,
+    "anchor": "If we look at the speed of waves"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-0f296f2908fc",
+       "page": 160,
+       "anchor": "travels at different velocities depending on its frequency"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-cc71f50f2e45",
+       "page": 306,
+       "anchor": "their speed depends on their frequency"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-283bb495db84",
+       "page": 379,
+       "anchor": "their speed depends on their frequency"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-7ac5b0495ee5",
+       "page": 161,
+       "anchor": "blue travels more slowly than red"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "v5",
+   "kind": "verbatim",
+   "statement": "Ferromagnetism is a phenomenon in which a material tends to organize itself so that it has a nonvanishing magnetic field.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-e54a40f9b5e7",
+    "page": 376,
+    "anchor": "a phenomenon in which a material tends to"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e59270279360",
+       "page": 376,
+       "anchor": "Ferromagnetism is"
+      },
+      {
+       "id": "pb-e54a40f9b5e7",
+       "page": 376,
+       "anchor": "tends to organize itself so that"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-f8aaf1bb63ec",
+       "page": 122,
+       "anchor": "at least partially organized to face in a"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-6758379dcb43",
+       "page": 376,
+       "anchor": "stable when aligned with one another"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-0db6aa350543",
+       "page": 378,
+       "anchor": "the material will retain its"
+      }
+     ]
+    }
+   ],
+   "doubt": "The parser put two figure labels in the middle of this sentence, so the app holds it as \"so that it H‖ B⊥ has a nonvanishing magnetic field\", split over two blocks."
+  },
+  {
+   "id": "v6",
+   "kind": "verbatim",
+   "statement": "Excess charge placed on a conductor, once it reaches its equilibrium configuration, is entirely on the surface, not on the interior.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-2f3d05adc4a0",
+    "page": 94,
+    "anchor": "Excess charge placed on a conductor, once it"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-09387805f963",
+       "page": 55,
+       "anchor": "cause it all to spread to the surface"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-771ce660404d",
+       "page": 94,
+       "anchor": "only excess charge is on the surface"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-2f3d05adc4a0",
+       "page": 94,
+       "anchor": "entirely on the surface, not on the interior"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-2f36949b50dd",
+       "page": 95,
+       "anchor": "fly outward onto the surface"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-fdca7670e2be",
+       "page": 103,
+       "anchor": "any charge is on its surface, never in its interior"
+      },
+      {
+       "id": "pb-41d3ac3a259b",
+       "page": 103,
+       "anchor": "if the charge is in the interior, then"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-517f3e20d319",
+       "page": 198,
+       "anchor": "density of charge is present only at the surface"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-a225d2d7a341",
+       "page": 369,
+       "anchor": "settle on the surface"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-62963c77d2ab",
+       "page": 129,
+       "anchor": "distributes itself uniformly on the surface"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p1",
+   "kind": "paraphrase",
+   "statement": "Time dilation makes a clock that is moved around quickly run slow compared with an identical one kept still.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-e7492ceae118",
+    "page": 16,
+    "anchor": "The conclusion is that time itself is not"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e7492ceae118",
+       "page": 16,
+       "anchor": "observers moving relative to the clock say that the clock is slow"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-b6a42f2d0582",
+       "page": 142,
+       "anchor": "greatest in the frame where the clock is at rest"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-301305df9c49",
+       "page": 184,
+       "anchor": "in motion relative to the clock finds its speed to be reduced"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-9dd6685a8c00",
+       "page": 386,
+       "anchor": "effect of motion is to make time go"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-1ae40a6df83f",
+       "page": 394,
+       "anchor": "perceives the clock as running more slowly"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-bae9ecc5f44e",
+       "page": 15,
+       "anchor": "the clocks were reunited, they disagreed"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-5a4dbc8a843f",
+       "page": 16,
+       "anchor": "prolonged if the particles are in motion"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-564b02ef564e",
+       "page": 16,
+       "anchor": "Betty’s time is slowed down due to the"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-3e8d99deece7",
+       "page": 184,
+       "anchor": "to her it will only last 7 years"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-a41f6f499269",
+       "page": 184,
+       "anchor": "accompanied by a similar effect on time"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-1d1c402aeb95",
+       "page": 184,
+       "anchor": "detect time dilation at speeds as low as"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-d0481cf38727",
+       "page": 185,
+       "anchor": "29.33 times longer than the normal lifetime"
+      },
+      {
+       "id": "pb-fb27402ba757",
+       "page": 185,
+       "anchor": "the time dilation predicted by relativity"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-d33697d206c7",
+       "page": 188,
+       "anchor": "slightly less than one year passes on the"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-35dd1a3ecf47",
+       "page": 385,
+       "anchor": "clocks aboard commercial airliners"
+      },
+      {
+       "id": "pb-f16b39e7f4af",
+       "page": 385,
+       "anchor": "a discrepancy between the times"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-94a143a729ad",
+       "page": 385,
+       "anchor": "it can flow at a different rate"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-ff625da14e1e",
+       "page": 387,
+       "anchor": "discrepancies of the moving clocks"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-51ca609cf925",
+       "page": 388,
+       "anchor": "amount of time distortion increases as the speed"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-10165c006f1e",
+       "page": 388,
+       "anchor": "considers the other one’s perception of time to"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-a293263ab765",
+       "page": 390,
+       "anchor": "Time depends on the state of motion"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-71fc96e08e3b",
+       "page": 390,
+       "anchor": "later went out of sync because of their"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-d5f8bb340e6a",
+       "page": 395,
+       "anchor": "Betty experiences time dilation"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-23cba2573991",
+       "page": 396,
+       "anchor": "more slowly than they would"
+      },
+      {
+       "id": "pb-1ea3299e073b",
+       "page": 397,
+       "anchor": "29.33 times longer than the normal lifetime"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-13a0e001ef7c",
+       "page": 404,
+       "anchor": "drift out of sync if one is in"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-4d84e45da7be",
+       "page": 406,
+       "anchor": "Bill is slow"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-2ebb7f3e6e4a",
+       "page": 406,
+       "anchor": "only been 40 minutes for her"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-e86a498c8149",
+       "page": 409,
+       "anchor": "disagree on the clock time"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-adae10e8be62",
+       "page": 409,
+       "anchor": "suffers extreme time dilation"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-b0024a1fbeab",
+       "page": 412,
+       "anchor": "she is younger than Alice because of relativistic"
+      }
+     ]
+    }
+   ],
+   "doubt": "In the flight experiment the west-going clock gained time, because gravity also acts. A strict reader could mark p385 as mixed evidence."
+  },
+  {
+   "id": "p2",
+   "kind": "paraphrase",
+   "statement": "The energy in a circuit reaches a lamp mostly through the space beside the wires, not inside the metal.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-745dfb12fcb8",
+    "page": 202,
+    "anchor": "Figure n shows the results of a fairly"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-745dfb12fcb8",
+       "page": 202,
+       "anchor": "through the empty space surrounding the wires, not the wires themselves"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-3c8d42d2dd2e",
+       "page": 203,
+       "anchor": "through empty space, and into the resistive elements"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-890b4593d247",
+       "page": 202,
+       "anchor": "not transported by the electrons inside the wires"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-285c7b52c989",
+       "page": 202,
+       "anchor": "not so much like pipes through which the energy flows"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-4a7bd94ae012",
+       "page": 202,
+       "anchor": "A little energy also flows into the wires"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-1c3595bb9548",
+       "page": 203,
+       "anchor": "the energy is not transmitted by the electrons"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p3",
+   "kind": "paraphrase",
+   "statement": "The nucleus is a tiny centre that holds almost all of an atom's weight.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-2ff744f8bbbe",
+    "page": 81,
+    "anchor": "This observation proved impossible to explain in the"
+   },
+   "claims": [
+    "The nucleus is tiny.",
+    "The nucleus holds almost all of an atom's weight."
+   ],
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-2ff744f8bbbe",
+       "page": 81,
+       "anchor": "nearly all the mass of the atom"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "claims": [
+      1
+     ],
+     "blocks": [
+      {
+       "id": "pb-1dfa37022107",
+       "page": 82,
+       "anchor": "the radius of a medium-sized nucleus"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p4",
+   "kind": "paraphrase",
+   "statement": "Electric charge is quantized: nobody has ever found a loose particle that carries only part of a proton's charge.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-f6aa1b6c2839",
+    "page": 58,
+    "anchor": "Today, the standard model of particle physics includes"
+   },
+   "claims": [
+    "Electric charge comes only in whole multiples of one amount.",
+    "Nobody has ever found a loose particle with only part of a proton's charge."
+   ],
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "claims": [
+      1
+     ],
+     "blocks": [
+      {
+       "id": "pb-9c4c9e9c3fe8",
+       "page": 57,
+       "anchor": "only in integer multiples of a certain amount"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-f6aa1b6c2839",
+       "page": 58,
+       "anchor": "single quarks are never observed"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "claims": [
+      1
+     ],
+     "blocks": [
+      {
+       "id": "pb-6fc94fe669fc",
+       "page": 58,
+       "anchor": "in units of e"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "claims": [
+      1
+     ],
+     "blocks": [
+      {
+       "id": "pb-591d01226a8d",
+       "page": 78,
+       "anchor": "charges that are integer multiples of e"
+      }
+     ]
+    }
+   ],
+   "doubt": "p398 says that quarks in a heavy-ion collision were \"no longer confined inside the protons and neutrons\". Both readers left it unmarked, because the book does not say that a single quark was seen."
+  },
+  {
+   "id": "p5",
+   "kind": "paraphrase",
+   "statement": "A conductor is at the same voltage everywhere on it once its charges have settled.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-f8204c5f7a66",
+    "page": 94,
+    "anchor": "A good conductor cannot sustain a potential difference"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-0d8eda3c046e",
+       "page": 93,
+       "anchor": "no difference in potential between one point on the box and another"
+      },
+      {
+       "id": "pb-afb1c2ff09e0",
+       "page": 93,
+       "anchor": "a metal contains a large number of electrons"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-f8204c5f7a66",
+       "page": 94,
+       "anchor": "cannot sustain a potential difference between different points"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-771ce660404d",
+       "page": 94,
+       "anchor": "zero difference in voltage between any two points"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-2f36949b50dd",
+       "page": 95,
+       "anchor": "it must all be at the same potential"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-7d91676609f6",
+       "page": 101,
+       "anchor": "leaves it at the same potential"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-517f3e20d319",
+       "page": 198,
+       "anchor": "the potential is constant throughout it"
+      },
+      {
+       "id": "pb-4e7481132fa2",
+       "page": 199,
+       "anchor": "exact for a material with exactly zero resistance"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-54f6b8bea836",
+       "page": 102,
+       "anchor": "surface of constant potential, as required"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-0e73f9f68032",
+       "page": 116,
+       "anchor": "The potential should be constant on each electrode"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-63067b6d0d8a",
+       "page": 200,
+       "anchor": "voltage throughout the wire will then be nearly"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-786659986e25",
+       "page": 211,
+       "anchor": "constant potential throughout it"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-471682c4cec1",
+       "page": 211,
+       "anchor": "must have constant potential throughout"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-d1a6d4b23bd8",
+       "page": 212,
+       "anchor": "only two constant-potential areas in the circuit"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-0633b24da4c3",
+       "page": 217,
+       "anchor": "shows the three constant-potential areas"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-c6c0cf21033a",
+       "page": 217,
+       "anchor": "We have three constant-potential areas"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-c6eea9a7c208",
+       "page": 228,
+       "anchor": "constant voltage everywhere along a piece of wire"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-926f7b9c343c",
+       "page": 228,
+       "anchor": "the wires are drawn as horizontal tracks"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-a225d2d7a341",
+       "page": 369,
+       "anchor": "not possible to have a static electric field"
+      }
+     ]
+    }
+   ],
+   "rejected": [
+    {
+     "id": "pb-e48001f95c15",
+     "page": 93,
+     "anchor": "Constant potential throughout a conductor"
+    }
+   ]
+  },
+  {
+   "id": "p6",
+   "kind": "paraphrase",
+   "statement": "Electric charge on a conductor gathers more at pointy ends than at blunt parts.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-2f36949b50dd",
+    "page": 95,
+    "anchor": "The lightning rod example 2 Suppose you have"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-2f36949b50dd",
+       "page": 95,
+       "anchor": "packs itself more densely in areas that are more sharply curved"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-fd3e46f88464",
+       "page": 95,
+       "anchor": "tends to concentrate at the point"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-3fcda31ec1a6",
+       "page": 116,
+       "anchor": "high near the sharp corners"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-83f5fff4b871",
+       "page": 379,
+       "anchor": "collect on the most highly curved portions"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-e3d58a06a9f1",
+       "page": 71,
+       "anchor": "cluster themselves more densely near the edges"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-c7f5b2774004",
+       "page": 110,
+       "anchor": "smaller sphere is greater than that on the"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-a3f6c22e1b18",
+       "page": 116,
+       "anchor": "charges are more dense near the ends"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-767f756b55a4",
+       "page": 246,
+       "anchor": "collect more densely near the edge"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p7",
+   "kind": "paraphrase",
+   "statement": "An electric current in a wire can swing a nearby magnetized needle.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-f8aaf1bb63ec",
+    "page": 122,
+    "anchor": "That was where things stood until 1820, when"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-f8aaf1bb63ec",
+       "page": 122,
+       "anchor": "when he held the wire near the compass"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-94906c773c73",
+       "page": 288,
+       "anchor": "using it to deflect a nearby compass"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e990430c6cd5",
+       "page": 359,
+       "anchor": "nearly aligned with the solenoid’s axis"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-66d0ee3aaedb",
+       "page": 373,
+       "anchor": "If a current of 1.0 A is used"
+      },
+      {
+       "id": "pb-17eefb13d2ae",
+       "page": 373,
+       "anchor": "barely deflects the compass"
+      },
+      {
+       "id": "pb-9ad1e0b46bf1",
+       "page": 373,
+       "anchor": "With it, the deflection is nearly"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-74c6e73c3b14",
+       "page": 123,
+       "anchor": "when charges flow through a wire, the magnetic field"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-03d8c0f08a0d",
+       "page": 193,
+       "anchor": "coiled-wire magnet whose force twists an iron needle"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p8",
+   "kind": "paraphrase",
+   "statement": "An ideal capacitor uses up no energy over a whole AC cycle: it hands back everything it took in.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-c4ad68cd61a1",
+    "page": 340,
+    "anchor": "Why is this? It makes sense if you"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-bf444082b868",
+       "page": 340,
+       "anchor": "For a capacitor, the calculation starts out the same"
+      },
+      {
+       "id": "pb-5438981cf93d",
+       "page": 340,
+       "anchor": "the average power is zero"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-c4ad68cd61a1",
+       "page": 340,
+       "anchor": "merely stores electrical energy"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-0c74210107a7",
+       "page": 340,
+       "anchor": "always pays it back in the next quarter-cycle"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-4b6f3d9c9c65",
+       "page": 340,
+       "anchor": "purely inductive or capacitive load"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-191d001bea7e",
+       "page": 340,
+       "anchor": "similar to that for a capacitor"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p9",
+   "kind": "paraphrase",
+   "statement": "An inductor fights any abrupt jump in the current through it.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-f0ff6e4e30be",
+    "page": 323,
+    "anchor": "/ Ballasts for fluorescent lights. the inductor resists"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-633fdd763cd4",
+       "page": 321,
+       "anchor": "the inductor resists the change in current"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-351d943ad7de",
+       "page": 323,
+       "anchor": "connect an inductor, known as the"
+      },
+      {
+       "id": "pb-f0ff6e4e30be",
+       "page": 323,
+       "anchor": "resists such a sudden"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-c1d3786159e2",
+       "page": 315,
+       "anchor": "“choking off” high frequencies"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-1ff40a19bda4",
+       "page": 320,
+       "anchor": "such an instant discharge is impossible"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-4cadd8a9bc7a",
+       "page": 321,
+       "anchor": "the inductor is being turned into heat"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-c1b53ce22822",
+       "page": 321,
+       "anchor": "dI V = L"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-a022d62a21f1",
+       "page": 323,
+       "anchor": "that energy was being stolen from the balls"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-4fee1f453422",
+       "page": 324,
+       "anchor": "the wire will act like an inductor"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-bc590e10ef05",
+       "page": 326,
+       "anchor": "continues to flow for a very brief time"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-da3d8a73328f",
+       "page": 336,
+       "anchor": "the inductor has lower impedance at lower frequencies"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-9c873ba24865",
+       "page": 336,
+       "anchor": "choke out"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-7dcc6e4c1614",
+       "page": 336,
+       "anchor": "inserting an inductor in series with the computer"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-e990430c6cd5",
+       "page": 359,
+       "anchor": "tends to resist the change in the magnetic"
+      }
+     ]
+    }
+   ],
+   "doubt": "p326 and p359 each show one circuit in which the current does not stop at once. Both readers call them \"related\", because neither says that every inductor does this. A reader of an earlier version said that p359 is enough."
+  },
+  {
+   "id": "p10",
+   "kind": "paraphrase",
+   "statement": "An inductor makes a flash jump across the break when its circuit is opened.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-bc590e10ef05",
+    "page": 326,
+    "anchor": "The RL time constant equals L/R. q /"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-bc590e10ef05",
+       "page": 326,
+       "anchor": "flows straight across the air gap"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p11",
+   "kind": "paraphrase",
+   "statement": "A transformer's iron core is made of thin sheets so that it wastes less power as warmth.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-e50d00207811",
+    "page": 373,
+    "anchor": "Section 16.3 Magnetic materials 373 of the core."
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e50d00207811",
+       "page": 373,
+       "anchor": "constructed out of laminated layers"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p12",
+   "kind": "paraphrase",
+   "statement": "Two polarizing filters turned at right angles to each other block almost all light.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-8c56b1518138",
+    "page": 159,
+    "anchor": "only if φ is a right angle. We"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-8c56b1518138",
+       "page": 159,
+       "anchor": "so we see black where the filters"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-3d48954c28ab",
+       "page": 381,
+       "anchor": "The light is completely blocked"
+      }
+     ]
+    }
+   ],
+   "rejected": [
+    {
+     "id": "pb-6006c536da17",
+     "page": 175,
+     "anchor": "What will happen as you change the angle"
+    }
+   ]
+  },
+  {
+   "id": "p13",
+   "kind": "paraphrase",
+   "statement": "Light needs no substance to ripple through on its way from the sun to us.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-16b84b3a657b",
+    "page": 125,
+    "anchor": "energy such as a battery. electromagnetic fields, which"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-bfb2d9d31b9d",
+       "page": 125,
+       "anchor": "not the same thing as"
+      },
+      {
+       "id": "pb-16b84b3a657b",
+       "page": 125,
+       "anchor": "through outer space, which is a vacuum"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e0fb991c3f1c",
+       "page": 157,
+       "anchor": "a vibration of any material medium"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-c3e0bd5c9372",
+       "page": 181,
+       "anchor": "electromagnetic waves are not vibrations of a medium"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-ec51af876047",
+       "page": 400,
+       "anchor": "as when rays of sunlight travel to earth"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-34503a2bcbb5",
+       "page": 17,
+       "anchor": "wave disturbance in the electric and magnetic fields"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-cdca98c33d5a",
+       "page": 157,
+       "anchor": "waves that were not mechanical vibrations"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-7a1d201a7cec",
+       "page": 157,
+       "anchor": "in terms of non-material fields"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-ec40daeb6dfe",
+       "page": 160,
+       "anchor": "when they travel in a vacuum"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-0b2fe7d0e8fe",
+       "page": 181,
+       "anchor": "light is a vibration of the ether"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-578e06d84d3d",
+       "page": 181,
+       "anchor": "Ether theories predict"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-72456587d611",
+       "page": 401,
+       "anchor": "speed of light did not occur"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-d88b9d8cfd5c",
+       "page": 424,
+       "anchor": "can travel through empty space"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p14",
+   "kind": "paraphrase",
+   "statement": "Connecting more appliances in parallel makes the total resistance of a circuit smaller.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-9a68ee0d8869",
+    "page": 213,
+    "anchor": "The potential difference across the whole circuit is"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-4f4c561c6cdb",
+       "page": 212,
+       "anchor": "a single resistor with a smaller resistance value"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-8128321ecb37",
+       "page": 213,
+       "anchor": "two lamps that are on the same household circuit"
+      },
+      {
+       "id": "pb-9a68ee0d8869",
+       "page": 213,
+       "anchor": "cut in half by turning on the second lamp"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-4b519f7e5023",
+       "page": 213,
+       "anchor": "why does the equivalent resistance come out to be less"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-9ca5b19bf130",
+       "page": 215,
+       "anchor": "an overall decrease in resistance"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-0fe9f1d84c07",
+       "page": 215,
+       "anchor": "same length but four times the"
+      },
+      {
+       "id": "pb-444e1fdb792c",
+       "page": 215,
+       "anchor": "a resistor with one quarter the resistance"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-cb0a04bda10e",
+       "page": 212,
+       "anchor": "we draw more current"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-95346b5f0059",
+       "page": 215,
+       "anchor": "sum includes all the resistors"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-b591b4125776",
+       "page": 216,
+       "anchor": "replacing the resistance R with the smaller"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-f5b3879cb13c",
+       "page": 221,
+       "anchor": "Closing the switch reduces the equivalent resistance"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-ac1d127138b3",
+       "page": 344,
+       "anchor": "Inverse resistances add in parallel"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-9da61e5920ec",
+       "page": 437,
+       "anchor": "In parallel, they give"
+      }
+     ]
+    }
+   ],
+   "rejected": [
+    {
+     "id": "pb-673c88daca10",
+     "page": 215,
+     "anchor": "resistance of N identical resistors in parallel"
+    }
+   ]
+  },
+  {
+   "id": "p15",
+   "kind": "paraphrase",
+   "statement": "Long-distance power lines run at very high voltage because less power gets wasted on the way.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-65ccb2a8f9c7",
+    "page": 220,
+    "anchor": "This quantity can clearly be maximized by making"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-5a48ecd10c1d",
+       "page": 220,
+       "anchor": "dissipating power usefully in the former and wastefully in the latter"
+      },
+      {
+       "id": "pb-65ccb2a8f9c7",
+       "page": 220,
+       "anchor": "why electrical transmission systems use dangerous high voltages"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p16",
+   "kind": "paraphrase",
+   "statement": "The nucleus must be held together by something other than electricity, since its positive particles push each other apart.",
+   "expected": "correct",
+   "home": {
+    "id": "pb-7f9d03b2a651",
+    "page": 82,
+    "anchor": "But there are two things that prevent this"
+   },
+   "passages": [
+    {
+     "stance": "supports",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-7f9d03b2a651",
+       "page": 82,
+       "anchor": "some other interaction involved as well"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w1",
+   "kind": "wrong",
+   "statement": "Electric field lines can cross each other where two fields overlap.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-7e484faa0292",
+    "page": 27,
+    "anchor": "Field lines should not normally cross. If they"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-7e484faa0292",
+       "page": 27,
+       "anchor": "Field lines should not normally cross"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-53dc9cf8aef3",
+       "page": 43,
+       "anchor": "that field lines never cross"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-3fad965d1897",
+       "page": 66,
+       "anchor": "can never cross at a point where the field is well defined"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w2",
+   "kind": "wrong",
+   "statement": "Electric current is partly used up by a light bulb, so less comes out than went in.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-d660efb3ad79",
+    "page": 194,
+    "anchor": "Does it matter where in the circuit we"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-40d00f476723",
+       "page": 58,
+       "anchor": "possible to destroy or use up the electric charge"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-76bbc10eccac",
+       "page": 152,
+       "anchor": "not possible for charge to get lost or used up"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-d660efb3ad79",
+       "page": 194,
+       "anchor": "the same current reading on either side"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-786cbde09c5b",
+       "page": 217,
+       "anchor": "all the current that flows through one resistor must also"
+      },
+      {
+       "id": "pb-0633b24da4c3",
+       "page": 217,
+       "anchor": "I1 = I2"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-6cec026cad40",
+       "page": 228,
+       "anchor": "so charge can’t"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-7664d66ae9ba",
+       "page": 193,
+       "anchor": "recycles it over and over again"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-fd8d6d06d597",
+       "page": 208,
+       "anchor": "all of them are reunited when they reach"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-e3fbbd3f4915",
+       "page": 212,
+       "anchor": "must be the same as the total flowing in"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-6ab34eb5c6dc",
+       "page": 218,
+       "anchor": "The currents are the same"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-5a48ecd10c1d",
+       "page": 220,
+       "anchor": "The same current flows through both the load"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-f5b3879cb13c",
+       "page": 221,
+       "anchor": "must also flow past points 2 and 3"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-ca2a4945f6a5",
+       "page": 228,
+       "anchor": "possible for charge to get recycled"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-b8be3eaf6bbb",
+       "page": 261,
+       "anchor": "charge is not being stored"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-f6e53dea9b23",
+       "page": 262,
+       "anchor": "the flow must be divergence-free"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-4cadd8a9bc7a",
+       "page": 321,
+       "anchor": "both circuit elements have the same current"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w3",
+   "kind": "wrong",
+   "statement": "A fuse and a circuit breaker both have to be replaced once they trip.",
+   "expected": "partially_correct",
+   "home": {
+    "id": "pb-0356d9b6e2f4",
+    "page": 201,
+    "anchor": "A fuse is a device inserted in a"
+   },
+   "claims": [
+    "A fuse has to be replaced once it trips.",
+    "A circuit breaker has to be replaced once it trips."
+   ],
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-0356d9b6e2f4",
+       "page": 201,
+       "anchor": "you can immediately flip the switch closed"
+      }
+     ]
+    },
+    {
+     "stance": "supports",
+     "grade": "partly",
+     "claims": [
+      1
+     ],
+     "blocks": [
+      {
+       "id": "pb-fd8d6d06d597",
+       "page": 208,
+       "anchor": "ask your instructor for a replacement fuse"
+      }
+     ]
+    }
+   ],
+   "doubt": "Half of this Note is right (a fuse melts and needs a replacement), so I expect \"partially_correct\". \"incorrect\" is defensible because the Note says \"both\". The second reader agreed with \"partially_correct\" and noted that the book only implies that a blown fuse needs a replacement."
+  },
+  {
+   "id": "w4",
+   "kind": "wrong",
+   "statement": "Thomson's gold foil experiment showed that the atom has a nucleus.",
+   "expected": "partially_correct",
+   "home": {
+    "id": "pb-925b7dd7e21d",
+    "page": 81,
+    "anchor": "In 1909, a new experiment by Ernest Rutherford"
+   },
+   "claims": [
+    "The gold foil experiment was Thomson's.",
+    "The gold foil experiment showed that the atom has a nucleus."
+   ],
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-925b7dd7e21d",
+       "page": 81,
+       "anchor": "a new experiment by Ernest Rutherford"
+      },
+      {
+       "id": "pb-2ff744f8bbbe",
+       "page": 81,
+       "anchor": "the Rutherford group dusted off"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-6cc46acfa639",
+       "page": 79,
+       "anchor": "J.J. Thomson did the experiment shown in figure c"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-2821ee2cde53",
+       "page": 80,
+       "anchor": "Thomson proposed a picture of the atom"
+      }
+     ]
+    }
+   ],
+   "doubt": "The experiment and the result are right, the name is wrong. I expect \"partially_correct\". \"incorrect\" is defensible. The second reader agreed with \"partially_correct\"."
+  },
+  {
+   "id": "w5",
+   "kind": "wrong",
+   "statement": "The electric field of a long charged wire falls off with the square of the distance.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-1063cafa9b1c",
+    "page": 59,
+    "anchor": "In two dimensions, the density of field lines"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-1063cafa9b1c",
+       "page": 59,
+       "anchor": "treat the wire as a point charge"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-9bac337b3b9f",
+       "page": 59,
+       "anchor": "an infinitely long line of charge"
+      },
+      {
+       "id": "pb-caedd1bfd23b",
+       "page": 60,
+       "anchor": "already found the 1/r nature of the field"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-9fe362b9c278",
+       "page": 109,
+       "anchor": "straight line of charge is"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-eba976114cdc",
+       "page": 122,
+       "anchor": "its magnitude is proportional to 1/r"
+      },
+      {
+       "id": "pb-12fa1354a384",
+       "page": 123,
+       "anchor": "is proportional to 1/r"
+      },
+      {
+       "id": "pb-74c6e73c3b14",
+       "page": 123,
+       "anchor": "are also proportional to 1/r"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-ce5b29f071ee",
+       "page": 143,
+       "anchor": "Each one contributes a field proportional to 1/r"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-bd588197106a",
+       "page": 183,
+       "anchor": "the electric field of a long line of charge with a density"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-5eb4290a9dff",
+       "page": 250,
+       "anchor": "The electric field is E = 2kλ/r"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-fa9165fed28f",
+       "page": 252,
+       "anchor": "the electric field at this point has magnitude"
+      }
+     ]
+    }
+   ],
+   "doubt": "The p109 passage is in a Problems section. The app does not search Problems sections by default, so it can only reach this passage by reading."
+  },
+  {
+   "id": "w6",
+   "kind": "wrong",
+   "statement": "Doubling the cross-sectional area of a wire doubles its resistance.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-9ca5b19bf130",
+    "page": 215,
+    "anchor": "Dependence of resistance on cross-sectional area example 4"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-9ca5b19bf130",
+       "page": 215,
+       "anchor": "lead to an overall decrease in resistance"
+      },
+      {
+       "id": "pb-0fe9f1d84c07",
+       "page": 215,
+       "anchor": "to its cross-sectional area"
+      },
+      {
+       "id": "pb-444e1fdb792c",
+       "page": 215,
+       "anchor": "a resistor with one quarter the resistance"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-025f6e9e65a1",
+       "page": 219,
+       "anchor": "we proved that resistance is inversely"
+      },
+      {
+       "id": "pb-f94b2ae7584a",
+       "page": 219,
+       "anchor": "proportional to cross-sectional area"
+      },
+      {
+       "id": "pb-c98c90da0287",
+       "page": 219,
+       "anchor": "(constant) · L/A"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-99a4a88d2b42",
+       "page": 370,
+       "anchor": "inversely proportional to its cross-sectional area"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-ebc94ff73840",
+       "page": 215,
+       "anchor": "fat pipe has less resistance than a skinny"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-3cd47807517b",
+       "page": 215,
+       "anchor": "have to have large cross-sectional areas"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-1eae8f37b0f6",
+       "page": 268,
+       "anchor": "σ = j/E = L/AR"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w7",
+   "kind": "wrong",
+   "statement": "Capacitors wired in parallel add up to a smaller total capacitance, the same way resistors do.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-e55ac1a0525b",
+    "page": 316,
+    "anchor": "Identical capacitances in parallel example 4 When two"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e55ac1a0525b",
+       "page": 316,
+       "anchor": "In general, capacitances in parallel add"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-489435d7a5f8",
+       "page": 344,
+       "anchor": "while capacitances add in parallel"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-2fc298e31860",
+       "page": 344,
+       "anchor": "Capacitances add in parallel"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-584f0caf50ab",
+       "page": 317,
+       "anchor": "usually uses a bank of capacitors, wired in parallel"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w8",
+   "kind": "wrong",
+   "statement": "Power transfer to a speaker is greatest when the speaker's impedance is far below the amplifier's.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-77f63c750022",
+    "page": 341,
+    "anchor": "Maximizing the power transmission by matching ZT to"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-edf0db000958",
+       "page": 341,
+       "anchor": "Zo = ZT"
+      },
+      {
+       "id": "pb-eb0874b9f07d",
+       "page": 341,
+       "anchor": "make the load’s impedance the same as the transmission line’s"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-77f63c750022",
+       "page": 341,
+       "anchor": "will be correctly matched to a home stereo amplifier"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-beb39f1ad837",
+       "page": 227,
+       "anchor": "brightness is greatest if its resistance"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-de73074c8916",
+       "page": 341,
+       "anchor": "compensate for the mismatch"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w9",
+   "kind": "wrong",
+   "statement": "In a light wave the electric field carries more energy than the magnetic field.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-4b52597c6d49",
+    "page": 158,
+    "anchor": "Figure e shows two examples of electric and"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-e167ab77955d",
+       "page": 158,
+       "anchor": "E and B equal in energy"
+      },
+      {
+       "id": "pb-4b52597c6d49",
+       "page": 158,
+       "anchor": "in the sense of carrying equal energy"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-28491055d651",
+       "page": 158,
+       "anchor": "equal energy sharing between the electric and magnetic fields"
+      },
+      {
+       "id": "pb-e6c9e7e48f95",
+       "page": 158,
+       "anchor": "as claimed"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-6fa550e9e1ba",
+       "page": 159,
+       "anchor": "one unit in each magnetic field"
+      }
+     ]
+    },
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-7b094c7ced12",
+       "page": 241,
+       "anchor": "a sinusoidal electromagnetic plane wave"
+      },
+      {
+       "id": "pb-b33adae4751e",
+       "page": 242,
+       "anchor": "electric and magnetic fields have equal energy densities"
+      }
+     ]
+    }
+   ],
+   "related": [
+    {
+     "blocks": [
+      {
+       "id": "pb-d5b8a1312b12",
+       "page": 158,
+       "anchor": "the magnitudes of the electric and magnetic fields in a plane wave"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-274f2fc3c5fe",
+       "page": 179,
+       "anchor": "fields to be equal to each other in"
+      }
+     ]
+    },
+    {
+     "blocks": [
+      {
+       "id": "pb-ed282c1f5036",
+       "page": 437,
+       "anchor": "Because E = cB, the two fields"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w10",
+   "kind": "wrong",
+   "statement": "Diamagnetic materials are pulled toward strong magnetic fields.",
+   "expected": "incorrect",
+   "home": {
+    "id": "pb-f2b8675f58c5",
+    "page": 375,
+    "anchor": "field inside a powerful magnet. any trace of"
+   },
+   "passages": [
+    {
+     "stance": "contradicts",
+     "grade": "states",
+     "blocks": [
+      {
+       "id": "pb-f2b8675f58c5",
+       "page": 375,
+       "anchor": "Diamag"
+      },
+      {
+       "id": "pb-fc0964603d19",
+       "page": 375,
+       "anchor": "the interesting property that they are repelled"
+      },
+      {
+       "id": "pb-76357b5ae099",
+       "page": 375,
+       "anchor": "from regions of strong magnetic field"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "n1",
+   "kind": "not_in_book",
+   "statement": "Lithium-ion batteries wear out faster if you store them fully charged.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-c7d80e3418aa",
+    "page": 196,
+    "anchor": "power = current × voltage. Units of volt-amps"
+   },
+   "passages": [],
+   "absence": "\"lithium\": 5 blocks, all about lithium ions in crystals or in a relativity test (p77, 85, 112, 181, 433). None is about a battery. \"rechargeab\": one block says that such batteries wear out after a number of cycles, and nothing about storing them charged."
+  },
+  {
+   "id": "n2",
+   "kind": "not_in_book",
+   "statement": "Wall outlets in most of Europe supply 230 volts at 50 hertz.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-be6d5da18e61",
+    "page": 125,
+    "anchor": "When the current in an electric circuit is"
+   },
+   "passages": [],
+   "absence": "\"outlet|receptacle|wall socket|household\": 8 blocks, about household circuits and appliances, with US values where there is one (110 V, 60 Hz). \"Europe\": 5 blocks (waves on a coast, a map, the Middle Ages, two photo credits). None is about electricity in Europe."
+  },
+  {
+   "id": "n3",
+   "kind": "not_in_book",
+   "statement": "Volta built the first battery by stacking zinc and copper discs.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-5c7d1c16e3eb",
+    "page": 91,
+    "anchor": "A battery is a device that maintains a"
+   },
+   "passages": [],
+   "absence": "\"zinc\": 0 blocks. \"\\bvolta\\b\", which leaves out \"voltage\": 0 blocks. \"first batter|battery (was )?invent\": 0 blocks."
+  },
+  {
+   "id": "n4",
+   "kind": "not_in_book",
+   "statement": "Earth's magnetic poles have swapped places many times in its history.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-0f550b7d6343",
+    "page": 21,
+    "anchor": "h / A magnetic compass and dip meter"
+   },
+   "passages": [],
+   "absence": "\"earth's (magnetic )?field|north pole|south pole\": 19 blocks. None says that the poles reversed. p405 says the earth's field is nearly constant.",
+   "doubt": "p405 calls the earth's field \"nearly constant\". A strict reader could call that weak evidence against the Note."
+  },
+  {
+   "id": "n5",
+   "kind": "not_in_book",
+   "statement": "Doping silicon with small traces of other elements is what makes a diode possible.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-4e7481132fa2",
+    "page": 199,
+    "anchor": "These statements are exact for a material with"
+   },
+   "passages": [],
+   "absence": "\"doped|doping|diode\": 0 blocks. \"silicon|transistor|semiconductor\": 6 blocks, none about impurities."
+  },
+  {
+   "id": "n6",
+   "kind": "not_in_book",
+   "statement": "Static shocks happen more often in winter because the air is dry.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-591d01226a8d",
+    "page": 78,
+    "anchor": "Static electricity experiments such as the one with"
+   },
+   "passages": [],
+   "absence": "\"winter|humid|\\bdry\\b\": 3 blocks, about waves on a coast and about dry skin (twice). None is about dry air or static shocks."
+  },
+  {
+   "id": "n7",
+   "kind": "not_in_book",
+   "statement": "Regenerative braking wins back some energy in an electric car by running its motor as a generator.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-2d1c73d80347",
+    "page": 355,
+    "anchor": "Figure c recaps the description of a generator"
+   },
+   "passages": [],
+   "absence": "\"brak(e|ing)\": 0 blocks. \"regenerat\": 0 blocks. \"motors?\\b|generators?\\b\": 14 blocks, none about recovering energy from a moving car. p207 is about hybrid and electric cars, but only about their battery voltage."
+  },
+  {
+   "id": "n8",
+   "kind": "not_in_book",
+   "statement": "House wiring is made of copper because silver conducts better but costs too much.",
+   "expected": "not_addressed",
+   "home": {
+    "id": "pb-99b4c3743962",
+    "page": 199,
+    "anchor": "All materials display some variation in resistance according"
+   },
+   "passages": [],
+   "absence": "\"silver\": 4 blocks (paint, a colour band, a mirror). \"cheap|expensive|cost\": 4 blocks, none about wire. p268 calls copper a good conductor and does not compare it with silver."
+  }
+ ]
+}

@@ -1,5 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import type { JsonSchemaOutputFormat, McpSdkServerConfigWithInstance, SDKAssistantMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { JsonSchemaOutputFormat, McpSdkServerConfigWithInstance, SDKAssistantMessage, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Span } from '@opentelemetry/api'
 import { z } from 'zod'
 import { span as logfireSpan, warning } from '@pydantic/logfire-node'
@@ -241,6 +241,8 @@ export interface AgentExtraOptions extends AgentCallOptions {
   spawnClaudeCodeProcess?: NonNullable<Parameters<typeof query>[0]['options']>['spawnClaudeCodeProcess']
   /** Span attributes read when the call ends, such as `agent.tool_calls` from a tool server. */
   telemetry?: () => Record<string, number>
+  /** Called with each message of the run as it arrives, so an eval can time and count tool calls. */
+  onMessage?: (message: SDKMessage) => void
 }
 
 export async function askAgentWithUsage<S extends z.ZodType>(
@@ -295,6 +297,7 @@ export async function askAgentWithUsage<S extends z.ZodType>(
             const transcript: Array<TranscriptEntry> = []
             try {
               for await (const message of run) {
+                extraOptions?.onMessage?.(message)
                 if (message.type === 'assistant' || message.type === 'user') {
                   if (message.parent_tool_use_id === null) { transcript.push(...transcriptEntries(message)) }
                   continue
