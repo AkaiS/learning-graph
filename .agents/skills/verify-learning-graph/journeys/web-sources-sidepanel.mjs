@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { extensionBrowser } from '../scripts/extension.mjs'
-import { expect, loadRun } from '../scripts/lib.mjs'
+import { expect, loadRun, openMenuItem } from '../scripts/lib.mjs'
 import { CHAPTER, COURSE, DEFINITION, LESSON, PORTAL_REFERER, QUOTE, TERM, pageUrl, servePortal } from '../scripts/portalFixture.mjs'
 import { articleHtml, ARTICLE_TITLE, stubNoteJudge } from '../scripts/webFixture.mjs'
 
@@ -140,12 +140,14 @@ try {
     inShadowRoot: range.startContainer.getRootNode() !== document,
     color: getComputedStyle(range.startContainer.parentElement, '::highlight(lg-verified)').backgroundColor,
   })))
+  const toggle = panel.getByRole('button', { name: 'Verified · 1' })
+  same([await toggle.getAttribute('aria-pressed'), await toggle.getAttribute('title')], ['false', 'Show the sections your correct notes cite'], 'the toggle before painting')
   const beforePaint = await tab.evaluate(() => document.querySelector('.q1').outerHTML)
-  await panel.getByRole('button', { name: 'Verified · 1' }).click()
+  await toggle.click()
   await tab.waitForFunction(() => CSS.highlights.get('lg-verified')?.size === 1)
   same(await painted(), [{ text: QUOTE, inShadowRoot: true, color: 'rgba(187, 247, 208, 0.9)' }], 'the painted text')
   await capture('quote-painted', tab)
-  await panel.getByRole('button', { name: 'Verified · 1' }).click()
+  await toggle.click()
   await tab.waitForFunction(() => !CSS.highlights.has('lg-verified'))
   same(await tab.evaluate(() => document.querySelector('.q1').outerHTML), beforePaint, 'the course bar of the live page')
 
@@ -236,7 +238,7 @@ try {
   await app.reload()
 
   step('Sources: the two pages are under their course, chapter and lesson')
-  await app.getByRole('button', { name: 'Sources', exact: true }).click()
+  await openMenuItem(app, 'Sources')
   const strayCourse = app.getByRole('region', { name: MISSPELLED })
   await strayCourse.waitFor()
   await capture('course-split', app)
