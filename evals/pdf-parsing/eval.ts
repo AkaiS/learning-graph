@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
@@ -15,8 +16,10 @@ import type { PdfParser, PdfParserName } from '../../server/pdf/index.ts'
 
 const DIR = import.meta.dirname
 const REPORT_PATH = join(DIR, 'last-report.json')
+const LEDGER_PATH = join(DIR, 'experiments.jsonl')
 
 const Manifest = z.object({
+  version: z.string().default('unversioned'),
   papers: z.record(
     z.string(),
     z.object({ tags: z.array(z.string()).default([]), quotes: z.array(z.string()).default([]) }),
@@ -29,6 +32,7 @@ type ParserResult =
     parser: PdfParserName
     ok: true
     elapsedMs: number
+    parserVersion: string | null
     paragraphs: number
     chars: number
     /** Null when the parser returned no page boundaries to plan chunks from. */
@@ -42,6 +46,7 @@ type ParserResult =
 
 interface PaperReport {
   file: string
+  sha256: string
   tags: Array<string>
   totalPages: number | null
   gate: { route: string; reasons: Array<string> } | null
@@ -50,18 +55,27 @@ interface PaperReport {
   results: Array<ParserResult>
 }
 
-const { values } = parseArgs({ options: { sidecar: { type: 'string' }, dir: { type: 'string' } } })
+const { values } = parseArgs({ options: { sidecar: { type: 'string' }, dir: { type: 'string' }, log: { type: 'string' } } })
 const dir = resolve(values.dir ?? join(DIR, 'fixtures'))
 const sidecarUrl = values.sidecar ?? process.env.PDF_PARSER_URL
 const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.pdf')).toSorted() : []
 
 if (files.length === 0) {
   console.log(`No PDFs found in ${dir}.`)
-  console.log('Drop papers into evals/pdf-parsing/fixtures/ (see evals/pdf-parsing/README.md), then rerun `npm run eval:pdf`.')
+  console.log('Drop papers into evals/pdf-parsing/fixtures/ (see evals/pdf-parsing/EVAL.md), then rerun `npm run eval:pdf`.')
   process.exit(0)
 }
 
 const manifest = loadManifest(join(dir, 'manifest.json'))
+const goldenSet = Object.keys(manifest.papers)
+const missing = goldenSet.filter((file) => !files.includes(file))
+if (missing.length > 0) {
+  console.error(`Partial run: ${missing.length} of ${goldenSet.length} papers in ${manifest.version} are missing: ${missing.join(', ')}`)
+  if (values.log) {
+    console.error('Not logged, because its score would not compare with a full run. Download the missing papers, or drop --log.')
+    process.exit(1)
+  }
+}
 const parsers: Array<PdfParser> = [
   createPdfjsParser(),
   ...(sidecarUrl ? [createHttpSidecarParser({ baseUrl: sidecarUrl, timeoutMs: 30 * 60_000 })] : []),
@@ -73,7 +87,7 @@ for (const file of files) {
   const bytes = new Uint8Array(readFileSync(join(dir, file)))
   const entry = manifest.papers[file] ?? { tags: [], quotes: [] }
   const started = performance.now()
-  const paper: PaperReport = { file, tags: entry.tags, totalPages: null, gate: null, probeMs: 0, results: [] }
+  const paper: PaperReport = { file, sha256: createHash('sha256').update(bytes).digest('hex'), tags: entry.tags, totalPages: null, gate: null, probeMs: 0, results: [] }
   try {
     const probe = await probePdf(bytes)
     const gate = evaluatePdfGate(probe.signals)
@@ -88,8 +102,14 @@ for (const file of files) {
 }
 
 console.log(markdownTable(papers))
+console.log(`\n${totalsTable(papers)}`)
 writeFileSync(REPORT_PATH, `${JSON.stringify({ createdAt: new Date().toISOString(), dir, sidecarUrl: sidecarUrl ?? null, papers }, null, 2)}\n`)
 console.log(`\nWrote ${REPORT_PATH}`)
+if (values.log) {
+  const run = { at: new Date().toISOString(), datasetVersion: manifest.version, label: values.log, papers }
+  appendFileSync(LEDGER_PATH, `${JSON.stringify(run)}\n`)
+  console.log(`Logged "${values.log}" to ${LEDGER_PATH}`)
+}
 
 async function runParser(
   parser: PdfParser,
@@ -108,6 +128,7 @@ async function runParser(
       parser: parser.name,
       ok: true,
       elapsedMs,
+      parserVersion: parsed.structured?.ir.parser.version ?? null,
       paragraphs: paragraphs.length,
       chars: paragraphs.reduce((sum, p) => sum + p.text.length, 0),
       chunks: parsed.pages.length > 0 ? planPageRanges(parsed.pages).length : null,
@@ -139,8 +160,21 @@ function markdownTable(reports: Array<PaperReport>): string {
   return rows.join('\n')
 }
 
+function totalsTable(reports: Array<PaperReport>): string {
+  const rows = ['| Parser | Version | Quotes | Failed PDFs | Total ms |', '| --- | --- | --- | --- | --- |']
+  for (const { name } of parsers) {
+    const results = reports.flatMap((p) => p.results.filter((r) => r.parser === name))
+    const ok = results.flatMap((r) => (r.ok ? [r] : []))
+    const found = ok.reduce((sum, r) => sum + r.quotesFound, 0)
+    const total = reports.reduce((sum, p) => sum + (manifest.papers[p.file]?.quotes.length ?? 0), 0)
+    const ms = results.reduce((sum, r) => sum + r.elapsedMs, 0)
+    rows.push(`| ${name} | ${ok[0]?.parserVersion ?? '-'} | ${found}/${total} | ${results.length - ok.length} | ${ms} |`)
+  }
+  return rows.join('\n')
+}
+
 function loadManifest(path: string): z.infer<typeof Manifest> {
-  if (!existsSync(path)) { return { papers: {} } }
+  if (!existsSync(path)) { return { version: 'unversioned', papers: {} } }
   return Manifest.parse(JSON.parse(readFileSync(path, 'utf8')))
 }
 

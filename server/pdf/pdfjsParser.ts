@@ -4,6 +4,8 @@ import { z } from 'zod'
 import type { PdfBBox, PdfBlockFlag, PdfDocument, PdfFurniture, PdfPage } from '../../shared/pdfTypes.ts'
 import { assembleStructuredPdf, pdfTitle, sha256 } from './assemble.ts'
 import { resolvePageRange } from './chunk.ts'
+import { groupRows, splitColumns } from './columns.ts'
+import type { PageBand } from './columns.ts'
 import { cleanPdfText } from './dehyphenate.ts'
 import { DEFAULT_GATE_THRESHOLDS, signalWarnings } from './gate.ts'
 import { buildStructuredPdf, PDF_PARSER_VERSION } from './structure.ts'
@@ -19,10 +21,17 @@ interface Line {
   /** Baseline, in PDF units from the bottom of the page. */
   y: number
   height: number
+  /** The line still looks like text from two columns, after the page was cut at its gutter. */
   columnSplit: boolean
+  /** Index of the page band (`splitColumns`) the line belongs to. */
+  band: number
+  inColumn: boolean
   /** [x0, y0, x1, y1] in points from the page's top-left corner. */
   bbox: PdfBBox
 }
+
+type Run = ReturnType<typeof textRun>
+type PageRuns = ReturnType<typeof pageRuns>
 
 interface PageText {
   pageNumber: number
@@ -30,6 +39,7 @@ interface PageText {
   height: number
   rotation: PdfPage['rotation']
   lines: Array<Line>
+  columns: 1 | 2
   isolatedSymbols: number
 }
 
@@ -110,13 +120,14 @@ async function readPdfText(pdfBytes: Uint8Array, requested: PdfPageRange | undef
     const { info } = await doc.getMetadata()
     const pageLabels = await doc.getPageLabels().catch(() => null)
     const markInfo = await doc.getMarkInfo().catch(() => null)
-    const pages: Array<PageText> = []
+    const pages: Array<PageRuns> = []
     for (let n = pageRange.start; n <= pageRange.end; n++) {
       const page = await doc.getPage(n)
       const { items } = await page.getTextContent()
-      pages.push(pageText(n, items, page))
+      pages.push(pageRuns(n, items, page))
       page.cleanup()
     }
+    const bands = splitColumns(pages)
     return {
       totalPages: doc.numPages,
       pageRange,
@@ -124,30 +135,24 @@ async function readPdfText(pdfBytes: Uint8Array, requested: PdfPageRange | undef
       info: PdfInfo.parse(typeof info === 'object' && info !== null ? info : {}),
       pageLabels,
       tagged: markInfo?.Marked === true,
-      pages,
+      pages: pages.map((page, i) => pageText(page, bands[i])),
     }
   } finally {
     await task.destroy()
   }
 }
 
-function pageText(pageNumber: number, items: Array<TextContentItem>, page: PDFPageProxy): PageText {
+function pageRuns(pageNumber: number, items: Array<TextContentItem>, page: PDFPageProxy) {
   const [x0, y0, x1, y1] = page.view
-  const pageWidth = x1 - x0
-  const pageHeight = y1 - y0
   const runs = items
     .flatMap((item) => (isText(item) ? [textRun(item, x0)] : []))
     .toSorted((a, b) => b.y - a.y || a.x - b.x)
+  const rotation = ([0, 90, 180, 270] as const).find((r) => r === ((page.rotate % 360) + 360) % 360) ?? 0
+  return { pageNumber, width: x1 - x0, height: y1 - y0, top: y1, rotation, runs }
+}
 
-  const grouped: Array<typeof runs> = []
-  for (const run of runs) {
-    const line = grouped.at(-1)
-    const tolerance = line ? Math.max(1, 0.5 * Math.min(line[0].height, run.height)) : 0
-    if (line && Math.abs(line[0].y - run.y) <= tolerance) { line.push(run) }
-    else { grouped.push([run]) }
-  }
-
-  const lines = grouped.flatMap((group): Array<Line> => {
+function pageText({ pageNumber, width: pageWidth, height: pageHeight, top: y1, rotation, runs }: PageRuns, bands: Array<PageBand<Run>>): PageText {
+  const lines = bands.flatMap((band, bandIndex) => groupRows(band.runs).flatMap((group): Array<Line> => {
     const sorted = group.toSorted((a, b) => a.x - b.x)
     const height = Math.max(...sorted.map((r) => r.height))
     let text = ''
@@ -165,19 +170,18 @@ function pageText(pageNumber: number, items: Array<TextContentItem>, page: PDFPa
     })
     const x = sorted[0].x
     const right = Math.max(...sorted.map((r) => r.x + r.width))
-    // A long line that starts right of center is the right-hand column of a two-column page.
-    if (x > 0.45 * pageWidth && right - x > 0.3 * pageWidth) { columnSplit = true }
+    // A long line that starts right of center is the right-hand column of a page that was not cut.
+    if (band.kind === 'full' && x > 0.45 * pageWidth && right - x > 0.3 * pageWidth) { columnSplit = true }
     const cleaned = cleanPdfText(text)
     if (!cleaned) { return [] }
     const y = sorted[0].y
     const top = y1 - y - height
     const bbox: PdfBBox = [clamp(x, pageWidth), clamp(top, pageHeight), clamp(right, pageWidth), clamp(y1 - y + 0.25 * height, pageHeight)]
-    return [{ page: pageNumber, text: cleaned, x, right, y, height, columnSplit, bbox }]
-  })
+    return [{ page: pageNumber, text: cleaned, x, right, y, height, columnSplit, band: bandIndex, inColumn: band.kind === 'column', bbox }]
+  }))
 
   const isolatedSymbols = runs.filter((r) => ISOLATED_SYMBOL.test(r.text.trim())).length
-  const rotation = ([0, 90, 180, 270] as const).find((r) => r === ((page.rotate % 360) + 360) % 360) ?? 0
-  return { pageNumber, width: round(pageWidth), height: round(pageHeight), rotation, lines, isolatedSymbols }
+  return { pageNumber, width: round(pageWidth), height: round(pageHeight), rotation, lines, columns: bands.some((b) => b.kind === 'column') ? 2 : 1, isolatedSymbols }
 }
 
 function round(n: number): number {
@@ -250,27 +254,37 @@ interface LineBlock {
   pageNumber: number
   lines: Array<Line>
   height: number
-  /** The first line starts right of the page's body margin. */
+  /** The first line starts right of its band's body margin. */
   indented: boolean
   marker: string | null
 }
 
 const LIST_MARKER = /^(?:([•◦▪‣∙·*–-])|(\(?(?:\d{1,3}|[a-z])[.)]))\s+/u
+/** A first-line indent is at least this many text heights. */
+const MIN_INDENT_HEIGHTS = 0.8
 const TERMINAL = /[.?!:]["'”’)\]]*$/u
 
+/** The blocks of each band in turn, so that every column has its own margin and line spacing. */
+function pageBlocks(page: PageText, lines: ReadonlyArray<Line>): Array<LineBlock> {
+  const bodyHeight = median(lines.map((l) => l.height))
+  return [...new Set(lines.map((l) => l.band))].flatMap((band) =>
+    bandBlocks(page.pageNumber, lines.filter((l) => l.band === band), bodyHeight),
+  )
+}
+
 /**
- * Splits a page's lines into headings (font clearly larger than the body), list items (a line
+ * Splits a band's lines into headings (font clearly larger than the body), list items (a line
  * opening with a bullet or number), and paragraphs (a vertical gap wider than the usual line
  * spacing, or an indented first line).
  */
-function pageBlocks(page: PageText, lines: ReadonlyArray<Line>): Array<LineBlock> {
-  if (lines.length === 0) { return [] }
-  const bodyHeight = median(lines.map((l) => l.height))
-  const body = lines.filter((l) => Math.abs(l.height - bodyHeight) < 0.1 * bodyHeight)
+function bandBlocks(pageNumber: number, lines: ReadonlyArray<Line>, bodyHeight: number): Array<LineBlock> {
+  // Under a figure with a long caption, the page's median line can be the caption's, so a column may have no line of that height.
+  const atBodyHeight = lines.filter((l) => Math.abs(l.height - bodyHeight) < 0.1 * bodyHeight)
+  const body = atBodyHeight.length > 0 ? atBodyHeight : lines
   const gaps = body.slice(1).flatMap((l, i) => (body[i].y > l.y ? [body[i].y - l.y] : []))
   const lineGap = gaps.length ? median(gaps) : 1.2 * bodyHeight
   const margin = median(body.map((l) => l.x))
-  const indent = (line: Line) => line.x > margin + 1.5 * bodyHeight
+  const indent = (line: Line) => line.x > margin + MIN_INDENT_HEIGHTS * bodyHeight
 
   const blocks: Array<LineBlock> = []
   for (const line of lines) {
@@ -278,7 +292,10 @@ function pageBlocks(page: PageText, lines: ReadonlyArray<Line>): Array<LineBlock
     const marker = heading ? null : LIST_MARKER.exec(line.text)
     const kind = heading ? 'heading' : marker ? 'list_item' : 'paragraph'
     const prev = blocks.at(-1)
-    const gap = (prev?.lines.at(-1)?.y ?? line.y) - line.y
+    const above = prev?.lines.at(-1)
+    const gap = (above?.y ?? line.y) - line.y
+    // An abstract is set in from the margin on every line, so an indent also has to move in from the line above.
+    const opensParagraph = indent(line) && line.x > (above?.x ?? 0) + MIN_INDENT_HEIGHTS * bodyHeight
     const continues =
       prev !== undefined &&
       !marker &&
@@ -286,17 +303,17 @@ function pageBlocks(page: PageText, lines: ReadonlyArray<Line>): Array<LineBlock
       gap > 0 &&
       gap <= 1.5 * (kind === 'heading' ? line.height * 1.2 : lineGap) &&
       Math.abs(prev.height - line.height) < 0.1 * line.height &&
-      !(kind === 'paragraph' && prev.kind === 'paragraph' && indent(line))
+      !(kind === 'paragraph' && prev.kind === 'paragraph' && opensParagraph)
     if (prev && continues) {
       prev.lines.push(line)
     } else {
-      blocks.push({ kind, pageNumber: page.pageNumber, lines: [line], height: line.height, indented: indent(line), marker: marker ? (marker[1] ?? marker[2]) : null })
+      blocks.push({ kind, pageNumber, lines: [line], height: line.height, indented: indent(line), marker: marker ? (marker[1] ?? marker[2]) : null })
     }
   }
   return blocks
 }
 
-/** Builds the structured parse from the text layer: furniture out, blocks joined across page breaks, headings ranked by size. */
+/** Builds the structured parse from the text layer: furniture out, blocks joined across page and column breaks, headings ranked by size. */
 function structuredText(text: PdfText, signals: ReadonlyArray<PdfPageSignal>, pdfBytes: Uint8Array, filename: string | null) {
   const furniture = findFurniture(text.pages)
   const uncertain = new Set(signals.flatMap((s) => (s.multiColumnLineRatio > DEFAULT_GATE_THRESHOLDS.maxMultiColumnRatio ? [s.pageNumber] : [])))
@@ -305,17 +322,20 @@ function structuredText(text: PdfText, signals: ReadonlyArray<PdfPageSignal>, pd
   const pages = text.pages.map((page): PdfPage => {
     const bodyLines = page.lines.filter((l) => !furniture.has(l))
     pageBlocks(page, bodyLines).forEach((block, i) => {
-      // N5: a paragraph that breaks across a page, unended and with the next page's first line not indented, is one block.
+      // N5: a paragraph that breaks across a page or column, unended and with the next line not indented, is one block.
       const prev = lineBlocks.at(-1)
+      const above = prev?.lines.at(-1)
+      const crossesPage = i === 0 && above?.page === page.pageNumber - 1
+      const [first] = block.lines
+      const crossesColumn = above?.page === page.pageNumber && above.band !== first.band && above.inColumn && first.inColumn
       const continues =
-        i === 0 &&
         prev !== undefined &&
-        (prev.lines.at(-1)?.page ?? prev.pageNumber) === page.pageNumber - 1 &&
+        (crossesPage || crossesColumn) &&
         (prev.kind === 'paragraph' || prev.kind === 'list_item') &&
         block.kind === 'paragraph' &&
         !block.indented &&
         Math.abs(prev.height - block.height) <= 0.5 &&
-        !TERMINAL.test(prev.lines.at(-1)?.text ?? '.')
+        !TERMINAL.test(above?.text ?? '.')
       if (prev && continues) { prev.lines.push(...block.lines) }
       else { lineBlocks.push(block) }
     })
@@ -333,7 +353,7 @@ function structuredText(text: PdfText, signals: ReadonlyArray<PdfPageSignal>, pd
       height: page.height,
       rotation: page.rotation,
       textSource: bodyLines.length ? 'text_layer' : 'none',
-      columns: bodyLines.length === 0 ? 0 : uncertain.has(page.pageNumber) ? 2 : 1,
+      columns: bodyLines.length === 0 ? 0 : uncertain.has(page.pageNumber) ? 2 : page.columns,
       furniture: pageFurniture,
     }
   })

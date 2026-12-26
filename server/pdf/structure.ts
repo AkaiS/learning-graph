@@ -21,7 +21,7 @@ import type { TextPiece } from './dehyphenate.ts'
 import { blockIdFor, calloutIdFor, createIdDeduper, pdfMatchKey, ROOT_SECTION_ID, sectionIdFor } from './ids.ts'
 
 /** Bumped on any change that alters a structured parse of the same bytes. */
-export const PDF_PARSER_VERSION = '1.0.1'
+export const PDF_PARSER_VERSION = '1.2.0'
 
 /** What a parser knows about a block before its text is joined and its IDs are assigned. */
 export type PendingSpec =
@@ -132,17 +132,18 @@ function draftBlock(pending: PendingBlock, vocabulary: ReturnType<typeof buildVo
   }
 }
 
-/** One region per page: the union of that page's pieces. */
+/** One region per page and column: the union of its pieces. A piece wholly above the one before it starts the next column. */
 function regionsOf(pieces: ReadonlyArray<TextPiece>): Array<PdfRegion> {
   const regions: Array<PdfRegion> = []
-  for (const { page, bbox } of pieces) {
+  pieces.forEach(({ page, bbox }, i) => {
     const last = regions.at(-1)
-    if (last?.page === page) {
+    const nextColumn = i > 0 && bbox[3] <= pieces[i - 1].bbox[1]
+    if (last?.page === page && !nextColumn) {
       last.bbox = [Math.min(last.bbox[0], bbox[0]), Math.min(last.bbox[1], bbox[1]), Math.max(last.bbox[2], bbox[2]), Math.max(last.bbox[3], bbox[3])]
     } else {
       regions.push({ page, bbox: [...bbox] })
     }
-  }
+  })
   return regions
 }
 

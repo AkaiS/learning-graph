@@ -1,4 +1,5 @@
 {
+  "version": "pdf-v1",
   "papers": {
     "1301.3781-word2vec.pdf": {
       "tags": ["single-column", "light-math", "cs"],
