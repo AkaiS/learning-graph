@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { VERDICTS } from '@/components/Judgment'
 import type { QuickNoteTarget } from '@/components/QuickNoteComposer'
 import type { MobileReaderConfig } from '@/components/ReaderPane'
 import { saveQuickNote } from '@/hooks/useNodeEntries'
@@ -9,6 +8,7 @@ import type { NoteSource } from '@/hooks/useSourceNotes'
 import { isElement } from '@/lib/utils'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/persistence'
 import { errorMessage } from '../../../shared/errorMessage'
+import { JUDGMENT_LABEL } from '../../../shared/verdictLabels'
 
 const QUICK_NOTE_DRAFT_KEY = 'quickNote'
 
@@ -59,7 +59,7 @@ export function useQuickNote(
         activeDomainId,
         onNotesChanged: mobile.onNotesChanged,
         onJudged: (judgment) => {
-          showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeId)
+          showQuickStatus(`Checked · ${JUDGMENT_LABEL[judgment.verdict]}`, nodeId)
         },
       })
       clearDraft(QUICK_NOTE_DRAFT_KEY)
@@ -84,7 +84,7 @@ export function useQuickNote(
         nodeIds,
         activeDomainId,
         onNotesChanged: mobile.onNotesChanged,
-        onJudged: (judgment) => showQuickStatus(`Checked · ${VERDICTS[judgment.verdict].label}`, nodeIds[0]),
+        onJudged: (judgment) => showQuickStatus(`Checked · ${JUDGMENT_LABEL[judgment.verdict]}`, nodeIds[0]),
       })
       clearDraft(QUICK_NOTE_DRAFT_KEY)
       setQuickDraft('')

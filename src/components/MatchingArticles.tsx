@@ -41,7 +41,7 @@ export function MatchingArticles({
               {a.kind === 'web' ? <GlobeIcon className="size-3.5 shrink-0" /> : <BookOpenIcon className="size-3.5 shrink-0" />}
               <span className="min-w-0 flex-1 truncate">{a.title}</span>
               {a.verifiedNoteCount > 0 && (
-                <span className="flex shrink-0 items-center gap-0.5 text-green-700 dark:text-green-400" title="Correct notes on this article">
+                <span className="flex shrink-0 items-center gap-0.5 text-green-700 dark:text-green-400" title="Substantiated notes on this article">
                   <ShieldCheckIcon className="size-3" />
                   {a.verifiedNoteCount}
                 </span>

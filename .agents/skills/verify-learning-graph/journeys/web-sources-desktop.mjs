@@ -53,7 +53,7 @@ try {
   const sourceId = sources[0].id
   let notes = await s.api(`/web-sources/${sourceId}/notes`)
   expect(notes.length === 1 && notes[0].text === NOTE && notes[0].nodeIds.length === 0, 'the Note is saved with nodeIds []')
-  await page.getByText('Correct').first().waitFor()
+  await page.getByText('Substantiated', { exact: true }).first().waitFor()
   expect(judge.calls === 1, `the judge stub answered once (got ${judge.calls})`)
   await s.capture('note-saved-unlinked')
 

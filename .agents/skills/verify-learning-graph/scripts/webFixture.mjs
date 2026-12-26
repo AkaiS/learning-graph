@@ -90,13 +90,13 @@ function locate(html, quote) {
   throw new Error(`quote not found in the captured copy: ${quote}`)
 }
 
-/** Writes the `judgments` row the real judge would write for a Note, and returns the route's response body. */
-export function storeJudgment(run, { noteId, claim, verdict, sourcePassages = [], sources = [] }) {
+/** Writes the `judgments` row the real judge would write for a Note, or for the Concept Edge `edgeId`, and returns the route's response body. */
+export function storeJudgment(run, { noteId, edgeId, claim, verdict, sourcePassages = [], sources = [] }) {
   const judgment = { id: randomUUID(), verdict, sourcePassages, claim, createdAt: new Date().toISOString() }
   sqlite(
     run,
     `insert into judgments (id, target_kind, target_id, claim, verdict, source_passages, sources, model, created_at) values (${[
-      judgment.id, 'note', noteId, claim, verdict, JSON.stringify(sourcePassages), JSON.stringify(sources), 'verify-stub', judgment.createdAt,
+      judgment.id, edgeId ? 'edge' : 'note', edgeId ?? noteId, claim, verdict, JSON.stringify(sourcePassages), JSON.stringify(sources), 'verify-stub', judgment.createdAt,
     ].map(sq).join(', ')})`,
   )
   return judgment

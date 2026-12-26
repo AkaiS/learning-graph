@@ -126,7 +126,7 @@ export function ArticleOptionsMenu({
               <ItemText
                 icon={ShieldCheckIcon}
                 label={`${verified.on ? 'Hide' : 'Show'} verified sections`}
-                detail={`${verified.count} cited by your correct notes${verified.scoped ? ' on one concept' : ''}`}
+                detail={`${verified.count} cited by your substantiated notes${verified.scoped ? ' on one concept' : ''}`}
               />
             </DropdownMenu.Item>
           )}

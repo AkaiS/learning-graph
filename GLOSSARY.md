@@ -93,11 +93,17 @@ A Note on a Web Source that links to no Concept Node yet.
 _Avoid_: Orphan note, loose note, inbox note
 
 **Matching Article**:
-A Wikipedia source article or Web Source that a Concept Node's Notes were written on, ranked by how many of those Notes have a correct Note Judgment backed by a Source Passage in it.
+A Wikipedia source article or Web Source that a Concept Node's Notes were written on, ranked by how many of those Notes have a Substantiated Note Judgment backed by a Source Passage in it.
 _Avoid_: Related article, suggested source, reading list
 
 **Note Judgment**:
-A truthfulness check on a single Note or Concept Edge (correct, partially correct, incorrect, or not addressed), backed only by Source Passages with no prose justification.
+A check of a single Note or Concept Edge against its source, backed only by Source Passages with no prose justification. It has one of four results (the stored value is in parentheses):
+- **Substantiated** (`correct`): the source supports all of it.
+- **Partially substantiated** (`partially_correct`): part is supported, and part is wrong, overstated, or missing a qualifier.
+- **Unsubstantiated** (`incorrect`): the source says something that counters it. Missing evidence is not enough.
+- **Not referenced in the source** (`not_addressed`): the source says nothing that decides it. Never call this unsubstantiated.
+
+A Challenge answer is not a Note Judgment and stays correct, partially correct, or incorrect.
 _Avoid_: Note verdict, explanation verdict, grade, score
 
 **Understanding Check**:
